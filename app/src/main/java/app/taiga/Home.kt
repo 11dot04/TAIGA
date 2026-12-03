@@ -71,8 +71,10 @@ fun HomeScreen(
     var selected by remember { mutableStateOf<String?>(null) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Black)) {
-        val wPx = with(density) { maxWidth.toPx() }
-        val hPx = with(density) { maxHeight.toPx() }
+        val maxW = maxWidth
+        val maxH = maxHeight
+        val wPx = with(density) { maxW.toPx() }
+        val hPx = with(density) { maxH.toPx() }
         val k = wPx / Sil.W
         val wmH = Sil.H * k
         val footerPx = with(density) { 96.dp.toPx() }
@@ -89,11 +91,11 @@ fun HomeScreen(
 
         // 1. The scrolling content
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            Box(Modifier.fillMaxWidth().height(maxHeight)) {
+            Box(Modifier.fillMaxWidth().height(maxH)) {
                 Box(
                     Modifier
                         .offset { IntOffset(0, wm0.toInt()) }
-                        .size(maxWidth, with(density) { wmH.toDp() })
+                        .size(maxW, with(density) { wmH.toDp() })
                         .pointerInput(sil) {
                             detectTapGestures { o ->
                                 val x = o.x / k
@@ -135,7 +137,7 @@ fun HomeScreen(
         )
         if (docked) {
             Box(
-                Modifier.width(maxWidth * 0.45f).height(with(density) { headerH.toDp() })
+                Modifier.width(maxW * 0.45f).height(with(density) { headerH.toDp() })
                     .pointerInput(Unit) { detectTapGestures { scope.launch { scroll.animateScrollTo(0) } } },
             )
         }
@@ -143,7 +145,7 @@ fun HomeScreen(
         // 3. The wordmark and the silhouettes, travelling with the scroll
         Box(
             Modifier
-                .size(maxWidth, with(density) { wmH.toDp() })
+                .size(maxW, with(density) { wmH.toDp() })
                 .graphicsLayer {
                     val sc = 1f - 0.67f * q()
                     translationY = max(wm0 - scroll.value, dockY)
