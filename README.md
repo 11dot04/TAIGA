@@ -25,4 +25,4 @@ download on a phone.
 - `Data.kt` – stories, quotes, achievements. Everything here moves to a database later.
 - `res/font` – Inter Tight and Fraunces (variable), Mr Dafoe.
 
-Versions are pinned on purpose: AGP 8.7.3, Kotlin 2.0.21, Compose BOM 2024.12.01, Gradle 8.10.2, JDK 17.
+Versions are pinned on purpose: AGP 9.5.3, Kotlin 2.4.10 (via the Compose compiler plugin; AGP 9 has built-in Kotlin), Compose BOM 2026.11.01, Gradle 9.6.0, JDK 17.
