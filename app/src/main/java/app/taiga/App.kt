@@ -66,7 +66,7 @@ fun App(sil: Sil, art: Art) {
                         },
                         onWho = { picking = true },
                     )
-                    1 -> GamesScreen(who, art, onOpen = { game = it }, onWho = { picking = true })
+                    1 -> GamesScreen(who, art, active = game == null, onOpen = { game = it }, onWho = { picking = true })
                     else -> Soon(TABS[tab])
                 }
             }

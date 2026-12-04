@@ -1,0 +1,622 @@
+package app.taiga
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlin.math.ceil
+import kotlin.random.Random
+
+private fun join(a: List<String>) = if (a.size < 2) a.firstOrNull() ?: "" else a.dropLast(1).joinToString(", ") + " and " + a.last()
+
+@Composable
+private fun Body(text: String, ink: Color, modifier: Modifier = Modifier) {
+    BasicText(text, modifier, style = sans(400, 15.sp, ink.copy(alpha = 0.78f), line = 22.sp))
+}
+
+@Composable
+private fun Chip(text: String, on: Boolean, ink: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.border(1.5.dp, ink).background(if (on) Orange else Color.Transparent)
+            .pointerInput(text) { detectTapGestures { onClick() } }.padding(vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) { BasicText(text, style = sans(700, 13.sp, if (on) Black else ink, tracking = 0.4.sp)) }
+}
+
+@Composable
+private fun Article(l1: String, l2: String, name: String, text: String, ink: Color = Paper) {
+    Column(Modifier.fillMaxWidth().padding(top = 22.dp)) {
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(ink.copy(alpha = 0.25f)))
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth()) {
+            Label(l1, ink, Modifier.weight(1f))
+            Label(l2, ink)
+        }
+        BasicText(name, Modifier.padding(top = 8.dp), style = sans(300, 64.sp, ink, tracking = (-2.5).sp, line = 68.sp))
+        Spacer(Modifier.height(6.dp))
+        Body(text, ink)
+    }
+}
+
+// ───────── Cutthroat Pool ─────────
+
+@Composable
+fun PoolView() {
+    var at by remember { mutableStateOf<Int?>(null) }
+    var trace by remember { mutableStateOf<Int?>(null) }
+    val series = ORDER.indices.map { i ->
+        var t = 0f
+        listOf(0f) + POOL.map { t += (it.v[i] ?: 0); t }
+    }
+    val max = series.maxOf { it.last() }
+    val u = at ?: POOL.size
+    val now = ORDER.indices.map { series[it][u] }
+    val top = now.max()
+    val lead = ORDER.filterIndexed { i, _ -> now[i] == top }
+    val hi = trace ?: ORDER.indexOf(lead[0])
+    val step = maxOf(5f, ceil(max / 4f / 5f) * 5f)
+    val ticks = generateSequence(0f) { it + step }.takeWhile { it <= max }.map { it to it.toInt().toString() }.toList()
+
+    Sec(Black) {
+        Head("Cutthroat", "the race", Paper)
+        Spacer(Modifier.height(22.dp))
+        Row(Modifier.fillMaxWidth()) {
+            ORDER.forEachIndexed { i, n ->
+                Column(Modifier.weight(1f).pointerInput(i) { detectTapGestures { trace = i } }) {
+                    BasicText("${now[i].toInt()}", style = sans(300, 54.sp, if (lead.contains(n)) Orange else Paper, tracking = (-2.5).sp, line = 58.sp))
+                    BasicText(n, style = sans(if (i == hi) 800 else 600, 12.sp, if (i == hi) Orange else Paper, tracking = 0.6.sp))
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        BasicText("Tap a name to trace its line.", style = sans(700, 12.sp, Dim))
+        Spacer(Modifier.height(10.dp))
+        LineChart(series, hi, u, { 1f - it / max }, ticks)
+        Scrubber(u, POOL.size) { at = it }
+        BasicText(
+            if (u == 0) "Before the first frame." else "After session $u, ${dayLabel(POOL[u - 1].d).lowercase()}: ${join(lead)} ${if (lead.size > 1) "share the lead." else "leads."}",
+            style = sans(400, 14.sp, Paper.copy(alpha = 0.8f), line = 20.sp),
+        )
+    }
+    Sec(Paper) {
+        PullQuote(QUOTES[2], ink = Black, rule = Orange)
+    }
+
+    // Every session
+    val days = POOL.map { it.d }.distinct().reversed()
+    Sec(Paper) {
+        Head("Every", "session", Black, 1)
+        Spacer(Modifier.height(18.dp))
+        days.forEach { d ->
+            val list = POOL.filter { it.d == d }
+            val tot = ORDER.indices.map { i -> list.sumOf { it.v[i] ?: 0 } }
+            val win = ORDER.filterIndexed { i, _ -> tot[i] == tot.max() }
+            Spacer(Modifier.fillMaxWidth().height(2.dp).background(Black))
+            Spacer(Modifier.height(10.dp))
+            BasicText(dayLabel(d), style = sans(800, 26.sp, Black, tracking = (-0.8).sp))
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText("MAN OF\nTHE DAY", style = sans(800, 12.sp, Black, tracking = (-0.2).sp, line = 13.sp))
+                BasicText(win.joinToString(" & "), Modifier.weight(1f), style = sans(300, 44.sp, Black, tracking = 2.sp).copy(textAlign = TextAlign.End), maxLines = 1)
+            }
+            list.forEachIndexed { k, s ->
+                val best = s.v.filterNotNull().max()
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.2f)))
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicText("NO. ${k + 1}", Modifier.width(46.dp), style = sans(400, 12.sp, Black))
+                    s.v.forEachIndexed { i, x ->
+                        val w = x != null && x == best
+                        Column(Modifier.weight(1f)) {
+                            BasicText(x?.toString() ?: "–", style = sans(800, 26.sp, if (w) Orange else if (x == null) Black.copy(alpha = 0.35f) else Black, tracking = (-0.8).sp))
+                            BasicText(ORDER[i], style = sans(800, 9.sp, if (w) Orange else Black.copy(alpha = if (x == null) 0.4f else 1f), tracking = 0.4.sp))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(22.dp))
+        }
+    }
+
+    // By the numbers
+    Sec(Black) {
+        Head("By the", "numbers", Paper, 1)
+        Spacer(Modifier.height(16.dp))
+        val dayWins = ORDER.map { n -> days.count { d ->
+            val list = POOL.filter { it.d == d }
+            val tot = ORDER.indices.map { i -> list.sumOf { it.v[i] ?: 0 } }
+            tot[ORDER.indexOf(n)] == tot.max()
+        } }
+        val rows = listOf(
+            "Frames" to ORDER.indices.map { i -> POOL.sumOf { it.v[i] ?: 0 }.toString() },
+            "Best session" to ORDER.indices.map { i -> (POOL.mapNotNull { it.v[i] }.maxOrNull() ?: 0).toString() },
+            "Per session" to ORDER.indices.map { i -> val p = POOL.mapNotNull { it.v[i] }; if (p.isEmpty()) "–" else "%.1f".format(p.sum().toFloat() / p.size) },
+            "Days won" to dayWins.map { it.toString() },
+            "Sat out" to ORDER.indices.map { i -> POOL.count { it.v[i] == null }.toString() },
+        )
+        StatTable(ORDER, rows, Paper)
+    }
+}
+
+@Composable
+fun StatTable(cols: List<String>, rows: List<Pair<String, List<String>>>, ink: Color) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Spacer(Modifier.width(96.dp))
+        cols.forEach { BasicText(it, Modifier.weight(1f), style = sans(700, 10.sp, ink.copy(alpha = 0.6f), tracking = 0.6.sp).copy(textAlign = TextAlign.End)) }
+    }
+    rows.forEach { (l, vs) ->
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(ink.copy(alpha = 0.2f)))
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(l.uppercase(), Modifier.width(96.dp), style = sans(700, 11.sp, ink, tracking = 0.4.sp))
+            val nums = vs.mapNotNull { it.toFloatOrNull() }
+            vs.forEach { v ->
+                val f = v.toFloatOrNull()
+                val top = f != null && when (l) {
+                    "Avg finish" -> f == nums.min()
+                    "Last place", "Sat out" -> false
+                    else -> f == nums.max()
+                }
+                BasicText(v, Modifier.weight(1f), style = sans(if (top) 800 else 300, 24.sp, if (top) Orange else ink, tracking = (-0.8).sp).copy(textAlign = TextAlign.End))
+            }
+        }
+    }
+}
+
+// ───────── Ludo ─────────
+
+@Composable
+fun LudoView(who: String?) {
+    val ctx = LocalContext.current
+    val ludo = remember { loadLudo(ctx) }
+    var sel by remember { mutableStateOf(if (who != null && who in STAND) who else "ARYR") }
+    val hi = STAND.indexOf(sel)
+    val pts = STAND.associateWith { ludo.cum.getValue(it).last() }
+    Sec(Black) {
+        Head("Season", "01", Paper)
+        Spacer(Modifier.height(22.dp))
+        Row(Modifier.fillMaxWidth()) {
+            STAND.forEachIndexed { i, n ->
+                Column(Modifier.weight(1f)) {
+                    BasicText("${pts[n]}", style = sans(300, 54.sp, if (i == 0) Orange else Paper, tracking = (-2.5).sp, line = 58.sp))
+                    BasicText(n, style = sans(600, 12.sp, Paper, tracking = 0.6.sp))
+                }
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            STAND.forEach { n -> Chip(n, n == sel, Paper, { sel = n }, Modifier.weight(1f)) }
+        }
+        Spacer(Modifier.height(22.dp))
+        Label("Overall position, after each matchday", Dim)
+        Spacer(Modifier.height(6.dp))
+        LineChart(
+            STAND.map { n -> ludo.md.map { (it.overall.indexOf(n) + 1).toFloat() } }, hi, 14,
+            { (it - 1f) / 3f }, listOf(1f, 2f, 3f, 4f).map { it to it.toInt().toString() },
+        )
+        Spacer(Modifier.height(18.dp))
+        Label("Points, matchday by matchday", Dim)
+        Spacer(Modifier.height(6.dp))
+        LineChart(
+            STAND.map { n -> ludo.cum.getValue(n).map { it.toFloat() } }, hi, 14,
+            { 1f - it / 28f }, listOf(0f, 10f, 20f).map { it to it.toInt().toString() },
+        )
+        Spacer(Modifier.height(18.dp))
+        Label("Where each of them finished, matchday by matchday", Dim)
+        Spacer(Modifier.height(10.dp))
+        STAND.forEach { n ->
+            val r = ludo.res.getValue(n)
+            val counts = (1..4).map { p -> r.count { it == p } }
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(n, Modifier.width(56.dp), style = sans(if (n == sel) 800 else 600, 12.sp, if (n == sel) Orange else Paper, tracking = 0.6.sp))
+                Row(Modifier.weight(1f).height(26.dp)) {
+                    counts.forEachIndexed { k, c ->
+                        if (c > 0) Box(
+                            Modifier.weight(c.toFloat()).height(26.dp)
+                                .background(listOf(Orange, Paper, Dim, Color(0xFF2B2B27))[k]),
+                            contentAlignment = Alignment.Center,
+                        ) { BasicText("$c", style = sans(800, 12.sp, if (k == 0 || k == 1) Black else Paper)) }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.padding(start = 56.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            listOf("1st" to Orange, "2nd" to Paper, "3rd" to Dim, "4th" to Color(0xFF2B2B27)).forEach { (t, c) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.size(10.dp).background(c)); Spacer(Modifier.width(5.dp))
+                    BasicText(t, style = sans(700, 10.sp, Paper.copy(alpha = 0.7f)))
+                }
+            }
+        }
+    }
+
+    Sec(Paper) {
+        Head("Fifteen", "days", Black, 1)
+        Spacer(Modifier.height(14.dp))
+        var open by remember { mutableStateOf<Int?>(null) }
+        ludo.md.indices.reversed().forEach { i ->
+            val m = ludo.md[i]
+            Column(Modifier.fillMaxWidth().pointerInput(i) { detectTapGestures { open = if (open == i) null else i } }) {
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
+                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicText("${i + 1}", Modifier.width(40.dp), style = sans(800, 24.sp, Black, tracking = (-0.8).sp))
+                    Column(Modifier.weight(1f)) {
+                        BasicText(m.t, style = sans(700, 16.sp, Black, tracking = (-0.2).sp, line = 19.sp))
+                        BasicText(m.whenS, style = geo(400, 10.sp, Black.copy(alpha = 0.55f), tracking = 0.2.sp))
+                    }
+                    BasicText(m.order[0], style = sans(800, 13.sp, Orange, tracking = 0.6.sp))
+                }
+                AnimatedVisibility(open == i) {
+                    Column(Modifier.padding(start = 40.dp, bottom = 16.dp)) {
+                        Body(m.x, Black)
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth()) {
+                            m.order.forEachIndexed { k, n ->
+                                Column(Modifier.weight(1f)) {
+                                    BasicText("${k + 1}", style = sans(300, 28.sp, if (k == 0) Orange else Black, tracking = (-1).sp))
+                                    BasicText(n, style = sans(700, 11.sp, Black, tracking = 0.4.sp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Sec(Orange) {
+        Head("By the", "numbers", Black, 1)
+        Spacer(Modifier.height(16.dp))
+        val rows = listOf(
+            "Wins" to STAND.map { n -> ludo.res.getValue(n).count { it == 1 }.toString() },
+            "Avg finish" to STAND.map { n -> "%.1f".format(ludo.res.getValue(n).average()) },
+            "Led overall" to STAND.map { n -> ludo.md.count { it.overall[0] == n }.toString() },
+            "Last place" to STAND.map { n -> ludo.res.getValue(n).count { it == 4 }.toString() },
+        )
+        StatTable(STAND, rows, Black)
+    }
+}
+
+// ───────── F1, Among Us ─────────
+
+@Composable
+fun F1View() {
+    val rows = listOf("ARYK" to 5, "ARYR" to 4, "NIKK" to 0)
+    Sec(Black) {
+        Head("29", "November", Paper)
+        Spacer(Modifier.height(24.dp))
+        rows.forEach { (n, w) ->
+            val g = rememberGrow(w / 5f)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                BasicText(n, Modifier.weight(1f), style = sans(700, 14.sp, Paper, tracking = 0.6.sp))
+                BasicText("$w", style = sans(300, 56.sp, if (w == 5) Orange else Paper, tracking = (-2.5).sp, line = 58.sp))
+            }
+            Canvas(Modifier.fillMaxWidth().height(20.dp)) {
+                drawLine(Color(0xFF2B2B27), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 2.dp.toPx())
+                val x = (size.width - 16.dp.toPx()) * g
+                drawLine(if (w == 5) Orange else Paper, Offset(0f, size.height / 2), Offset(x, size.height / 2), 6.dp.toPx())
+                val p = Path().apply { moveTo(x, 2.dp.toPx()); lineTo(x + 16.dp.toPx(), size.height / 2); lineTo(x, size.height - 2.dp.toPx()); close() }
+                drawPath(p, if (w == 5) Orange else Paper)
+            }
+            Spacer(Modifier.height(18.dp))
+        }
+        Body("ARYK won the last race, and the night, five to four.", Paper)
+    }
+}
+
+@Composable
+fun AmongView() {
+    Sec(Black) {
+        Head("29", "November", Paper)
+        Spacer(Modifier.height(28.dp))
+        Row(Modifier.fillMaxWidth()) {
+            ORDER.forEachIndexed { i, n ->
+                val a = remember { Animatable(0f) }
+                LaunchedEffect(Unit) { delay(i * 120L); a.animateTo(1f, tween(500)) }
+                Column(Modifier.weight(1f).graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 30.dp.toPx() }) {
+                    BasicText("1", style = sans(300, 80.sp, Orange, tracking = (-4).sp, line = 80.sp))
+                    BasicText(n, style = sans(700, 12.sp, Paper, tracking = 0.6.sp))
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        Body("One impostor win each. The other details of the night weren’t recorded.", Paper)
+    }
+}
+
+// ───────── Rock Paper Scissors ─────────
+
+private val THROWS = mapOf("ARYR" to listOf(42, 40, 18), "ARYK" to listOf(41, 19, 40), "NIKK" to listOf(49, 31, 20))
+private val RNOTE = mapOf(
+    "ARYR" to "Five wins from seven, with a best streak of four.",
+    "ARYK" to "Rock and scissors almost level. Paper, rarely.",
+    "NIKK" to "Rock nearly half the time.",
+)
+private val HANDS = listOf("Rock", "Paper", "Scissors")
+
+@Composable
+fun RpsView() {
+    var foe by remember { mutableStateOf("ARYR") }
+    var you by remember { mutableStateOf(0) }
+    var him by remember { mutableStateOf(0) }
+    var out by remember { mutableStateOf("") }
+    Sec(Black) {
+        Head("10", "November", Paper)
+        Spacer(Modifier.height(22.dp))
+        Row(Modifier.fillMaxWidth()) {
+            listOf("ARYR" to 5, "ARYK" to 1, "NIKK" to 1).forEach { (n, w) ->
+                Column(Modifier.weight(1f)) {
+                    BasicText("$w", style = sans(300, 80.sp, if (w == 5) Orange else Paper, tracking = (-4).sp, line = 80.sp))
+                    BasicText(n, style = sans(700, 12.sp, if (w == 5) Orange else Paper, tracking = 0.6.sp))
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Body("Seven games, played once.", Paper)
+    }
+    Sec(Paper) {
+        Head("How they", "throw", Black)
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            THROWS.keys.forEach { n -> Chip(n, n == foe, Black, { foe = n; you = 0; him = 0; out = "" }, Modifier.weight(1f)) }
+        }
+        Spacer(Modifier.height(18.dp))
+        val v = THROWS.getValue(foe)
+        HANDS.forEachIndexed { i, h ->
+            val g = rememberGrow(v[i] / v.max().toFloat())
+            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(h.uppercase(), Modifier.width(92.dp), style = sans(700, 12.sp, Black, tracking = 0.6.sp))
+                Canvas(Modifier.weight(1f).height(22.dp)) { drawRect(Orange, size = Size(size.width * g, size.height)) }
+                BasicText("${v[i]}%", Modifier.width(62.dp), style = sans(800, 24.sp, Black, tracking = (-0.8).sp).copy(textAlign = TextAlign.End))
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Body(RNOTE.getValue(foe), Black)
+    }
+    Sec(Orange) {
+        Head("Play the", "odds", Black)
+        Spacer(Modifier.height(10.dp))
+        Body("Pick one. The reply is drawn from $foe’s throw percentages.", Black)
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HANDS.forEachIndexed { mine, h ->
+                Chip(h, false, Black, {
+                    val t = THROWS.getValue(foe)
+                    var x = Random.nextFloat() * t.sum()
+                    var k = 0
+                    while (k < 2 && (x - t[k]) > 0) { x -= t[k]; k++ }
+                    val r = (mine - k + 3) % 3
+                    if (r == 1) you++
+                    if (r == 2) him++
+                    out = "${HANDS[k]}. " + (if (r == 0) "Level." else if (r == 1) "You take it." else "$foe takes it.") + " You $you, $foe $him."
+                }, Modifier.weight(1f))
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        BasicText(out, style = sans(700, 15.sp, Black, line = 20.sp))
+    }
+}
+
+// ───────── Bingo ─────────
+
+private val CARD = listOf(9, 18, 40, 54, 68, 7, 19, 44, 51, 69, 2, 16, 0, 56, 74, 13, 28, 36, 48, 70, 10, 17, 32, 60, 66)
+private val MARKED = listOf(3, 5, 6, 7, 10, 11, 17, 23)
+private val LINE = listOf(20, 16, 12, 8, 4)
+private val BROUNDS = listOf(0, 1, 2, 1, 1, 2, 1, 1)
+private val BNAMES = listOf("NIKK", "ARYR", "ARYK")
+
+@Composable
+fun BingoView() {
+    Sec(Black) {
+        Head("7", "November", Paper)
+        Spacer(Modifier.height(10.dp))
+        Body("Eight rounds. The winning card of the last one.", Paper)
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth()) {
+            "BINGO".forEach { BasicText("$it", Modifier.weight(1f), style = sans(800, 14.sp, Orange, tracking = 1.sp).copy(textAlign = TextAlign.Center)) }
+        }
+        Spacer(Modifier.height(6.dp))
+        for (r in 0 until 5) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (c in 0 until 5) {
+                    val i = r * 5 + c
+                    BingoCell(CARD[i], if (i in LINE) 2 else if (i in MARKED) 1 else 0, LINE.indexOf(i), Modifier.weight(1f))
+                }
+            }
+        }
+    }
+    Sec(Paper) {
+        Head("Round by", "round", Black, 1)
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            Spacer(Modifier.width(40.dp))
+            BNAMES.forEach { BasicText(it, Modifier.weight(1f), style = sans(800, 12.sp, Black, tracking = 0.6.sp).copy(textAlign = TextAlign.Center)) }
+        }
+        BROUNDS.forEachIndexed { i, w ->
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.2f)))
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText("${i + 1}", Modifier.width(40.dp), style = sans(400, 14.sp, Black))
+                BNAMES.indices.forEach { k ->
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        if (k == w) Box(Modifier.size(30.dp).background(Orange), contentAlignment = Alignment.Center) { BasicText("W", style = sans(800, 14.sp, Black)) }
+                        else BasicText("L", style = sans(600, 14.sp, Black.copy(alpha = 0.3f)))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.fillMaxWidth().height(2.dp).background(Black))
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Spacer(Modifier.width(40.dp))
+            BNAMES.indices.forEach { k ->
+                BasicText("${BROUNDS.count { it == k }}", Modifier.weight(1f), style = sans(300, 56.sp, if (k == 1) Orange else Black, tracking = (-2.5).sp, line = 60.sp).copy(textAlign = TextAlign.Center))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BingoCell(n: Int, state: Int, order: Int, modifier: Modifier) {
+    val a = remember { Animatable(if (state == 2) 0f else 1f) }
+    LaunchedEffect(Unit) { if (state == 2) { delay(300L + order * 160L); a.animateTo(1f, tween(380)) } }
+    val bg = if (state == 2) Orange.copy(alpha = a.value) else if (state == 1) Paper.copy(alpha = 0.18f) else Color.Transparent
+    Box(
+        modifier.aspectRatio(1f).background(bg).then(if (state == 0 || (state == 2 && a.value < 1f)) Modifier.border(1.dp, Color(0xFF2B2B27)) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            if (n == 0) "FREE" else "$n",
+            style = sans(if (state == 0) 400 else 800, if (n == 0) 10.sp else 18.sp, if (state == 2 && a.value > .5f) Black else if (state == 0) Paper.copy(alpha = 0.55f) else Paper, tracking = (-0.3).sp),
+        )
+    }
+}
+
+// ───────── Real Cricket ─────────
+
+private class Match(val a: String, val b: String, val w: String, val m: Int, val unit: String)
+private val MATCHES = listOf(Match("NIKK", "ARYR", "NIKK", 10, "wickets"), Match("NIKK", "ARYK", "NIKK", 12, "runs"), Match("ARYK", "ARYR", "ARYR", 6, "runs"))
+
+@Composable
+fun CricketView() {
+    Sec(Black) {
+        Head("Real", "Cricket", Paper)
+        Spacer(Modifier.height(18.dp))
+        MATCHES.forEach { m ->
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
+            Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    BasicText("${m.w} WON", style = sans(800, 20.sp, Paper, tracking = (-0.4).sp))
+                    BasicText("${m.a} vs ${m.b}", style = sans(400, 14.sp, Paper.copy(alpha = 0.6f)))
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    BasicText("${m.m}", style = sans(300, 56.sp, Orange, tracking = (-2.5).sp, line = 58.sp))
+                    BasicText(m.unit.uppercase(), style = sans(700, 10.sp, Paper, tracking = 0.8.sp))
+                }
+            }
+        }
+    }
+    Sec(Paper) {
+        Head("The", "table", Black, 1)
+        Spacer(Modifier.height(14.dp))
+        ORDER.mapNotNull { n ->
+            val p = MATCHES.count { it.a == n || it.b == n }
+            if (p == 0) null else Triple(n, MATCHES.count { it.w == n }, p)
+        }.sortedByDescending { it.second }.forEach { (n, w, p) ->
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
+            Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(n, Modifier.weight(1f), style = sans(800, 22.sp, Black, tracking = (-0.4).sp))
+                BasicText("$w won, ${p - w} lost", style = sans(400, 15.sp, Black.copy(alpha = 0.7f)))
+            }
+        }
+    }
+}
+
+// ───────── School days ─────────
+
+private class Season(val n: Int, val fmt: String, val who: String, val text: String)
+private val PFL = listOf(
+    Season(1, "Double round robin", "NIKK", "He and ARYR had practised together from the start. NIKK won the first final, and nobody looked surprised."),
+    Season(2, "Double round robin", "ARYR", "NIKK walked into the final without his Parker. ARYR took it 3–2, the first time anyone had beaten him."),
+    Season(3, "Double round robin", "NIKK", "The Parker came back. So did the title."),
+    Season(4, "Double round robin", "ARYR", "ARYK kept NIKK out of the final, the first one without him. ARYR finished the job."),
+    Season(5, "Single round robin", "ARYR", "Favourite pens banned. One Linc Glycer each. ARYR again, and for the first time someone else led."),
+    Season(6, "Playoffs", "NIKK", "Old rules. ARYR beat him in Qualifier 1. NIKK came back past ARYK, then won the final 2–1."),
+)
+private val ARMS = listOf(
+    Triple("Trimax", "ARYK", "The heaviest in the league. Very hard to shift."),
+    Triple("Writometer", "ARYR, ARYK", "The long refill steadies its spin."),
+    Triple("Parker", "NIKK", "Slides through a defence more than it smashes it."),
+    Triple("Agni Amest", "NIKK", "So thin that a heavy pen hits it badly."),
+    Triple("Win", "ARYR", "Spun in defence to knock bigger pens aside."),
+    Triple("Luxor clicker", "ARYR", "His answer to the feel of the steel ones."),
+    Triple("Rorito FantaFlo", "ARYR", "Sold as LiquiFlo when he started with it. For quick shots from the edge."),
+    Triple("Butterflow", "AYUR", "Light and smooth. All hand speed."),
+    Triple("Linc Glycer", "Everyone", "The standard issue. Nothing to hide behind."),
+)
+
+@Composable
+fun PflView() {
+    Sec(Black) {
+        Head("Three", "each", Paper, 1)
+        Spacer(Modifier.height(12.dp))
+        Body("The Pen-Fighting League ran for six seasons, on school desks. Two names took every title.", Paper)
+        PFL.forEach { Article("Season ${it.n}", it.fmt, it.who, it.text) }
+    }
+    Sec(Paper) {
+        Head("House", "rules", Black, 1)
+        Spacer(Modifier.height(14.dp))
+        listOf(
+            "No tampering with a pen’s internal ballast.",
+            "A heavy pen that flies off a thin one has lost. No protests.",
+            "In a standard round, nobody changes pens unless one leaks or snaps.",
+        ).forEachIndexed { i, t ->
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
+            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+                BasicText("${i + 1}", Modifier.width(40.dp), style = sans(800, 24.sp, Orange, tracking = (-0.8).sp))
+                Body(t, Black, Modifier.weight(1f))
+            }
+        }
+    }
+    Sec(Orange) {
+        Head("The deaf", "among the blind", Black, 1, size = 34.sp)
+        Spacer(Modifier.height(14.dp))
+        ARMS.forEach { (pen, who, note) ->
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.3f)))
+            Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                Row(Modifier.fillMaxWidth()) {
+                    BasicText(pen, Modifier.weight(1f), style = sans(800, 18.sp, Black, tracking = (-0.3).sp))
+                    BasicText(who.uppercase(), style = sans(700, 11.sp, Black, tracking = 0.8.sp))
+                }
+                BasicText(note, style = sans(400, 14.sp, Black.copy(alpha = 0.78f), line = 19.sp))
+            }
+        }
+    }
+}
+
+@Composable
+fun HandView() {
+    Sec(Black) {
+        Head("The final", "never came", Paper)
+        Article("Season 1", "Champion", "ARYK", "The first tournament was his. AYUR sat it out.")
+        Article("Season 2", "Shared", "ARYK & AYUR", "AYUR ran well ahead of the field. Having missed Season 1, his hand was new to everyone and nobody had an answer ready. The final could not be held, so two names went on it.")
+    }
+}
+
+@Composable
+fun DigitView() {
+    Sec(Black) {
+        Head("One", "thumb", Paper)
+        Article("Season 1", "Champion", "ARYR", "Thumb fighting, also called digit war, has had one season. ARYR won it.")
+    }
+}
