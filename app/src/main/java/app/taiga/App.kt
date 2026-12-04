@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,10 +34,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 
+val LocalArt = staticCompositionLocalOf<Art> { error("Art not provided") }
+
 private val TABS = listOf("Home", "Games", "Plans", "Archive")
 
 @Composable
-fun App(sil: Sil) {
+fun App(sil: Sil, art: Art) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("taiga", Context.MODE_PRIVATE) }
     var tab by remember { mutableStateOf(0) }
@@ -45,6 +49,7 @@ fun App(sil: Sil) {
     var picking by remember { mutableStateOf(false) }
     var seen by remember { mutableStateOf(prefs.getStringSet("seen", emptySet()) ?: emptySet()) }
 
+    CompositionLocalProvider(LocalArt provides art) {
     Box(Modifier.fillMaxSize().background(Black)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) {
@@ -67,7 +72,7 @@ fun App(sil: Sil) {
         }
 
         story?.let { id -> StoryViewer(STORIES.first { it.id == id }) { story = null } }
-        profile?.let { n -> ProfileStub(n) { profile = null } }
+        profile?.let { n -> ProfileScreen(n, art) { profile = null } }
         if (picking) WhoDialog(
             current = who,
             onPick = { n ->
@@ -77,6 +82,7 @@ fun App(sil: Sil) {
             },
             onDismiss = { picking = false },
         )
+    }
     }
 }
 
@@ -109,21 +115,6 @@ private fun Soon(name: String) {
             BasicText(name.uppercase(), style = sans(800, 44.sp, Paper, tracking = (-1.6).sp))
             Spacer(Modifier.height(8.dp))
             BasicText("Not built yet. Home comes first.", style = sans(400, 14.sp, Paper.copy(alpha = 0.6f)))
-        }
-    }
-}
-
-@Composable
-private fun ProfileStub(name: String, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
-    Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }.statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
-        BasicText("← BACK", Modifier.pointerInput(Unit) { detectTapGestures { onBack() } }.padding(vertical = 8.dp), style = sans(600, 12.sp, Paper, tracking = 1.2.sp))
-        Column(Modifier.align(Alignment.BottomStart)) {
-            ACHIEVEMENTS.getValue(name).forEach { BasicText(it, style = sans(300, 14.sp, Paper.copy(alpha = 0.7f))) }
-            Spacer(Modifier.height(8.dp))
-            BasicText(name, style = sans(800, 64.sp, Paper, tracking = (-2.4).sp))
-            Spacer(Modifier.height(8.dp))
-            BasicText("The profile comes after Home.", style = sans(400, 14.sp, Paper.copy(alpha = 0.6f)))
         }
     }
 }

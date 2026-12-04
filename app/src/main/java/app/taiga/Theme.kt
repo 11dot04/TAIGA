@@ -28,6 +28,15 @@ val Sans = FontFamily(listOf(300, 400, 500, 600, 700, 800, 900).map { inter(it) 
 /** Fraunces italic: an accent, used sparingly. */
 val Serif = FontFamily(Font(R.font.fraunces_italic, FontWeight.Normal, FontStyle.Italic))
 
+private fun monte(w: Int) = Font(
+    R.font.montserrat,
+    weight = FontWeight(w),
+    variationSettings = FontVariation.Settings(FontVariation.weight(w)),
+)
+
+/** Montserrat: labels and small details only. Headers stay in the grotesque (Inter Tight). */
+val Geo = FontFamily(listOf(300, 400, 500, 600, 700).map { monte(it) })
+
 val Script = FontFamily(Font(R.font.mr_dafoe))
 
 fun sans(weight: Int, size: TextUnit, color: Color = Paper, tracking: TextUnit = 0.sp, line: TextUnit = TextUnit.Unspecified) =
@@ -39,3 +48,6 @@ fun smooth(a: Float, b: Float, x: Float): Float {
 }
 
 val Tight = (-0.03).em
+
+fun geo(weight: Int, size: TextUnit, color: Color = Paper, tracking: TextUnit = 0.sp, line: TextUnit = TextUnit.Unspecified) =
+    TextStyle(fontFamily = Geo, fontWeight = FontWeight(weight), fontSize = size, color = color, letterSpacing = tracking, lineHeight = line)

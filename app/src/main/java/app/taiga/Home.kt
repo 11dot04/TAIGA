@@ -50,6 +50,17 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.max
 
@@ -89,6 +100,17 @@ fun HomeScreen(
         fun q() = smooth(0.5f, 1f, p())
         fun f() = smooth(0f, 0.4f, p())
 
+        // The wordmark never rests half way: it settles on the full screen or on the dock.
+        LaunchedEffect(travel) {
+            snapshotFlow { scroll.isScrollInProgress }.collect { moving ->
+                val t = travel.toInt()
+                val v = scroll.value
+                if (!moving && v in 1 until t) {
+                    scroll.animateScrollTo(if (v < t / 2) 0 else t, spring(stiffness = Spring.StiffnessMediumLow))
+                }
+            }
+        }
+
         // 1. The scrolling content
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             Box(Modifier.fillMaxWidth().height(maxH)) {
@@ -113,14 +135,15 @@ fun HomeScreen(
                         .graphicsLayer { alpha = 1f - f() },
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
+                    val foot = sans(700, 13.sp, Paper, tracking = (-0.2).sp, line = 18.sp)
+                    BasicText("THE ABSURDLY IRRELEVANT\nGENTLEMEN’S ASSN.", style = foot)
                     BasicText(
-                        "THE ABSURDLY IRRELEVANT\nGENTLEMEN’S ASSN.",
-                        style = sans(600, 13.sp, Paper, line = 17.sp),
+                        buildAnnotatedString {
+                            append("SINCE 2017\n")
+                            withStyle(SpanStyle(color = Paper.copy(alpha = 0.5f))) { append("TAP ONE OF US") }
+                        },
+                        style = foot.copy(textAlign = TextAlign.End),
                     )
-                    Column(horizontalAlignment = Alignment.End) {
-                        BasicText("SINCE 2017", style = sans(600, 13.sp, Paper, line = 17.sp))
-                        BasicText("TAP ONE OF US", style = sans(500, 11.sp, Paper.copy(alpha = 0.6f), line = 17.sp))
-                    }
                 }
             }
             Highlights(seen, onStory)
@@ -168,10 +191,12 @@ fun HomeScreen(
 
         // 4. Name labels: only for the one silhouette that was tapped
         selected?.let { n ->
+            val tallest = PLAYERS.minOf { sil.bounds.getValue(it).top }
             NameLabel(
                 name = n,
                 anchorX = { sil.heads.getValue(n) * k },
-                anchorY = { wm0 - scroll.value + (sil.bounds.getValue(n).top - Sil.TOP) * k - 3f },
+                levelY = { wm0 - scroll.value + (tallest - Sil.TOP) * k - with(density) { 34.dp.toPx() } },
+                figTopY = { wm0 - scroll.value + (sil.bounds.getValue(n).top - Sil.TOP) * k },
                 alpha = { 1f - f() },
                 onOpen = { onProfile(n) },
             )
@@ -199,61 +224,90 @@ fun HomeScreen(
                     transformOrigin = TransformOrigin(1f, 0f)
                 }
                 .pointerInput(Unit) {
-                    detectTapGestures {
-                        if (q() > 0.6f) onWho() else scope.launch { scroll.animateScrollTo(travel.toInt()) }
+                    detectTapGestures { o ->
+                        if (q() > 0.6f) {
+                            // docked: the left arrow goes back up to the silhouettes, the right one switches player
+                            if (o.x < size.width / 2f) scope.launch { scroll.animateScrollTo(0) } else onWho()
+                        } else scope.launch { scroll.animateScrollTo(travel.toInt()) }
                     }
                 },
         ) { ArrowsMark(117.dp) }
     }
 }
 
-/** Name, achievements above it (right-aligned to the name), a dotted line down to the silhouette. */
+/**
+ * Every name sits on one common level above the tallest figure; the dotted line is what lengthens
+ * for the figures further down. Achievements sit directly over the name, right-aligned to it.
+ */
 @Composable
 private fun NameLabel(
     name: String,
     anchorX: () -> Float,
-    anchorY: () -> Float,
+    levelY: () -> Float,
+    figTopY: () -> Float,
     alpha: () -> Float,
     onOpen: () -> Unit,
 ) {
-    val density = LocalDensity.current
+    val achs = ACHIEVEMENTS.getValue(name)
+    val appear = remember(name) { Animatable(0f) }
+    val line = remember(name) { Animatable(0f) }
+    val items = remember(name) { List(achs.size) { Animatable(0f) } }
+    LaunchedEffect(name) {
+        launch { appear.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)) }
+        launch { delay(110); line.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
+        items.forEachIndexed { i, a ->
+            launch { delay(80L + 55L * (achs.lastIndex - i)); a.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)) }
+        }
+    }
     Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha() }) {
+        Canvas(Modifier.fillMaxSize()) {
+            val x = anchorX()
+            val y0 = levelY() + 5.dp.toPx()
+            val y1 = figTopY() - 3.dp.toPx()
+            if (y1 > y0) {
+                drawLine(
+                    Paper, Offset(x, y0), Offset(x, y0 + (y1 - y0) * line.value),
+                    strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, 4.dp.toPx())),
+                )
+            }
+        }
         Column(
             Modifier
-                .layout { m, c ->
+                .layout { m, _ ->
                     val p = m.measure(Constraints())
                     val x = anchorX() - 15.dp.toPx()
-                    val y = anchorY()
+                    val y = levelY()
                     layout(p.width, p.height) { p.place(x.toInt(), (y - p.height).toInt()) }
+                }
+                .graphicsLayer {
+                    this.alpha = appear.value.coerceIn(0f, 1f)
+                    translationY = (1f - appear.value) * 14.dp.toPx()
                 },
             horizontalAlignment = Alignment.End,
         ) {
             // Achievements hang left from the name's right edge and don't widen the label
             Column(
-                Modifier
-                    .layout { m, _ ->
-                        val p = m.measure(Constraints())
-                        layout(0, p.height) { p.place(-p.width - (24 + 6).dp.roundToPx(), 0) }
-                    },
+                Modifier.layout { m, _ ->
+                    val p = m.measure(Constraints())
+                    layout(0, p.height) { p.place(-p.width - (7 + 15).dp.roundToPx(), 0) }
+                },
                 horizontalAlignment = Alignment.End,
             ) {
-                ACHIEVEMENTS.getValue(name).forEach { a -> AchLine(a) }
+                achs.forEachIndexed { i, a ->
+                    Box(Modifier.graphicsLayer {
+                        this.alpha = items[i].value.coerceIn(0f, 1f)
+                        translationY = (1f - items[i].value) * 8.dp.toPx()
+                    }) { AchLine(a) }
+                }
             }
-            Spacer(Modifier.height(4.dp))
             Row(
-                Modifier.pointerInput(name) { detectTapGestures { onOpen() } }.padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
+                Modifier.pointerInput(name) { detectTapGestures { onOpen() } },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicText(name, style = sans(600, 17.sp, Paper, tracking = 0.6.sp))
-                Spacer(Modifier.width(6.dp))
-                NorthEast(18.dp)
-            }
-            Canvas(Modifier.align(Alignment.Start).padding(start = 15.dp).width(2.dp).height(12.dp)) {
-                drawLine(
-                    Paper, Offset(1f, 0f), Offset(1f, size.height),
-                    strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, 4.dp.toPx())),
-                )
+                BasicText(name, style = geo(300, 21.sp, Paper, tracking = 0.4.sp, line = 24.sp))
+                Spacer(Modifier.width(7.dp))
+                NorthEast(15.dp)
             }
         }
     }
@@ -266,12 +320,12 @@ private fun AchLine(text: String) {
     val mult = parts.getOrNull(1)?.takeIf { it.endsWith("x") }
     val label = if (mult != null) parts[0] else text
     Row(verticalAlignment = Alignment.Top) {
-        BasicText(label, style = sans(300, 11.sp, Paper, tracking = 0.6.sp, line = 13.sp))
+        BasicText(label, style = geo(300, 10.sp, Paper, tracking = 0.8.sp, line = 12.sp))
         if (mult != null) {
             Box(Modifier.layout { m, _ ->
                 val p = m.measure(Constraints())
                 layout(0, p.height) { p.place(2.dp.roundToPx(), -1.dp.roundToPx()) }
-            }) { BasicText(mult, style = sans(300, 8.sp, Paper, line = 10.sp)) }
+            }) { BasicText(mult, style = geo(300, 7.sp, Paper, line = 9.sp)) }
         }
     }
 }

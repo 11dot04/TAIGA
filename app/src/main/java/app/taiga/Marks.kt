@@ -34,16 +34,16 @@ fun ArrowsMark(width: Dp, color: Color = Paper, modifier: Modifier = Modifier) {
     }
 }
 
-/** The small up-right arrow beside a name. Short stem, thin line. */
+/** The small up-right arrow beside a name: a square bracket head and a short stem, sized to the cap height. */
 @Composable
 fun NorthEast(size: Dp, color: Color = Paper, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
         val u = this.size.width / 20f
         val p = Path().apply {
-            moveTo(5f * u, 15f * u); lineTo(16f * u, 4f * u)
-            moveTo(7f * u, 4f * u); lineTo(16f * u, 4f * u); lineTo(16f * u, 13f * u)
+            moveTo(3f * u, 17f * u); lineTo(16.5f * u, 3.5f * u)
+            moveTo(4f * u, 3.5f * u); lineTo(16.5f * u, 3.5f * u); lineTo(16.5f * u, 16f * u)
         }
-        drawPath(p, color, style = Stroke(1.6f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(p, color, style = Stroke(1.7f * u, cap = StrokeCap.Butt, join = StrokeJoin.Miter))
     }
 }
 

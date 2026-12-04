@@ -14,6 +14,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         val sil = Sil.load(applicationContext)
-        setContent { App(sil) }
+        val art = Art.load(applicationContext)
+        setContent { App(sil, art) }
     }
 }
