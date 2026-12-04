@@ -100,13 +100,15 @@ fun HomeScreen(
         fun q() = smooth(0.5f, 1f, p())
         fun f() = smooth(0f, 0.4f, p())
 
+        // Highlights land just under the docked header
+        val snapTo = (hPx + with(density) { 40.dp.toPx() } - headerH - with(density) { 20.dp.toPx() }).toInt()
+
         // The wordmark never rests half way: it settles on the full screen or on the dock.
-        LaunchedEffect(travel) {
+        LaunchedEffect(snapTo) {
             snapshotFlow { scroll.isScrollInProgress }.collect { moving ->
-                val t = travel.toInt()
                 val v = scroll.value
-                if (!moving && v in 1 until t) {
-                    scroll.animateScrollTo(if (v < t / 2) 0 else t, spring(stiffness = Spring.StiffnessMediumLow))
+                if (!moving && v in 1 until snapTo) {
+                    scroll.animateScrollTo(if (v < snapTo / 2) 0 else snapTo, spring(stiffness = Spring.StiffnessMediumLow))
                 }
             }
         }
@@ -195,7 +197,7 @@ fun HomeScreen(
             NameLabel(
                 name = n,
                 anchorX = { sil.heads.getValue(n) * k },
-                levelY = { wm0 - scroll.value + (tallest - Sil.TOP) * k - with(density) { 34.dp.toPx() } },
+                levelY = { wm0 - scroll.value + (tallest - Sil.TOP) * k - with(density) { 16.dp.toPx() } },
                 figTopY = { wm0 - scroll.value + (sil.bounds.getValue(n).top - Sil.TOP) * k },
                 alpha = { 1f - f() },
                 onOpen = { onProfile(n) },
@@ -228,7 +230,7 @@ fun HomeScreen(
                         if (q() > 0.6f) {
                             // docked: the left arrow goes back up to the silhouettes, the right one switches player
                             if (o.x < size.width / 2f) scope.launch { scroll.animateScrollTo(0) } else onWho()
-                        } else scope.launch { scroll.animateScrollTo(travel.toInt()) }
+                        } else scope.launch { scroll.animateScrollTo(snapTo) }
                     }
                 },
         ) { ArrowsMark(117.dp) }
@@ -262,7 +264,7 @@ private fun NameLabel(
     Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha() }) {
         Canvas(Modifier.fillMaxSize()) {
             val x = anchorX()
-            val y0 = levelY() + 5.dp.toPx()
+            val y0 = levelY() + 3.dp.toPx()
             val y1 = figTopY() - 3.dp.toPx()
             if (y1 > y0) {
                 drawLine(
@@ -290,7 +292,7 @@ private fun NameLabel(
             Column(
                 Modifier.layout { m, _ ->
                     val p = m.measure(Constraints())
-                    layout(0, p.height) { p.place(-p.width - (7 + 15).dp.roundToPx(), 0) }
+                    layout(0, p.height) { p.place(-p.width - (6 + 14).dp.roundToPx(), 0) }
                 },
                 horizontalAlignment = Alignment.End,
             ) {
@@ -305,9 +307,9 @@ private fun NameLabel(
                 Modifier.pointerInput(name) { detectTapGestures { onOpen() } },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicText(name, style = geo(300, 21.sp, Paper, tracking = 0.4.sp, line = 24.sp))
-                Spacer(Modifier.width(7.dp))
-                NorthEast(15.dp)
+                BasicText(name, style = geo(300, 19.sp, Paper, tracking = 0.3.sp, line = 20.sp))
+                Spacer(Modifier.width(6.dp))
+                NorthEast(14.dp)
             }
         }
     }
@@ -320,12 +322,12 @@ private fun AchLine(text: String) {
     val mult = parts.getOrNull(1)?.takeIf { it.endsWith("x") }
     val label = if (mult != null) parts[0] else text
     Row(verticalAlignment = Alignment.Top) {
-        BasicText(label, style = geo(300, 10.sp, Paper, tracking = 0.8.sp, line = 12.sp))
+        BasicText(label, style = geo(300, 8.sp, Paper, tracking = 0.5.sp, line = 9.5.sp))
         if (mult != null) {
             Box(Modifier.layout { m, _ ->
                 val p = m.measure(Constraints())
                 layout(0, p.height) { p.place(2.dp.roundToPx(), -1.dp.roundToPx()) }
-            }) { BasicText(mult, style = geo(300, 7.sp, Paper, line = 9.sp)) }
+            }) { BasicText(mult, style = geo(300, 6.sp, Paper, line = 8.sp)) }
         }
     }
 }

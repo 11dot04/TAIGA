@@ -43,6 +43,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.random.Random
@@ -55,23 +57,24 @@ import kotlin.random.Random
 fun ProfileScreen(name: String, art: Art, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val p = PROFILES.getValue(name)
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Black)
-            .pointerInput(Unit) { detectTapGestures { } }
-            .verticalScroll(rememberScrollState()),
-    ) {
-        Hero(name, p, art, onBack)
-        Cabinet(p)
-        PenSection(p.pen)
-        Numbers(p)
-        Spacer(Modifier.height(40.dp).navigationBarsPadding())
+    val scroll = rememberScrollState()
+    val heroPx = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp * (Art.PH / Art.PW)).toPx() }
+    // Dark status-bar icons while the light hero is under them, white once the black page scrolls up
+    StatusIcons(dark = scroll.value < heroPx * 0.85f)
+    Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            Hero(name, p, art)
+            Cabinet(p)
+            PenSection(p.pen)
+            Numbers(p)
+            Spacer(Modifier.height(110.dp).navigationBarsPadding())
+        }
+        BackPill(onBack, Modifier.align(Alignment.BottomStart))
     }
 }
 
 @Composable
-private fun Hero(name: String, p: Profile, art: Art, onBack: () -> Unit) {
+private fun Hero(name: String, p: Profile, art: Art) {
     val dots = art.portraits.getValue(name)
     val n = dots.size / 3
     // Where each dot starts (scattered) and when it sets off
@@ -114,11 +117,6 @@ private fun Hero(name: String, p: Profile, art: Art, onBack: () -> Unit) {
                 drawCircle(Black.copy(alpha = e), r, Offset(x, y))
             }
         }
-        BasicText(
-            "← BACK",
-            Modifier.statusBarsPadding().padding(18.dp).pointerInput(Unit) { detectTapGestures { onBack() } },
-            style = sans(700, 12.sp, Black, tracking = 1.4.sp),
-        )
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 18.dp, vertical = 16.dp)) {
             BasicText(name, style = sans(800, 72.sp, Black, tracking = (-3).sp, line = 68.sp))
             Spacer(Modifier.height(6.dp))
@@ -171,15 +169,7 @@ private fun ShelfRow(s: Shelf) {
             if (s.seasons.isNotEmpty()) BasicText("×${s.seasons.size}", style = sans(800, 13.sp, Orange))
         }
         Spacer(Modifier.height(14.dp))
-        if (s.seasons.isEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Canvas(Modifier.size(24.dp, 36.dp)) {
-                    scale(size.width / 40f, pivot = Offset.Zero) { drawPath(cup, Paper.copy(alpha = 0.3f), style = Stroke(1.4f)) }
-                }
-                Spacer(Modifier.width(14.dp))
-                BasicText("Still to win.", style = sans(400, 13.sp, Paper.copy(alpha = 0.55f)))
-            }
-        } else {
+        run {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 s.seasons.forEach { season ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {

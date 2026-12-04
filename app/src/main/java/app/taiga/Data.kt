@@ -24,7 +24,7 @@ val STORIES = listOf(
         listOf(
             Page.Title("29 November", "Four games,\none night", "Cutthroat Pool, Ludo, Among Us and F1."),
             Page.Tally("Cutthroat Pool · Session one", "Level at the top", listOf("ARYR" to 2, "NIKK" to 2, "ARYK" to 1, "AYUR" to 0), "Frames won, before Ludo Matchday 15."),
-            Page.Note("Ludo · Matchday 15", "NIKK’s day,\nARYR’s title", "NIKK made up 41 squares, the bigger comeback. ARYR won the matchday and the season."),
+            Page.Note("Ludo · Matchday 15", "NIKK’s comeback,\nARYR’s title", "NIKK made up 41 squares, the bigger comeback. ARYR still took the title."),
             Page.Tally("Cutthroat Pool · Session two", "NIKK pulls clear", listOf("NIKK" to 7, "ARYR" to 5, "ARYK" to 3), "AYUR sat this one out."),
             Page.Note("Among Us", "One win each\nas impostor", "All four of them took a game as the impostor."),
             Page.Tally("F1 · To finish", "The last race", listOf("ARYK" to 5, "ARYR" to 4, "NIKK" to 0), "Race wins on the night. ARYK took the last one."),
@@ -33,8 +33,8 @@ val STORIES = listOf(
     Story(
         "nov30", "30", "NOV", "Fifteen frames of pool",
         listOf(
-            Page.Title("30 November", "Fifteen frames\nof pool", "22:30 to 00:30. The final."),
-            Page.Tally("Cutthroat Pool · The final", "Frames won", listOf("NIKK" to 7, "ARYR" to 6, "ARYK" to 2), "ARYR took the match."),
+            Page.Title("30 November", "Fifteen frames\nof pool", "22:30 to 00:30. The last day of the series."),
+            Page.Tally("Cutthroat Pool · Last day", "Frames won", listOf("NIKK" to 7, "ARYR" to 6, "ARYK" to 2), "NIKK took the day. ARYR took the series, 39 frames to 23."),
         ),
     ),
 )

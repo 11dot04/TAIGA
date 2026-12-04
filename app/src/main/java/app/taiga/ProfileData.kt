@@ -17,14 +17,13 @@ data class Profile(
     val poolFrames: Int,
 )
 
-private fun shelves(vararg won: Pair<Int, List<String>>): List<Shelf> {
-    val names = listOf("Pen-Fighting League", "Ludo", "Digit War", "Hand Cricket", "Cutthroat Pool")
-    val m = won.toMap()
-    val all = names.indices.map { Shelf(names[it], it, m[it] ?: emptyList()) }
-    // Shelves with titles first, in the order given
-    val order = won.map { it.first }
-    return order.map { all[it] } + all.filter { it.cup !in order }
-}
+// Games in the order used below: 0 Pen-Fighting League, 1 Ludo, 2 Digit War, 3 Hand Cricket, 4 Cutthroat Pool
+private val GAME_NAMES = listOf("Pen-Fighting League", "Ludo", "Digit War", "Hand Cricket", "Cutthroat Pool")
+private val CUP_OF = intArrayOf(7, 0, 9, 8, 1) // index into the ten trophy outlines
+
+/** Only the titles actually won; everyone has at least one. */
+private fun shelves(vararg won: Pair<Int, List<String>>): List<Shelf> =
+    won.map { (g, seasons) -> Shelf(GAME_NAMES[g], CUP_OF[g], seasons) }
 
 val PROFILES = mapOf(
     "ARYR" to Profile(
