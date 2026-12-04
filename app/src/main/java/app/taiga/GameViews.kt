@@ -188,7 +188,7 @@ fun StatTable(cols: List<String>, rows: List<Pair<String, List<String>>>, ink: C
                     "Last place", "Sat out" -> false
                     else -> f == nums.max()
                 }
-                BasicText(v, Modifier.weight(1f), style = sans(if (top) 800 else 300, 24.sp, if (top) Orange else ink, tracking = (-0.8).sp).copy(textAlign = TextAlign.End))
+                BasicText(v, Modifier.weight(1f), style = sans(if (top) 800 else 300, 24.sp, if (top) (if (ink == Black) Paper else Orange) else ink, tracking = (-0.8).sp).copy(textAlign = TextAlign.End))
             }
         }
     }
@@ -202,14 +202,16 @@ fun LudoView(who: String?) {
     val ludo = remember { loadLudo(ctx) }
     var sel by remember { mutableStateOf(if (who != null && who in STAND) who else "ARYR") }
     val hi = STAND.indexOf(sel)
-    val pts = STAND.associateWith { ludo.cum.getValue(it).last() }
+    var at by remember { mutableStateOf(14) }
+    val pts = STAND.associateWith { ludo.cum.getValue(it)[at] }
+    val topN = ludo.md[at].overall[0]
     Sec(Black) {
         Head("Season", "01", Paper)
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth()) {
             STAND.forEachIndexed { i, n ->
                 Column(Modifier.weight(1f)) {
-                    BasicText("${pts[n]}", style = sans(300, 54.sp, if (i == 0) Orange else Paper, tracking = (-2.5).sp, line = 58.sp))
+                    BasicText("${pts[n]}", style = sans(300, 54.sp, if (n == topN) Orange else Paper, tracking = (-2.5).sp, line = 58.sp))
                     BasicText(n, style = sans(600, 12.sp, Paper, tracking = 0.6.sp))
                 }
             }
@@ -222,17 +224,23 @@ fun LudoView(who: String?) {
         Label("Overall position, after each matchday", Dim)
         Spacer(Modifier.height(6.dp))
         LineChart(
-            STAND.map { n -> ludo.md.map { (it.overall.indexOf(n) + 1).toFloat() } }, hi, 14,
+            STAND.map { n -> ludo.md.map { (it.overall.indexOf(n) + 1).toFloat() } }, hi, at,
             { (it - 1f) / 3f }, listOf(1f, 2f, 3f, 4f).map { it to it.toInt().toString() },
         )
         Spacer(Modifier.height(18.dp))
         Label("Points, matchday by matchday", Dim)
         Spacer(Modifier.height(6.dp))
         LineChart(
-            STAND.map { n -> ludo.cum.getValue(n).map { it.toFloat() } }, hi, 14,
+            STAND.map { n -> ludo.cum.getValue(n).map { it.toFloat() } }, hi, at,
             { 1f - it / 28f }, listOf(0f, 10f, 20f).map { it to it.toInt().toString() },
         )
-        Spacer(Modifier.height(18.dp))
+        Scrubber(at, 14) { at = it }
+        val md = ludo.md[at]
+        BasicText(
+            "Matchday ${at + 1}, ${md.whenS}: ${md.order[0]} takes the day. ${md.overall[0]} leads overall.",
+            style = sans(400, 14.sp, Paper.copy(alpha = 0.8f), line = 20.sp),
+        )
+        Spacer(Modifier.height(22.dp))
         Label("Where each of them finished, matchday by matchday", Dim)
         Spacer(Modifier.height(10.dp))
         STAND.forEach { n ->

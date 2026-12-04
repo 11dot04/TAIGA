@@ -62,7 +62,7 @@ fun Head(a: String, b: String, ink: Color, mode: Int = 0, size: TextUnit = 38.sp
             withStyle(SpanStyle(fontFamily = Sans, fontWeight = FontWeight(800))) { append(b.uppercase()) }
         }
     }
-    BasicText(t, style = sans(400, size, ink, tracking = (-1).sp, line = size * 1.1f))
+    BasicText(t, style = sans(400, size, ink, tracking = (-1).sp, line = size * 1.0f))
 }
 
 @Composable

@@ -44,7 +44,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,19 +92,27 @@ class PlanStore(ctx: Context) {
     fun saveFree(s: Set<String>) = prefs.edit().putStringSet("free", s).apply()
 }
 
-/** Big stacked headline. Lines in [indent] sit a little to the right. */
+/** Big stacked headline: one text block so the line pitch is exactly what we ask for. */
 @Composable
 fun Poster(lines: List<String>, ink: Color, indent: Set<Int> = setOf(1)) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 26.dp)) {
         val mw = maxWidth.value
         val longest = lines.maxOf { it.length }
         val fs = ((mw - 8f) / (longest * 0.65f)).sp
-        val st = sans(800, fs, ink, tracking = (-0.05f * fs.value).sp, line = fs * 0.9f)
-        Column {
+        val pitch = fs * 0.8f
+        val st = sans(800, fs, ink, tracking = (-0.05f * fs.value).sp)
+        val text = buildAnnotatedString {
             lines.forEachIndexed { i, l ->
-                BasicText(l, Modifier.padding(start = if (i in indent) (mw * 0.12f).dp else 0.dp), style = st, softWrap = false, maxLines = 1)
+                withStyle(
+                    ParagraphStyle(
+                        lineHeight = pitch,
+                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+                        textIndent = TextIndent(firstLine = if (i in indent) (mw * 0.12f).sp else 0.sp),
+                    ),
+                ) { append(l) }
             }
         }
+        BasicText(text, style = st, softWrap = false)
     }
 }
 
@@ -112,7 +125,7 @@ private val OWED = listOf(
 )
 
 @Composable
-fun PlansScreen(who: String?, active: Boolean, onWho: () -> Unit) {
+fun PlansScreen(who: String?, active: Boolean, onWho: () -> Unit, onForReal: () -> Unit) {
     StatusIcons(dark = active)
     val ctx = LocalContext.current
     val store = remember { PlanStore(ctx) }
@@ -288,13 +301,13 @@ fun PlansScreen(who: String?, active: Boolean, onWho: () -> Unit) {
             Head("Been", "there", Paper)
             Spacer(Modifier.height(18.dp))
             val img = remember {
-                runCatching { BitmapFactory.decodeStream(ctx.assets.open("reach_bw.jpg")).asImageBitmap() }.getOrNull()
+                runCatching { BitmapFactory.decodeStream(ctx.assets.open("pool/reach_bw.jpg")).asImageBitmap() }.getOrNull()
             }
             if (img != null) {
-                Box(Modifier.fillMaxWidth().height(300.dp).clipToBounds()) {
+                Box(Modifier.fillMaxWidth().height(300.dp).clipToBounds().pointerInput(Unit) { detectTapGestures { onForReal() } }) {
                     Image(img, "ARYR stretching across the pool table", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     BasicText("23 October—\npool, COD\n& WWE", Modifier.align(Alignment.BottomStart).padding(16.dp), style = sans(800, 26.sp, Paper, tracking = (-0.8).sp, line = 26.sp))
-                    BasicText("One table\nTwo frames", Modifier.align(Alignment.BottomEnd).padding(16.dp), style = sans(600, 11.sp, Paper, line = 14.sp).copy(textAlign = TextAlign.End))
+                    BasicText("One table\nTwo frames\nOpen ↘", Modifier.align(Alignment.BottomEnd).padding(16.dp), style = sans(600, 11.sp, Paper, line = 14.sp).copy(textAlign = TextAlign.End))
                 }
             }
             Spacer(Modifier.height(12.dp))

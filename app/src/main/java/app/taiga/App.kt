@@ -48,6 +48,7 @@ fun App(sil: Sil, art: Art) {
     var who by remember { mutableStateOf(prefs.getString("who", null)) }
     var picking by remember { mutableStateOf(false) }
     var game by remember { mutableStateOf<String?>(null) }
+    var forReal by remember { mutableStateOf(false) }
     var seen by remember { mutableStateOf(prefs.getStringSet("seen", emptySet()) ?: emptySet()) }
 
     CompositionLocalProvider(LocalArt provides art) {
@@ -67,7 +68,8 @@ fun App(sil: Sil, art: Art) {
                         onWho = { picking = true },
                     )
                     1 -> GamesScreen(who, art, active = game == null, onOpen = { game = it }, onWho = { picking = true })
-                    2 -> PlansScreen(who, active = true, onWho = { picking = true })
+                    2 -> PlansScreen(who, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true })
+                    3 -> ArchiveScreen(active = game == null && !forReal, onGame = { game = it }, onForReal = { forReal = true })
                     else -> Soon(TABS[tab])
                 }
             }
@@ -76,6 +78,7 @@ fun App(sil: Sil, art: Art) {
 
         story?.let { id -> StoryViewer(STORIES.first { it.id == id }) { story = null } }
         game?.let { k -> GameDetail(k, who, art) { game = null } }
+        if (forReal) ForRealScreen(onBack = { forReal = false }, onPlans = { forReal = false; tab = 2 })
         profile?.let { n -> ProfileScreen(n, art) { profile = null } }
         if (picking) WhoDialog(
             current = who,
