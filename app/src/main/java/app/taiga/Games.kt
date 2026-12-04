@@ -69,15 +69,7 @@ fun GamesScreen(who: String?, art: Art, active: Boolean, onOpen: (String) -> Uni
     StatusIcons(dark = active)
     Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding().verticalScroll(rememberScrollState())) {
         // The poster
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 26.dp)) {
-            val fs = ((maxWidth.value - 8f) / 4.55f).sp
-            val st = sans(800, fs, Black, tracking = (-0.05f * fs.value).sp, line = fs * 0.9f)
-            Column {
-                BasicText("WHO", style = st, softWrap = false, maxLines = 1)
-                BasicText("KEEPS—", Modifier.padding(start = (maxWidth.value * 0.12f).dp), style = st, softWrap = false, maxLines = 1)
-                BasicText("WINNING", style = st, softWrap = false, maxLines = 1)
-            }
-        }
+        Poster(listOf("WHO", "KEEPS—", "WINNING"), Black)
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 26.dp), verticalAlignment = Alignment.Bottom) {
             BasicText("TEN GAMES ON FILE. TAP A ROW\nFOR THE WHOLE RECORD.", Modifier.weight(1f), style = sans(700, 15.sp, Black, tracking = (-0.3).sp, line = 19.sp))
             BasicText("TGA", style = sans(800, 15.sp, Black, tracking = (-0.3).sp))
