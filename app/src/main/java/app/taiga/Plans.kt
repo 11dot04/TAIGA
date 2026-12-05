@@ -27,8 +27,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -92,6 +92,45 @@ class PlanStore(ctx: Context) {
     fun saveFree(s: Set<String>) = prefs.edit().putStringSet("free", s).apply()
 }
 
+/** What the Plans screen talks to: this phone only, or the shared backend. */
+interface PlanRepo {
+    /** Starts listening; returns a function that stops. Callbacks fire right away with current data. */
+    fun listen(onPlans: (List<Plan>) -> Unit, onFree: (Map<String, Set<String>>) -> Unit): () -> Unit
+    fun add(p: Plan)
+    fun vote(id: Long, v: String)
+    fun remove(id: Long)
+    fun setFree(days: Set<String>)
+}
+
+class LocalRepo(ctx: Context, private val who: String) : PlanRepo {
+    private val store = PlanStore(ctx)
+    private var plans = store.plans()
+    private var onP: (List<Plan>) -> Unit = {}
+    private var onF: (Map<String, Set<String>>) -> Unit = {}
+    private fun push() { store.savePlans(plans); onP(plans) }
+    override fun listen(onPlans: (List<Plan>) -> Unit, onFree: (Map<String, Set<String>>) -> Unit): () -> Unit {
+        onP = onPlans; onF = onFree
+        onPlans(plans); onFree(mapOf(who to store.free()))
+        return { onP = {}; onF = {} }
+    }
+    override fun add(p: Plan) { plans = listOf(p) + plans; push() }
+    override fun vote(id: Long, v: String) { plans = plans.map { if (it.id == id) Plan(it.id, it.t, it.d, it.votes + (who to v)) else it }; push() }
+    override fun remove(id: Long) { plans = plans.filter { it.id != id }; push() }
+    override fun setFree(days: Set<String>) { store.saveFree(days); onF(mapOf(who to days)) }
+}
+
+class CloudRepo(private val who: String) : PlanRepo {
+    override fun listen(onPlans: (List<Plan>) -> Unit, onFree: (Map<String, Set<String>>) -> Unit): () -> Unit {
+        val a = Cloud.listenPlans(onPlans)
+        val b = Cloud.listenFree(onFree)
+        return { a(); b() }
+    }
+    override fun add(p: Plan) = Cloud.addPlan(p, who)
+    override fun vote(id: Long, v: String) = Cloud.vote(id, who, v)
+    override fun remove(id: Long) = Cloud.removePlan(id)
+    override fun setFree(days: Set<String>) = Cloud.setFree(who, days)
+}
+
 /** Big stacked headline: one text block so the line pitch is exactly what we ask for. */
 @Composable
 fun Poster(lines: List<String>, ink: Color, indent: Set<Int> = setOf(1)) {
@@ -125,25 +164,35 @@ private val OWED = listOf(
 )
 
 @Composable
-fun PlansScreen(who: String?, active: Boolean, onWho: () -> Unit, onForReal: () -> Unit) {
+fun PlansScreen(who: String?, verified: Boolean, active: Boolean, onWho: () -> Unit, onForReal: () -> Unit) {
     StatusIcons(dark = active)
     val ctx = LocalContext.current
-    val store = remember { PlanStore(ctx) }
-    val plans = remember { mutableStateListOf<Plan>().apply { addAll(store.plans()) } }
-    var free by remember { mutableStateOf(store.free()) }
+    val cloud = remember { Cloud.available(ctx) }
+    // With the backend on, nothing is shown or written until this phone has claimed a name.
+    val locked = cloud && !verified
+    val me = who ?: "_"
+    val repo: PlanRepo? = remember(cloud, verified, who) {
+        if (locked) null else if (cloud) CloudRepo(who ?: "") else LocalRepo(ctx, me)
+    }
+    var plans by remember { mutableStateOf(emptyList<Plan>()) }
+    var allFree by remember { mutableStateOf(emptyMap<String, Set<String>>()) }
+    DisposableEffect(repo) {
+        val stop = repo?.listen({ plans = it }, { allFree = it })
+        onDispose { stop?.invoke() }
+    }
+    val free = allFree[me] ?: emptySet()
     var pdate by remember { mutableStateOf("") }
     var idea by remember { mutableStateOf("") }
     var boardTop by remember { mutableStateOf(0f) }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
 
-    fun commit() = store.savePlans(plans.toList())
     fun add(t: String) {
         val s = t.trim()
         if (s.isEmpty()) return
-        plans.add(0, Plan(System.currentTimeMillis(), s, pdate, emptyMap()))
+        if (repo == null) { onWho(); return }
+        repo.add(Plan(System.currentTimeMillis(), s, pdate, emptyMap()))
         pdate = ""
-        commit()
     }
 
     Column(Modifier.fillMaxSize().background(Black).imePadding().verticalScroll(scroll)) {
@@ -174,9 +223,11 @@ fun PlansScreen(who: String?, active: Boolean, onWho: () -> Unit, onForReal: () 
                                 .background(if (on) Orange else Color.Transparent)
                                 .pointerInput(key) {
                                     detectTapGestures {
-                                        free = if (key in free) free - key else free + key
-                                        store.saveFree(free)
-                                        pdate = if (key in free) key else ""
+                                        if (repo == null) { onWho(); return@detectTapGestures }
+                                        val nf = if (key in free) free - key else free + key
+                                        allFree = allFree + (me to nf)
+                                        repo.setFree(nf)
+                                        pdate = if (key in nf) key else ""
                                     }
                                 }
                                 .padding(vertical = 10.dp),
@@ -187,6 +238,12 @@ fun PlansScreen(who: String?, active: Boolean, onWho: () -> Unit, onForReal: () 
                                 style = sans(700, 9.sp, if (on) Black else if (sun) Orange else Paper.copy(alpha = 0.7f), tracking = 0.6.sp),
                             )
                             BasicText("${d.dayOfMonth}", style = sans(800, 22.sp, if (on) Black else Paper, tracking = (-0.8).sp))
+                            // One dot per friend who is also free that day.
+                            val others = allFree.count { (n, s) -> n != me && key in s }
+                            BasicText(
+                                if (others > 0) "●".repeat(others) else " ",
+                                style = sans(700, 7.sp, if (on) Black else Orange, tracking = 1.sp),
+                            )
                         }
                     }
                 }
@@ -194,7 +251,12 @@ fun PlansScreen(who: String?, active: Boolean, onWho: () -> Unit, onForReal: () 
             Spacer(Modifier.height(8.dp))
             val n = free.count { it >= today.toString() }
             BasicText(
-                if (n > 0) "You’ve marked $n ${if (n > 1) "days" else "day"}. The others mark theirs on their own phones." else "Tap the days that work for you.",
+                when {
+                    locked -> "Plans are shared now. Say who you are, with your code, to see them."
+                    n > 0 && cloud -> "You’ve marked $n ${if (n > 1) "days" else "day"}. A dot is a friend who is free too."
+                    n > 0 -> "You’ve marked $n ${if (n > 1) "days" else "day"}. The others mark theirs on their own phones."
+                    else -> "Tap the days that work for you."
+                },
                 style = sans(400, 14.sp, Paper.copy(alpha = 0.75f), line = 20.sp),
             )
         }
@@ -204,9 +266,9 @@ fun PlansScreen(who: String?, active: Boolean, onWho: () -> Unit, onForReal: () 
             Head("On the", "board", Black)
             Spacer(Modifier.height(10.dp))
             if (plans.isEmpty()) {
-                BasicText("Nothing booked.\nSomebody pitch something.", Modifier.padding(vertical = 14.dp), style = sans(500, 16.sp, Black, line = 22.sp))
+                BasicText(if (locked) "Hidden until you’ve claimed a name." else "Nothing booked.\nSomebody pitch something.", Modifier.padding(vertical = 14.dp), style = sans(500, 16.sp, Black, line = 22.sp))
             }
-            plans.forEachIndexed { i, p ->
+            plans.forEach { p ->
                 val mine = who?.let { p.votes[it] }
                 Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
                     Spacer(Modifier.fillMaxWidth().height(2.dp).background(Black))
@@ -236,9 +298,7 @@ fun PlansScreen(who: String?, active: Boolean, onWho: () -> Unit, onForReal: () 
                                 Modifier.border(1.5.dp, Black).background(if (mine == v) Black else Color.Transparent)
                                     .pointerInput(p.id, who) {
                                         detectTapGestures {
-                                            if (who == null) onWho() else {
-                                                plans[i] = Plan(p.id, p.t, p.d, p.votes + (who to v)); commit()
-                                            }
+                                            if (who == null || repo == null) onWho() else repo.vote(p.id, v)
                                         }
                                     }
                                     .padding(horizontal = 18.dp, vertical = 11.dp),
@@ -247,7 +307,7 @@ fun PlansScreen(who: String?, active: Boolean, onWho: () -> Unit, onForReal: () 
                         Spacer(Modifier.weight(1f))
                         BasicText(
                             "REMOVE",
-                            Modifier.pointerInput(p.id) { detectTapGestures { plans.removeAt(i); commit() } }.padding(8.dp),
+                            Modifier.pointerInput(p.id) { detectTapGestures { repo?.remove(p.id) } }.padding(8.dp),
                             style = sans(700, 11.sp, Black.copy(alpha = 0.6f), tracking = 0.8.sp),
                         )
                     }

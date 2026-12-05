@@ -17,7 +17,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
@@ -47,6 +53,13 @@ fun App(sil: Sil, art: Art) {
     var profile by remember { mutableStateOf<String?>(null) }
     var who by remember { mutableStateOf(prefs.getString("who", null)) }
     var picking by remember { mutableStateOf(false) }
+    val cloud = remember { Cloud.available(ctx) }
+    var verified by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (cloud) Cloud.myName { n ->
+            if (n != null) { who = n; prefs.edit().putString("who", n).apply(); verified = true }
+        }
+    }
     var game by remember { mutableStateOf<String?>(null) }
     var forReal by remember { mutableStateOf(false) }
     var seen by remember { mutableStateOf(prefs.getStringSet("seen", emptySet()) ?: emptySet()) }
@@ -68,7 +81,7 @@ fun App(sil: Sil, art: Art) {
                         onWho = { picking = true },
                     )
                     1 -> GamesScreen(who, art, active = game == null, onOpen = { game = it }, onWho = { picking = true })
-                    2 -> PlansScreen(who, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true })
+                    2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true })
                     3 -> ArchiveScreen(active = game == null && !forReal, onGame = { game = it }, onForReal = { forReal = true })
                     else -> Soon(TABS[tab])
                 }
@@ -82,9 +95,16 @@ fun App(sil: Sil, art: Art) {
         profile?.let { n -> ProfileScreen(n, art) { profile = null } }
         if (picking) WhoDialog(
             current = who,
+            cloud = cloud,
             onPick = { n ->
                 who = n
                 prefs.edit().putString("who", n).apply()
+                picking = false
+            },
+            onClaimed = { n ->
+                who = n
+                prefs.edit().putString("who", n).apply()
+                verified = true
                 picking = false
             },
             onDismiss = { picking = false },
@@ -127,17 +147,49 @@ private fun Soon(name: String) {
 }
 
 @Composable
-private fun WhoDialog(current: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+private fun WhoDialog(current: String?, cloud: Boolean, onPick: (String) -> Unit, onClaimed: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf<String?>(null) }
+    var code by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
     Dialog(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().background(Black).padding(24.dp)) {
-            BasicText("WHO ARE YOU?", style = sans(600, 12.sp, Orange, tracking = 1.4.sp))
-            Spacer(Modifier.height(14.dp))
-            PLAYERS.reversed().forEach { n ->
-                BasicText(
-                    n,
-                    Modifier.fillMaxWidth().pointerInput(n) { detectTapGestures { onPick(n) } }.padding(vertical = 12.dp),
-                    style = sans(if (n == current) 800 else 300, 34.sp, Paper, tracking = (-1).sp),
+            if (name == null) {
+                BasicText("WHO ARE YOU?", style = sans(600, 12.sp, Orange, tracking = 1.4.sp))
+                Spacer(Modifier.height(14.dp))
+                PLAYERS.reversed().forEach { n ->
+                    BasicText(
+                        n,
+                        Modifier.fillMaxWidth().pointerInput(n) { detectTapGestures { if (cloud) name = n else onPick(n) } }.padding(vertical = 12.dp),
+                        style = sans(if (n == current) 800 else 300, 34.sp, Paper, tracking = (-1).sp),
+                    )
+                }
+            } else {
+                BasicText("YOUR CODE, ${name}", style = sans(600, 12.sp, Orange, tracking = 1.4.sp))
+                Spacer(Modifier.height(14.dp))
+                BasicTextField(
+                    value = code,
+                    onValueChange = { if (it.length <= 24) { code = it; err = null } },
+                    singleLine = true,
+                    textStyle = sans(700, 28.sp, Paper, tracking = (-0.6).sp),
+                    cursorBrush = SolidColor(Orange),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        if (!busy && code.isNotBlank()) {
+                            busy = true
+                            Cloud.claim(name!!, code) { e -> busy = false; if (e == null) onClaimed(name!!) else err = e }
+                        }
+                    }),
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                Spacer(Modifier.fillMaxWidth().height(2.dp).background(Paper.copy(alpha = 0.4f)))
+                Spacer(Modifier.height(12.dp))
+                BasicText(
+                    err ?: if (busy) "Checking…" else "The code the group gave you. Done to confirm.",
+                    style = sans(500, 13.sp, if (err != null) Orange else Paper.copy(alpha = 0.6f), line = 18.sp),
+                )
+                Spacer(Modifier.height(14.dp))
+                BasicText("← BACK", Modifier.pointerInput(Unit) { detectTapGestures { name = null; code = ""; err = null } }.padding(vertical = 6.dp), style = sans(700, 11.sp, Paper.copy(alpha = 0.6f), tracking = 0.8.sp))
             }
         }
     }
