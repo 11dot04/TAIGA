@@ -33,7 +33,7 @@ fun PullQuote(q: Quote, ink: Color, rule: Color = ink, size: Int = 32, modifier:
                 withStyle(SpanStyle(fontWeight = FontWeight(if (bold) 800 else 300))) { append(t) }
             }
         }
-        BasicText(text, style = sans(300, size.sp, ink, tracking = (-0.9).sp, line = (size * 1.06f).sp))
+        BasicText(text, style = sans(300, size.sp, ink, tracking = (-0.9).sp, line = (size * 0.9f).sp))
         Spacer(Modifier.height(14.dp))
         BasicText(q.gloss, style = sans(400, 13.sp, ink.copy(alpha = 0.6f), line = 17.sp))
         Spacer(Modifier.height(20.dp))

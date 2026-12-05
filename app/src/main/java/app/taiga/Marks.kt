@@ -61,3 +61,16 @@ fun CurvedArrow(width: Dp, color: Color = Paper, modifier: Modifier = Modifier) 
         drawPath(p, color, style = Stroke(1.6f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
+
+/** The back arrow: a long thin shaft with a squared head, drawn (not a glyph) so it centres on the label. */
+@Composable
+fun LeftArrow(width: Dp, color: Color = Paper, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(width, width / 2)) {
+        val u = this.size.width / 20f
+        val p = Path().apply {
+            moveTo(19f * u, 5f * u); lineTo(1.5f * u, 5f * u)
+            moveTo(6.5f * u, 0.5f * u); lineTo(1.5f * u, 5f * u); lineTo(6.5f * u, 9.5f * u)
+        }
+        drawPath(p, color, style = Stroke(1.7f * u, cap = StrokeCap.Butt, join = StrokeJoin.Miter))
+    }
+}

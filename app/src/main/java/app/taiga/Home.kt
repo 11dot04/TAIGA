@@ -72,7 +72,7 @@ import kotlin.math.max
 fun HomeScreen(
     sil: Sil,
     seen: Set<String>,
-    onProfile: (String) -> Unit,
+    onProfile: (String, Offset) -> Unit,
     onStory: (String) -> Unit,
     onWho: () -> Unit,
 ) {
@@ -128,7 +128,7 @@ fun HomeScreen(
                                     sil.bounds.getValue(n).inflate(44f).contains(Offset(x, y))
                                 }
                                 if (hit == null) selected = null
-                                else if (selected == hit) onProfile(hit) else selected = hit
+                                else if (selected == hit) onProfile(hit, Offset(o.x, o.y + wm0 - scroll.value)) else selected = hit
                             }
                         },
                 )
@@ -200,7 +200,9 @@ fun HomeScreen(
                 levelY = { wm0 - scroll.value + (tallest - Sil.TOP) * k - with(density) { 16.dp.toPx() } },
                 figTopY = { wm0 - scroll.value + (sil.bounds.getValue(n).top - Sil.TOP) * k },
                 alpha = { 1f - f() },
-                onOpen = { onProfile(n) },
+                onOpen = {
+                    onProfile(n, Offset(sil.heads.getValue(n) * k, wm0 - scroll.value + (sil.bounds.getValue(n).top - Sil.TOP) * k))
+                },
             )
         }
 

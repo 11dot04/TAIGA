@@ -29,8 +29,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -54,16 +64,18 @@ import kotlin.random.Random
  * portrait to run it again), then the trophy cabinet, the signature pen and the numbers.
  */
 @Composable
-fun ProfileScreen(name: String, art: Art, onBack: () -> Unit) {
+fun ProfileScreen(name: String, art: Art, from: Offset, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val p = PROFILES.getValue(name)
     val scroll = rememberScrollState()
     val heroPx = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp * (Art.PH / Art.PW)).toPx() }
     // Dark status-bar icons while the light hero is under them, white once the black page scrolls up
     StatusIcons(dark = scroll.value < heroPx * 0.85f)
-    Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+    val reveal = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { reveal.animateTo(1f, tween(260)) }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = reveal.value }.background(Black).pointerInput(Unit) { detectTapGestures { } }) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            Hero(name, p, art)
+            Hero(name, p, art, from)
             Cabinet(p)
             PenSection(p.pen)
             Numbers(p)
@@ -73,54 +85,161 @@ fun ProfileScreen(name: String, art: Art, onBack: () -> Unit) {
     }
 }
 
+private val FULL = mapOf(
+    "ARYR" to ("Aryan" to "Raj"),
+    "ARYK" to ("Aryan" to "Ojha"),
+    "NIKK" to ("Nikhil" to "Kumar"),
+    "AYUR" to ("Ayush" to "Raj"),
+)
+
+/** One stock for every portrait: orange, with black halftone dots. */
+private val Stock = Orange
+
+/**
+ * The portrait is made of dots. They all leave from the spot that was tapped (the silhouette on
+ * Home, or wherever you tap the portrait to run it again), ripple outward so the nearest dots land
+ * first, and swing in on a small arc instead of a straight line.
+ */
 @Composable
-private fun Hero(name: String, p: Profile, art: Art) {
+private fun Hero(name: String, p: Profile, art: Art, from: Offset) {
     val dots = art.portraits.getValue(name)
     val n = dots.size / 3
-    // Where each dot starts (scattered) and when it sets off
-    val scatter = remember(name) {
-        val r = Random(name.hashCode())
-        FloatArray(n * 3).also { s ->
-            for (i in 0 until n) {
-                val a = r.nextFloat() * 6.2832f
-                val d = 70f + r.nextFloat() * 230f
-                s[i * 3] = kotlin.math.cos(a) * d
-                s[i * 3 + 1] = kotlin.math.sin(a) * d
-                // dots near the middle of the face set off first
-                val dx = dots[i * 3] - Art.PW / 2
-                val dy = dots[i * 3 + 1] - Art.PH * 0.4f
-                val dist = kotlin.math.sqrt(dx * dx + dy * dy) / 300f
-                s[i * 3 + 2] = (dist * 0.35f + r.nextFloat() * 0.15f).coerceIn(0f, 0.5f)
-            }
-        }
-    }
+    var origin by remember(name) { mutableStateOf(from) }   // px, in hero coordinates
     var replay by remember { mutableIntStateOf(0) }
     val t = remember { Animatable(0f) }
+    val haptic = LocalHapticFeedback.current
+    var finger by remember { mutableStateOf<Offset?>(null) }   // px, hero coordinates, while a finger is down
+    var tick by remember { mutableLongStateOf(0L) }
+    val off = remember(name) { FloatArray(n * 2) }
+    val vel = remember(name) { FloatArray(n * 2) }
+
+    // per dot: arc sideways offset, jitter at the start, small timing noise
+    val noise = remember(name) {
+        val r = Random(name.hashCode())
+        FloatArray(n * 4).also { a -> for (i in a.indices) a[i] = r.nextFloat() }
+    }
     LaunchedEffect(name, replay) {
         t.snapTo(0f)
-        t.animateTo(1f, tween(1700, easing = LinearEasing))
+        t.animateTo(1f, tween(1800, easing = LinearEasing))
     }
 
     BoxWithConstraints(
-        Modifier.fillMaxWidth().background(p.hero).pointerInput(Unit) { detectTapGestures { replay += 1 } },
+        Modifier.fillMaxWidth().background(Stock).pointerInput(name) {
+            // A drag pushes the dots aside and they spring back; a plain tap replays the flight from the tap.
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                finger = down.position
+                var moved = false
+                do {
+                    val ev = awaitPointerEvent()
+                    val c = ev.changes.firstOrNull() ?: break
+                    if (c.pressed) {
+                        finger = c.position
+                        if ((c.position - down.position).getDistance() > 14f) moved = true
+                    }
+                } while (ev.changes.any { it.pressed })
+                finger = null
+                if (!moved) {
+                    origin = down.position
+                    replay += 1
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+            }
+        },
     ) {
         val h = maxWidth * (Art.PH / Art.PW)
+        val wPx = with(LocalDensity.current) { maxWidth.toPx() }
+        val wNow by rememberUpdatedState(wPx)
+        LaunchedEffect(name) {
+            while (true) {
+                snapshotFlow { finger }.first { it != null }
+                var last = 0L
+                var settled = false
+                while (!settled) {
+                    withFrameNanos { now ->
+                        val dt = if (last == 0L) 0.016f else ((now - last) / 1_000_000_000f).coerceAtMost(0.033f)
+                        last = now
+                        val f = finger
+                        val k = wNow / Art.PW
+                        val fx = (f?.x ?: 0f) / k
+                        val fy = (f?.y ?: 0f) / k
+                        val reach = 58f
+                        var energy = 0f
+                        for (i in 0 until n) {
+                            val ix = i * 2; val iy = ix + 1
+                            var ax = -off[ix] * 70f - vel[ix] * 8f
+                            var ay = -off[iy] * 70f - vel[iy] * 8f
+                            if (f != null) {
+                                val dx = dots[i * 3] + off[ix] - fx
+                                val dy = dots[i * 3 + 1] + off[iy] - fy
+                                val d2 = dx * dx + dy * dy
+                                if (d2 < reach * reach) {
+                                    val d = kotlin.math.sqrt(d2) + 0.01f
+                                    val s0 = 1f - d / reach
+                                    val push = s0 * s0 * 2600f
+                                    ax += dx / d * push; ay += dy / d * push
+                                }
+                            }
+                            vel[ix] += ax * dt; vel[iy] += ay * dt
+                            off[ix] += vel[ix] * dt; off[iy] += vel[iy] * dt
+                            energy += kotlin.math.abs(off[ix]) + kotlin.math.abs(off[iy]) + kotlin.math.abs(vel[ix]) + kotlin.math.abs(vel[iy])
+                        }
+                        tick = now
+                        settled = f == null && energy / n < 0.03f
+                    }
+                }
+                off.fill(0f); vel.fill(0f); tick += 1
+            }
+        }
+    // delay and start position depend on where the tap was
+    val start = remember(name, origin, wPx) {
+        val k = wPx / Art.PW
+        val ox = origin.x / k
+        val oy = origin.y / k
+        var far = 1f
+        for (i in 0 until n) {
+            val dx = dots[i * 3] - ox; val dy = dots[i * 3 + 1] - oy
+            far = maxOf(far, kotlin.math.sqrt(dx * dx + dy * dy))
+        }
+        FloatArray(n * 3).also { s ->
+            for (i in 0 until n) {
+                val dx = dots[i * 3] - ox; val dy = dots[i * 3 + 1] - oy
+                val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+                s[i * 3] = ox + (noise[i * 4] - 0.5f) * 26f
+                s[i * 3 + 1] = oy + (noise[i * 4 + 1] - 0.5f) * 26f
+                s[i * 3 + 2] = (dist / far) * 0.42f + noise[i * 4 + 2] * 0.1f
+            }
+        }
+    }
         Canvas(Modifier.fillMaxWidth().height(h)) {
             val k = size.width / Art.PW
             val tt = t.value
+            @Suppress("UNUSED_VARIABLE") val redraw = tick
             for (i in 0 until n) {
-                val u = ((tt - scatter[i * 3 + 2]) / 0.5f).coerceIn(0f, 1f)
+                val u = ((tt - start[i * 3 + 2]) / 0.5f).coerceIn(0f, 1f)
                 val e = 1f - (1f - u) * (1f - u) * (1f - u)
-                val x = (dots[i * 3] + scatter[i * 3] * (1f - e)) * k
-                val y = (dots[i * 3 + 1] + scatter[i * 3 + 1] * (1f - e)) * k
-                val r = dots[i * 3 + 2] * k * (0.4f + 0.6f * e)
-                drawCircle(Black.copy(alpha = e), r, Offset(x, y))
+                val tx = dots[i * 3]; val ty = dots[i * 3 + 1]
+                val sx = start[i * 3]; val sy = start[i * 3 + 1]
+                // sideways swing, zero at both ends
+                val dx = tx - sx; val dy = ty - sy
+                val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+                val swing = kotlin.math.sin(Math.PI.toFloat() * e) * (noise[i * 4 + 3] - 0.5f) * 0.35f * len
+                val x = (sx + dx * e + (-dy / len) * swing + off[i * 2]) * k
+                val y = (sy + dy * e + (dx / len) * swing + off[i * 2 + 1]) * k
+                val r = dots[i * 3 + 2] * k * (0.25f + 0.75f * e)
+                drawCircle(Black.copy(alpha = (0.2f + 0.8f * e)), r, Offset(x, y))
             }
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 18.dp, vertical = 16.dp)) {
-            BasicText(name, style = sans(800, 72.sp, Black, tracking = (-3).sp, line = 68.sp))
-            Spacer(Modifier.height(6.dp))
-            BasicText(p.title.uppercase(), style = sans(600, 12.sp, Black, tracking = 1.4.sp))
+        val (first, last) = FULL.getValue(name)
+        // Caption, top right: the short name heavy, the title light (as on the halftone poster)
+        Column(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp), horizontalAlignment = Alignment.End) {
+            BasicText(name, style = sans(800, 12.sp, Black, tracking = 0.4.sp))
+            BasicText(p.title, style = sans(300, 12.sp, Black, tracking = 0.2.sp))
+        }
+        // Full name, bottom left, set tight, one weight throughout
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 18.dp, vertical = 18.dp)) {
+            BasicText(first, style = sans(800, 80.sp, Black, tracking = (-3.6).sp, line = 66.sp), softWrap = false)
+            BasicText(last, style = sans(800, 80.sp, Black, tracking = (-3.6).sp, line = 66.sp), softWrap = false)
         }
     }
 }

@@ -147,7 +147,7 @@ private fun Covers(onGame: (String) -> Unit) {
             }
         }
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
-            BasicText(c.t, style = sans(800, 30.sp, Black, tracking = (-1).sp, line = 30.sp))
+            BasicText(c.t, style = sans(800, 30.sp, Black, tracking = (-1.3).sp, line = 26.sp))
             BasicText(listOfNotNull(c.g, c.s.ifEmpty { null }, if (cur == 0) "Now wearing" else null).joinToString(" / "), Modifier.padding(top = 4.dp), style = sans(500, 13.sp, Black.copy(alpha = 0.6f)))
             if (c.id == "736739dc") {
                 Spacer(Modifier.height(18.dp))

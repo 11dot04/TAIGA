@@ -39,6 +39,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.delay
 
 val LocalArt = staticCompositionLocalOf<Art> { error("Art not provided") }
 
@@ -51,6 +60,7 @@ fun App(sil: Sil, art: Art) {
     var tab by remember { mutableStateOf(0) }
     var story by remember { mutableStateOf<String?>(null) }
     var profile by remember { mutableStateOf<String?>(null) }
+    var profileFrom by remember { mutableStateOf(Offset.Zero) }
     var who by remember { mutableStateOf(prefs.getString("who", null)) }
     var picking by remember { mutableStateOf(false) }
     val cloud = remember { Cloud.available(ctx) }
@@ -72,7 +82,7 @@ fun App(sil: Sil, art: Art) {
                     0 -> HomeScreen(
                         sil = sil,
                         seen = seen,
-                        onProfile = { profile = it },
+                        onProfile = { n, from -> profileFrom = from; profile = n },
                         onStory = { id ->
                             seen = seen + id
                             prefs.edit().putStringSet("seen", seen).apply()
@@ -92,7 +102,7 @@ fun App(sil: Sil, art: Art) {
         story?.let { id -> StoryViewer(STORIES.first { it.id == id }) { story = null } }
         game?.let { k -> GameDetail(k, who, art) { game = null } }
         if (forReal) ForRealScreen(onBack = { forReal = false }, onPlans = { forReal = false; tab = 2 })
-        profile?.let { n -> ProfileScreen(n, art) { profile = null } }
+        profile?.let { n -> ProfileScreen(n, art, profileFrom) { profile = null } }
         if (picking) WhoDialog(
             current = who,
             cloud = cloud,
@@ -146,32 +156,61 @@ private fun Soon(name: String) {
     }
 }
 
+/**
+ * Full-screen "who are you?". Four names set huge and staggered left, right, left, right (the same
+ * stagger as the trophy grid). Heavy weight marks the current player; everyone else is light.
+ */
 @Composable
 private fun WhoDialog(current: String?, cloud: Boolean, onPick: (String) -> Unit, onClaimed: (String) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
-    Dialog(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().background(Black).padding(24.dp)) {
+    val haptic = LocalHapticFeedback.current
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(Modifier.fillMaxSize().background(Black).padding(top = 64.dp, bottom = 36.dp, start = 18.dp, end = 18.dp)) {
             if (name == null) {
-                BasicText("WHO ARE YOU?", style = sans(600, 12.sp, Orange, tracking = 1.4.sp))
-                Spacer(Modifier.height(14.dp))
-                PLAYERS.reversed().forEach { n ->
-                    BasicText(
-                        n,
-                        Modifier.fillMaxWidth().pointerInput(n) { detectTapGestures { if (cloud) name = n else onPick(n) } }.padding(vertical = 12.dp),
-                        style = sans(if (n == current) 800 else 300, 34.sp, Paper, tracking = (-1).sp),
-                    )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    BasicText("WHO ARE YOU?", style = sans(700, 12.sp, Orange, tracking = 1.4.sp))
+                    BasicText("CLOSE ✕", Modifier.pointerInput(Unit) { detectTapGestures { onDismiss() } }.padding(start = 24.dp, bottom = 12.dp), style = sans(700, 12.sp, Paper.copy(alpha = 0.6f), tracking = 1.2.sp))
                 }
-            } else {
-                BasicText("YOUR CODE, ${name}", style = sans(600, 12.sp, Orange, tracking = 1.4.sp))
+                Spacer(Modifier.weight(1f))
+                PLAYERS.reversed().forEachIndexed { i, n ->
+                    val me = n == current
+                    val appear = remember { Animatable(0f) }
+                    LaunchedEffect(Unit) { delay(70L * i); appear.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 220f)) }
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .graphicsLayer { alpha = appear.value.coerceIn(0f, 1f); translationX = (1f - appear.value) * (if (i % 2 == 0) -60.dp.toPx() else 60.dp.toPx()) }
+                            .pointerInput(n) {
+                                detectTapGestures {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (cloud) name = n else onPick(n)
+                                }
+                            },
+                    ) {
+                        Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
+                        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.Bottom) {
+                            BasicText("0${i + 1}", Modifier.padding(bottom = 14.dp).width(30.dp), style = sans(700, 11.sp, if (me) Orange else Paper.copy(alpha = 0.5f), tracking = 1.sp))
+                            Box(Modifier.weight(1f), contentAlignment = if (i % 2 == 0) Alignment.CenterStart else Alignment.CenterEnd) {
+                                BasicText(n, style = sans(if (me) 900 else 200, 76.sp, if (me) Orange else Paper, tracking = (-3.5).sp, line = 80.sp), softWrap = false)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
                 Spacer(Modifier.height(14.dp))
+                BasicText("Pick yourself once. The app remembers.", style = sans(400, 13.sp, Paper.copy(alpha = 0.6f)))
+            } else {
+                BasicText("YOUR CODE", style = sans(700, 12.sp, Orange, tracking = 1.4.sp))
+                Spacer(Modifier.weight(1f))
+                BasicText(name!!, style = sans(200, 76.sp, Paper, tracking = (-3.5).sp, line = 80.sp))
+                Spacer(Modifier.height(24.dp))
                 BasicTextField(
                     value = code,
                     onValueChange = { if (it.length <= 24) { code = it; err = null } },
                     singleLine = true,
-                    textStyle = sans(700, 28.sp, Paper, tracking = (-0.6).sp),
+                    textStyle = sans(800, 30.sp, Paper, tracking = (-0.8).sp),
                     cursorBrush = SolidColor(Orange),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = {
@@ -182,14 +221,14 @@ private fun WhoDialog(current: String?, cloud: Boolean, onPick: (String) -> Unit
                     }),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.fillMaxWidth().height(2.dp).background(Paper.copy(alpha = 0.4f)))
+                Spacer(Modifier.fillMaxWidth().height(2.dp).background(if (err != null) Orange else Paper.copy(alpha = 0.4f)))
                 Spacer(Modifier.height(12.dp))
                 BasicText(
                     err ?: if (busy) "Checking…" else "The code the group gave you. Done to confirm.",
                     style = sans(500, 13.sp, if (err != null) Orange else Paper.copy(alpha = 0.6f), line = 18.sp),
                 )
-                Spacer(Modifier.height(14.dp))
-                BasicText("← BACK", Modifier.pointerInput(Unit) { detectTapGestures { name = null; code = ""; err = null } }.padding(vertical = 6.dp), style = sans(700, 11.sp, Paper.copy(alpha = 0.6f), tracking = 0.8.sp))
+                Spacer(Modifier.weight(1f))
+                BasicText("← BACK", Modifier.pointerInput(Unit) { detectTapGestures { name = null; code = ""; err = null } }.padding(vertical = 10.dp), style = sans(700, 12.sp, Paper.copy(alpha = 0.7f), tracking = 1.2.sp))
             }
         }
     }

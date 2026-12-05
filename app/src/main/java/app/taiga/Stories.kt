@@ -130,21 +130,21 @@ private fun PageView(p: Page) {
             is Page.Title -> {
                 Kicker(p.kicker)
                 Spacer(Modifier.height(14.dp))
-                BasicText(p.title, style = sans(800, 54.sp, Paper, tracking = (-2).sp, line = 52.sp))
+                BasicText(p.title, style = sans(800, 54.sp, Paper, tracking = (-2.4).sp, line = 46.sp))
                 Spacer(Modifier.height(18.dp))
                 BasicText(p.line, style = sans(400, 15.sp, Paper.copy(alpha = 0.7f), line = 20.sp))
             }
             is Page.Note -> {
                 Kicker(p.kicker)
                 Spacer(Modifier.height(14.dp))
-                BasicText(p.title, style = sans(800, 44.sp, Paper, tracking = (-1.6).sp, line = 44.sp))
+                BasicText(p.title, style = sans(800, 44.sp, Paper, tracking = (-2.0).sp, line = 38.sp))
                 Spacer(Modifier.height(18.dp))
                 BasicText(p.body, style = sans(400, 16.sp, Paper.copy(alpha = 0.8f), line = 22.sp))
             }
             is Page.Tally -> {
                 Kicker(p.kicker)
                 Spacer(Modifier.height(14.dp))
-                BasicText(p.title, style = sans(800, 40.sp, Paper, tracking = (-1.4).sp, line = 40.sp))
+                BasicText(p.title, style = sans(800, 40.sp, Paper, tracking = (-1.8).sp, line = 35.sp))
                 Spacer(Modifier.height(26.dp))
                 val max = (p.rows.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
                 p.rows.forEachIndexed { n, (who, v) ->

@@ -66,7 +66,7 @@ private fun Article(l1: String, l2: String, name: String, text: String, ink: Col
             Label(l1, ink, Modifier.weight(1f))
             Label(l2, ink)
         }
-        BasicText(name, Modifier.padding(top = 8.dp), style = sans(300, 64.sp, ink, tracking = (-2.5).sp, line = 68.sp))
+        BasicText(name, Modifier.padding(top = 8.dp), style = sans(300, 64.sp, ink, tracking = (-2.8).sp, line = 56.sp))
         Spacer(Modifier.height(6.dp))
         Body(text, ink)
     }

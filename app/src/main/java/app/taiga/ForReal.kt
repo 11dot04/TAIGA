@@ -167,25 +167,36 @@ private fun Hero(mw: Float, onBack: () -> Unit) {
             ),
         )
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
-                BasicText("← Plans", Modifier.pointerInput(Unit) { detectTapGestures { onBack() } }.padding(end = 18.dp), style = sans(700, 11.sp, Paper))
-                BasicText("Taiga\n  hangout", Modifier.weight(1f).padding(top = 11.dp), style = sans(700, 11.sp, Paper, line = 13.sp))
-                BasicText("2026", style = sans(700, 11.sp, Paper))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.pointerInput(Unit) { detectTapGestures { onBack() } }.padding(vertical = 8.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LeftArrow(18.dp, Paper)
+                    Spacer(Modifier.width(10.dp))
+                    BasicText("PLANS", style = sans(800, 11.sp, Paper, tracking = 1.4.sp))
+                }
+                BasicText("TAIGA HANGOUT", Modifier.weight(1f), style = sans(700, 11.sp, Paper.copy(alpha = 0.7f), tracking = 1.4.sp).copy(textAlign = TextAlign.Center))
+                BasicText("2026", style = sans(800, 11.sp, Paper, tracking = 1.4.sp))
             }
             val fs = ((mw - 36f) / 6.4f).sp
-            val pitch = fs * 0.94f
-            val text = buildAnnotatedString {
-                listOf("23 October—", "Games + Grub", "", "the day we", "played pool", "for real").forEachIndexed { i, l ->
-                    withStyle(
-                        ParagraphStyle(
-                            lineHeight = if (i == 2) pitch * 0.34f else pitch,
-                            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-                            textAlign = if (i == 1) TextAlign.End else TextAlign.Start,
-                        ),
-                    ) { append(if (l.isEmpty()) " " else l) }
-                }
-            }
-            BasicText(text, Modifier.padding(horizontal = 18.dp).padding(top = 8.dp), style = sans(300, fs, Paper, tracking = (-0.045f * fs.value).sp), softWrap = false)
+            val pitch = fs * 0.84f
+            val flow = ParagraphStyle(
+                lineHeight = pitch,
+                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+            )
+            val headStyle = sans(300, fs, Paper, tracking = (-0.05f * fs.value).sp)
+            BasicText(
+                buildAnnotatedString {
+                    withStyle(flow) { append("23 October—") }
+                    withStyle(flow.copy(textAlign = TextAlign.End)) { append("Games + Grub") }
+                },
+                Modifier.padding(horizontal = 18.dp).padding(top = 8.dp), style = headStyle, softWrap = false,
+            )
+            Spacer(Modifier.weight(1f))
+            BasicText(
+                buildAnnotatedString {
+                    listOf("the day we", "played pool", "for real").forEach { l -> withStyle(flow) { append(l) } }
+                },
+                Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), style = headStyle, softWrap = false,
+            )
         }
     }
 }
