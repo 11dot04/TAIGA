@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -156,7 +157,10 @@ private val OWED = listOf(
 )
 
 @Composable
-fun PlansScreen(who: String?, verified: Boolean, active: Boolean, onWho: () -> Unit, onForReal: () -> Unit) {
+fun PlansScreen(
+    who: String?, verified: Boolean, active: Boolean, onWho: () -> Unit, onForReal: () -> Unit,
+    preset: String? = null, onPreset: () -> Unit = {},
+) {
     StatusIcons(dark = active)
     val ctx = LocalContext.current
     val cloud = remember { Cloud.available(ctx) }
@@ -178,6 +182,16 @@ fun PlansScreen(who: String?, verified: Boolean, active: Boolean, onWho: () -> U
     var boardTop by remember { mutableStateOf(0f) }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
+
+    // A game picked on Home arrives as a pitch waiting to be sent, not as a plan already made.
+    LaunchedEffect(preset) {
+        if (preset != null) {
+            idea = "$preset night"
+            onPreset()
+            kotlinx.coroutines.delay(150)
+            scroll.animateScrollTo(boardTop.toInt())
+        }
+    }
 
     fun add(t: String) {
         val s = t.trim()

@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
@@ -93,7 +94,7 @@ fun ProfileScreen(name: String, art: Art, from: Offset, onBack: () -> Unit) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             Hero(name, p, art, from, g)
             Cabinet(p)
-            PenSection(p.pen)
+            PenSection(name, p.pen)
             Numbers(p)
             Spacer(Modifier.height(110.dp).navigationBarsPadding())
         }
@@ -372,10 +373,17 @@ private fun ShelfRow(s: Shelf) {
 }
 
 @Composable
-private fun PenSection(pen: PenInfo) {
+private fun PenSection(name: String, pen: PenInfo) {
     Column(Modifier.padding(top = 28.dp)) {
         SectionTitle("Signature", "PEN")
         Spacer(Modifier.height(14.dp))
+        assetBitmap("pens/${name.lowercase()}.webp")?.let {
+            androidx.compose.foundation.Image(
+                it.asImageBitmap(), null,
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 16.dp),
+                contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
+            )
+        }
         Row(Modifier.padding(horizontal = 18.dp)) {
             BasicText(pen.brand.uppercase() + " ", style = sans(300, 22.sp, Paper, tracking = (-0.6).sp))
             BasicText(pen.model.uppercase(), style = sans(800, 22.sp, Paper, tracking = (-0.6).sp))

@@ -86,6 +86,8 @@ fun HomeScreen(
     onProfile: (String, Offset) -> Unit,
     onStory: (String) -> Unit,
     onWho: () -> Unit,
+    onPitch: (String) -> Unit,
+    onForReal: () -> Unit,
 ) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -188,6 +190,8 @@ fun HomeScreen(
                 }
             }
             Highlights(seen, onStory)
+            DiceSection(onPitch)
+            ForRealFeature(onForReal)
             Wall()
             Spacer(Modifier.height(24.dp))
         }

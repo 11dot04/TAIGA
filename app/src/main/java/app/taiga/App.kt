@@ -72,6 +72,7 @@ fun App(sil: Sil, art: Art) {
     }
     var game by remember { mutableStateOf<String?>(null) }
     var forReal by remember { mutableStateOf(false) }
+    var pitch by remember { mutableStateOf<String?>(null) }
     var seen by remember { mutableStateOf(prefs.getStringSet("seen", emptySet()) ?: emptySet()) }
 
     CompositionLocalProvider(LocalArt provides art) {
@@ -89,9 +90,11 @@ fun App(sil: Sil, art: Art) {
                             story = id
                         },
                         onWho = { picking = true },
+                        onPitch = { pitch = it; tab = 2 },
+                        onForReal = { forReal = true },
                     )
                     1 -> GamesScreen(who, art, active = game == null, onOpen = { game = it }, onWho = { picking = true })
-                    2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true })
+                    2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null })
                     3 -> ArchiveScreen(active = game == null && !forReal, onGame = { game = it }, onForReal = { forReal = true })
                     else -> Soon(TABS[tab])
                 }
