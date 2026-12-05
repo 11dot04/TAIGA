@@ -42,6 +42,8 @@ private const val DESC = 0.2f
  * @param right line indexes that are set flush right
  * @param distress 0 = clean; around 0.5 is a very slight worn-ink look (see [erode])
  * @param descenders leave room under the last line for g, j, p, q, y
+ * @param ascent room above the caps of the first line for ascenders and the dots of i and j, in em.
+ *   A distressed layer clips to its bounds, which was cutting the dots off. Use 0 for all caps.
  */
 @Composable
 fun TightStack(
@@ -56,6 +58,7 @@ fun TightStack(
     right: Set<Int> = emptySet(),
     distress: Float = 0f,
     descenders: Boolean = true,
+    ascent: Float = 0.12f,
     seed: Int = 7,
 ) {
     val measurer = rememberTextMeasurer()
@@ -74,12 +77,13 @@ fun TightStack(
     }
     val capPx = sizePx * CAP
     val pitchPx = sizePx * pitch
-    val heightPx = capPx + pitchPx * (lines.size - 1) + if (descenders) sizePx * DESC else 0f
+    val ascPx = sizePx * ascent
+    val heightPx = ascPx + capPx + pitchPx * (lines.size - 1) + if (descenders) sizePx * DESC else 0f
     val layer = if (distress > 0f) Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen } else Modifier
     Canvas(modifier.fillMaxWidth().height(with(d) { heightPx.toDp() }).then(layer)) {
         layouts.forEachIndexed { i, l ->
             val x = if (i in right) this.size.width - l.size.width else (indent[i] ?: 0.dp).toPx()
-            drawText(l, topLeft = Offset(x, capPx + i * pitchPx - l.firstBaseline))
+            drawText(l, topLeft = Offset(x, ascPx + capPx + i * pitchPx - l.firstBaseline))
         }
         if (distress > 0f) erode(distress, seed)
     }

@@ -142,7 +142,7 @@ fun Poster(lines: List<String>, ink: Color, indent: Set<Int> = setOf(1)) {
             lines, fs, ink,
             weights = listOf(800), tracking = -0.05f, pitch = 0.8f,
             indent = indent.associateWith { (mw * 0.12f).dp },
-            descenders = false,
+            descenders = false, ascent = 0f,
         )
     }
 }

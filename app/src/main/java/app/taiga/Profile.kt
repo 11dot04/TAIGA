@@ -123,7 +123,7 @@ private class HeroGeo(val heroH: Float, val portraitTop: Float, val bottomReserv
 private fun heroGeo(d: Density, w: Float, h: Float, topInset: Float, navInset: Float): HeroGeo {
     val dp = d.density
     val portraitH = w * (Art.PH / Art.PW)
-    val stackH = with(d) { NAME_SP.sp.toPx() } * (0.727f + 0.82f + 0.2f)
+    val stackH = with(d) { NAME_SP.sp.toPx() } * (0.12f + 0.727f + 0.82f + 0.2f)
     val capTop = topInset + 56f * dp          // below the caption line
     val reserve = 96f * dp + navInset         // clear of the back button
     val gap = 16f * dp
