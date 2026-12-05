@@ -20,8 +20,8 @@ import androidx.compose.ui.unit.sp
 
 /**
  * A pull quote. The words are set big and tight, changing only in weight; the opening quote mark
- * hangs in the margin so the text edge stays flush with everything else. Under it, the same label
- * column the articles use: `EN:` carries the gloss, and the speaker's name carries the context.
+ * hangs in the margin so the text edge stays flush with everything else. Under it, one line in the
+ * label column the articles use: the speaker, then what it was about. The words are never translated.
  */
 @Composable
 fun PullQuote(q: Quote, ink: Color, rule: Color = ink, size: Int = 32, modifier: Modifier = Modifier) {
@@ -46,8 +46,6 @@ fun PullQuote(q: Quote, ink: Color, rule: Color = ink, size: Int = 32, modifier:
         Spacer(Modifier.height(18.dp))
         Spacer(Modifier.fillMaxWidth().height(1.dp).background(ink.copy(alpha = 0.3f)))
         Spacer(Modifier.height(12.dp))
-        LabelRow("EN:", q.gloss, ink)
-        Spacer(Modifier.height(8.dp))
         LabelRow("${q.who}:", q.context, ink, strong = true)
         Spacer(Modifier.height(28.dp))
     }

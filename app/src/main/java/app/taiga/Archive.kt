@@ -237,7 +237,7 @@ private fun CoverDetail(start: Int, setOpen: (Int) -> Unit, onGame: (String) -> 
                 if (cv.gif) { Spacer(Modifier.height(8.dp)); LabelRow("FMT:", "Moving; the still is shown here", Black) }
                 if (cv.id == "736739dc") {
                     Spacer(Modifier.height(26.dp))
-                    PullQuote(Quote(listOf("“Bhagwa " to false, "dp" to true, "”" to false), "Saffron display picture.", "ARYK", "Cover note · 30 Oct"), ink = Black, rule = Orange, size = 28)
+                    PullQuote(Quote(listOf("“Bhagwa " to false, "dp" to true, "”" to false), "ARYK", "Cover note · 30 Oct"), ink = Black, rule = Orange, size = 28)
                 }
                 if (cv.id == "e876d792") {
                     Spacer(Modifier.height(22.dp))
