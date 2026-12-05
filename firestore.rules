@@ -1,0 +1,49 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function memberDoc() { return /databases/$(database)/documents/members/$(request.auth.uid); }
+    function isMember() { return signedIn() && exists(memberDoc()); }
+    function me() { return get(memberDoc()).data.name; }
+
+    // Invite codes. Nobody can read these; the rules below can still compare against them.
+    match /codes/{name} {
+      allow read, write: if false;
+    }
+
+    // Who owns a name. Claiming (or re-claiming on a new phone) needs the right code.
+    match /names/{name} {
+      allow get: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'code'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.code == get(/databases/$(database)/documents/codes/$(name)).data.code;
+    }
+
+    // One doc per phone, saying which name it holds. Only valid if that name points back at it.
+    match /members/{uid} {
+      allow read: if isMember();
+      allow create, update: if signedIn() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['name'])
+        && getAfter(/databases/$(database)/documents/names/$(request.resource.data.name)).data.uid == uid;
+    }
+
+    // Plans: anyone in can pitch or remove; a vote can only be your own.
+    match /plans/{id} {
+      allow read: if isMember();
+      allow create: if isMember()
+        && request.resource.data.by == me()
+        && request.resource.data.votes.keys().hasOnly([me()]);
+      allow update: if isMember()
+        && request.resource.data.t == resource.data.t
+        && request.resource.data.votes.diff(resource.data.votes).affectedKeys().hasOnly([me()]);
+      allow delete: if isMember();
+    }
+
+    // Free days: everyone reads, you write only yours.
+    match /free/{name} {
+      allow read: if isMember();
+      allow write: if isMember() && name == me();
+    }
+  }
+}
