@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "95332358913",
+    "project_id": "taiga-04y17",
+    "storage_bucket": "taiga-04y17.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:95332358913:android:de5d7aa8be8f9fe3269900",
+        "android_client_info": {
+          "package_name": "app.taiga"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBZz6QRYlb9FC9iY8ZyX6E4Np4ujj4w0k8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
