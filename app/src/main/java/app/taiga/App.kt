@@ -184,7 +184,7 @@ private fun WhoDialog(current: String?, cloud: Boolean, onPick: (String) -> Unit
                             .graphicsLayer { alpha = appear.value.coerceIn(0f, 1f); translationX = (1f - appear.value) * (if (i % 2 == 0) -60.dp.toPx() else 60.dp.toPx()) }
                             .pointerInput(n) {
                                 detectTapGestures {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    haptic.performHapticFeedback(Hx.tick)
                                     if (cloud) name = n else onPick(n)
                                 }
                             },

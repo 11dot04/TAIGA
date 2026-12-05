@@ -50,7 +50,7 @@ fun BackPill(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 .background(if (down) Orange else Paper)
                 .pointerInput(Unit) {
                     detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptic.performHapticFeedback(Hx.tick)
                         onBack()
                     }
                 }

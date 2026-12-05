@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -96,6 +97,10 @@ fun ArchiveScreen(active: Boolean, onGame: (String) -> Unit, onForReal: () -> Un
                     Modifier.fillMaxWidth().pointerInput(k) { detectTapGestures { if (k == "forreal") onForReal() else onGame(k) } }.padding(vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (k in GLYPHS) {
+                        Glyph(k, 28.dp, Black)
+                        Spacer(Modifier.width(14.dp))
+                    }
                     BasicText(a, Modifier.weight(1f), style = sans(800, 18.sp, Black, tracking = (-0.4).sp))
                     BasicText(b.ifEmpty { "Not filed" }, style = sans(500, 13.sp, Black.copy(alpha = 0.6f)))
                 }

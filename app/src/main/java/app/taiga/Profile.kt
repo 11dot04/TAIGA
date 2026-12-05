@@ -58,6 +58,15 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Density
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.max
 import kotlin.random.Random
 
 /**
@@ -69,14 +78,20 @@ fun ProfileScreen(name: String, art: Art, from: Offset, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val p = PROFILES.getValue(name)
     val scroll = rememberScrollState()
-    val heroPx = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp * (Art.PH / Art.PW)).toPx() }
-    // Dark status-bar icons while the light hero is under them, white once the black page scrolls up
-    StatusIcons(dark = scroll.value < heroPx * 0.85f)
+    val density = LocalDensity.current
+    val win = LocalWindowInfo.current.containerSize
+    val topInset = WindowInsets.statusBars.getTop(density).toFloat()
+    val navInset = WindowInsets.navigationBars.getBottom(density).toFloat()
+    val g = remember(win, topInset, navInset, density) {
+        heroGeo(density, win.width.toFloat(), win.height.toFloat(), topInset, navInset)
+    }
+    // Dark status-bar icons while the orange hero is under them, white once the black page scrolls up
+    StatusIcons(dark = scroll.value < g.heroH * 0.85f)
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) { reveal.animateTo(1f, tween(260)) }
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = reveal.value }.background(Black).pointerInput(Unit) { detectTapGestures { } }) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            Hero(name, p, art, from)
+            Hero(name, p, art, from, g)
             Cabinet(p)
             PenSection(p.pen)
             Numbers(p)
@@ -96,16 +111,41 @@ private val FULL = mapOf(
 /** One stock for every portrait: orange, with black halftone dots. */
 private val Stock = Orange
 
+private const val NAME_SP = 88f
+
+/**
+ * Where things sit in the hero, in px. The orange runs the full screen height (or more), so the
+ * dots flung out of the Home wordmark are on orange from their very first frame. The portrait is
+ * centred in the room between the caption and the name; the name sits below it, never over it.
+ */
+private class HeroGeo(val heroH: Float, val portraitTop: Float, val bottomReserve: Float)
+
+private fun heroGeo(d: Density, w: Float, h: Float, topInset: Float, navInset: Float): HeroGeo {
+    val dp = d.density
+    val portraitH = w * (Art.PH / Art.PW)
+    val stackH = with(d) { NAME_SP.sp.toPx() } * (0.727f + 0.82f + 0.2f)
+    val capTop = topInset + 56f * dp          // below the caption line
+    val reserve = 96f * dp + navInset         // clear of the back button
+    val gap = 16f * dp
+    val heroH = max(h, capTop + portraitH + gap + stackH + reserve)
+    val nameTop = heroH - reserve - stackH
+    val free = nameTop - capTop - gap - portraitH
+    return HeroGeo(heroH, capTop + free / 2f, reserve)
+}
+
 /**
  * The portrait is made of dots. They all leave from the spot that was tapped (the silhouette on
  * Home, or wherever you tap the portrait to run it again), ripple outward so the nearest dots land
- * first, and swing in on a small arc instead of a straight line.
+ * first, and swing in on a small arc instead of a straight line. A drag pushes them aside and they
+ * spring back. The whole sheet carries a halftone and grain field, and the name is set tight and
+ * very slightly worn, after the robin halftone poster.
  */
 @Composable
-private fun Hero(name: String, p: Profile, art: Art, from: Offset) {
+private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo) {
     val dots = art.portraits.getValue(name)
     val n = dots.size / 3
-    var origin by remember(name) { mutableStateOf(from) }   // px, in hero coordinates
+    val density = LocalDensity.current
+    var origin by remember(name) { mutableStateOf(from) }   // px, hero coordinates (hero starts at the screen top)
     var replay by remember { mutableIntStateOf(0) }
     val t = remember { Animatable(0f) }
     val haptic = LocalHapticFeedback.current
@@ -121,12 +161,18 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset) {
     }
     LaunchedEffect(name, replay) {
         t.snapTo(0f)
-        t.animateTo(1f, tween(1800, easing = LinearEasing))
+        haptic.performHapticFeedback(Hx.tick)                      // the dots leave
+        coroutineScope {
+            launch {
+                snapshotFlow { t.value }.first { it >= 0.9f }
+                haptic.performHapticFeedback(Hx.land)              // and land
+            }
+            t.animateTo(1f, tween(1800, easing = LinearEasing))
+        }
     }
 
     BoxWithConstraints(
-        Modifier.fillMaxWidth().background(Stock).pointerInput(name) {
-            // A drag pushes the dots aside and they spring back; a plain tap replays the flight from the tap.
+        Modifier.fillMaxWidth().height(with(density) { g.heroH.toDp() }).background(Stock).pointerInput(name) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 finger = down.position
@@ -143,14 +189,15 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset) {
                 if (!moved) {
                     origin = down.position
                     replay += 1
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
             }
         },
     ) {
-        val h = maxWidth * (Art.PH / Art.PW)
-        val wPx = with(LocalDensity.current) { maxWidth.toPx() }
+        val wPx = with(density) { maxWidth.toPx() }
         val wNow by rememberUpdatedState(wPx)
+        val topPx = g.portraitTop
+
+        // The push-aside physics runs only while a finger is down or the dots are still springing back
         LaunchedEffect(name) {
             while (true) {
                 snapshotFlow { finger }.first { it != null }
@@ -163,7 +210,7 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset) {
                         val f = finger
                         val k = wNow / Art.PW
                         val fx = (f?.x ?: 0f) / k
-                        val fy = (f?.y ?: 0f) / k
+                        val fy = ((f?.y ?: 0f) - topPx) / k
                         val reach = 58f
                         var energy = 0f
                         for (i in 0 until n) {
@@ -192,56 +239,74 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset) {
                 off.fill(0f); vel.fill(0f); tick += 1
             }
         }
-    // delay and start position depend on where the tap was
-    val start = remember(name, origin, wPx) {
-        val k = wPx / Art.PW
-        val ox = origin.x / k
-        val oy = origin.y / k
-        var far = 1f
-        for (i in 0 until n) {
-            val dx = dots[i * 3] - ox; val dy = dots[i * 3 + 1] - oy
-            far = maxOf(far, kotlin.math.sqrt(dx * dx + dy * dy))
-        }
-        FloatArray(n * 3).also { s ->
+
+        // Delay and start position depend on where the flight begins
+        val start = remember(name, origin, wPx, topPx) {
+            val k = wPx / Art.PW
+            val ox = origin.x / k
+            val oy = (origin.y - topPx) / k
+            var far = 1f
             for (i in 0 until n) {
                 val dx = dots[i * 3] - ox; val dy = dots[i * 3 + 1] - oy
-                val dist = kotlin.math.sqrt(dx * dx + dy * dy)
-                s[i * 3] = ox + (noise[i * 4] - 0.5f) * 26f
-                s[i * 3 + 1] = oy + (noise[i * 4 + 1] - 0.5f) * 26f
-                s[i * 3 + 2] = (dist / far) * 0.42f + noise[i * 4 + 2] * 0.1f
+                far = maxOf(far, kotlin.math.sqrt(dx * dx + dy * dy))
+            }
+            FloatArray(n * 3).also { s ->
+                for (i in 0 until n) {
+                    val dx = dots[i * 3] - ox; val dy = dots[i * 3 + 1] - oy
+                    val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+                    s[i * 3] = ox + (noise[i * 4] - 0.5f) * 26f
+                    s[i * 3 + 1] = oy + (noise[i * 4 + 1] - 0.5f) * 26f
+                    s[i * 3 + 2] = (dist / far) * 0.42f + noise[i * 4 + 2] * 0.1f
+                }
             }
         }
-    }
-        Canvas(Modifier.fillMaxWidth().height(h)) {
+
+        // The sheet: halftone screen and paper grain across the whole orange
+        GrainField(Modifier.fillMaxSize(), seed = name.hashCode(), ink = Black)
+
+        // The portrait
+        Canvas(Modifier.fillMaxSize()) {
             val k = size.width / Art.PW
             val tt = t.value
             @Suppress("UNUSED_VARIABLE") val redraw = tick
-            for (i in 0 until n) {
-                val u = ((tt - start[i * 3 + 2]) / 0.5f).coerceIn(0f, 1f)
-                val e = 1f - (1f - u) * (1f - u) * (1f - u)
-                val tx = dots[i * 3]; val ty = dots[i * 3 + 1]
-                val sx = start[i * 3]; val sy = start[i * 3 + 1]
-                // sideways swing, zero at both ends
-                val dx = tx - sx; val dy = ty - sy
-                val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-                val swing = kotlin.math.sin(Math.PI.toFloat() * e) * (noise[i * 4 + 3] - 0.5f) * 0.35f * len
-                val x = (sx + dx * e + (-dy / len) * swing + off[i * 2]) * k
-                val y = (sy + dy * e + (dx / len) * swing + off[i * 2 + 1]) * k
-                val r = dots[i * 3 + 2] * k * (0.25f + 0.75f * e)
-                drawCircle(Black.copy(alpha = (0.2f + 0.8f * e)), r, Offset(x, y))
+            translate(0f, topPx) {
+                for (i in 0 until n) {
+                    val u = ((tt - start[i * 3 + 2]) / 0.5f).coerceIn(0f, 1f)
+                    val e = 1f - (1f - u) * (1f - u) * (1f - u)
+                    val tx = dots[i * 3]; val ty = dots[i * 3 + 1]
+                    val sx = start[i * 3]; val sy = start[i * 3 + 1]
+                    // sideways swing, zero at both ends
+                    val dx = tx - sx; val dy = ty - sy
+                    val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+                    val swing = kotlin.math.sin(Math.PI.toFloat() * e) * (noise[i * 4 + 3] - 0.5f) * 0.35f * len
+                    val x = (sx + dx * e + (-dy / len) * swing + off[i * 2]) * k
+                    val y = (sy + dy * e + (dx / len) * swing + off[i * 2 + 1]) * k
+                    val r = dots[i * 3 + 2] * k * (0.25f + 0.75f * e)
+                    drawCircle(Black.copy(alpha = (0.2f + 0.8f * e)), r, Offset(x, y))
+                }
             }
         }
+
+        // Caption, top right: the short name heavy, the title light, and the mark (as on the halftone poster)
+        Row(
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(horizontalAlignment = Alignment.End) {
+                BasicText(name, style = sans(800, 12.sp, Black, tracking = 0.4.sp))
+                BasicText(p.title, style = sans(300, 12.sp, Black, tracking = 0.2.sp))
+            }
+            Spacer(Modifier.width(10.dp))
+            ArrowsMark(30.dp, Black)
+        }
+
+        // The full name, tight, below the portrait, very slightly worn
         val (first, last) = FULL.getValue(name)
-        // Caption, top right: the short name heavy, the title light (as on the halftone poster)
-        Column(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp), horizontalAlignment = Alignment.End) {
-            BasicText(name, style = sans(800, 12.sp, Black, tracking = 0.4.sp))
-            BasicText(p.title, style = sans(300, 12.sp, Black, tracking = 0.2.sp))
-        }
-        // Full name, bottom left, set tight, one weight throughout
-        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 18.dp, vertical = 18.dp)) {
-            BasicText(first, style = sans(800, 80.sp, Black, tracking = (-3.6).sp, line = 66.sp), softWrap = false)
-            BasicText(last, style = sans(800, 80.sp, Black, tracking = (-3.6).sp, line = 66.sp), softWrap = false)
-        }
+        TightStack(
+            listOf(first, last), NAME_SP.sp, Black,
+            Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 18.dp, bottom = with(density) { g.bottomReserve.toDp() }),
+            weights = listOf(800), tracking = -0.045f, pitch = 0.82f, distress = 0.6f, seed = name.hashCode(),
+        )
     }
 }
 

@@ -177,25 +177,16 @@ private fun Hero(mw: Float, onBack: () -> Unit) {
                 BasicText("2026", style = sans(800, 11.sp, Paper, tracking = 1.4.sp))
             }
             val fs = ((mw - 36f) / 6.4f).sp
-            val pitch = fs * 0.84f
-            val flow = ParagraphStyle(
-                lineHeight = pitch,
-                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-            )
-            val headStyle = sans(300, fs, Paper, tracking = (-0.05f * fs.value).sp)
-            BasicText(
-                buildAnnotatedString {
-                    withStyle(flow) { append("23 October—") }
-                    withStyle(flow.copy(textAlign = TextAlign.End)) { append("Games + Grub") }
-                },
-                Modifier.padding(horizontal = 18.dp).padding(top = 8.dp), style = headStyle, softWrap = false,
+            TightStack(
+                listOf("23 October—", "Games + Grub"), fs, Paper,
+                Modifier.padding(horizontal = 18.dp).padding(top = 8.dp),
+                weights = listOf(300), tracking = -0.05f, pitch = 0.84f, right = setOf(1),
             )
             Spacer(Modifier.weight(1f))
-            BasicText(
-                buildAnnotatedString {
-                    listOf("the day we", "played pool", "for real").forEach { l -> withStyle(flow) { append(l) } }
-                },
-                Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), style = headStyle, softWrap = false,
+            TightStack(
+                listOf("the day we", "played pool", "for real"), fs, Paper,
+                Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp),
+                weights = listOf(300), tracking = -0.05f, pitch = 0.84f,
             )
         }
     }
@@ -242,10 +233,10 @@ private fun CutSection(scroll: ScrollState, sh: Dp, spec: CutSpec, mw: Float, hi
                 if (cut != null) Image(cut.asImageBitmap(), spec.word, z, contentScale = ContentScale.Crop)
             }
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 18.dp, vertical = 18.dp), verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f)) {
-                    BasicText(spec.capA, style = sans(300, 25.sp, Paper, tracking = (-0.6).sp, line = 25.sp))
-                    BasicText(spec.capB, style = sans(800, 25.sp, Paper, tracking = (-0.6).sp, line = 25.sp))
-                }
+                TightStack(
+                    listOf(spec.capA, spec.capB), 25.sp, Paper, Modifier.weight(1f),
+                    weights = listOf(300, 800), tracking = -0.024f, pitch = 0.98f,
+                )
                 BasicText(spec.capR, style = sans(700, 11.sp, Paper, line = 13.sp).copy(textAlign = TextAlign.End))
             }
             if (hint) BasicText("Scroll for the room", Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 22.dp), style = sans(700, 11.sp, Paper))

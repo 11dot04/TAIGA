@@ -131,27 +131,19 @@ class CloudRepo(private val who: String) : PlanRepo {
     override fun setFree(days: Set<String>) = Cloud.setFree(who, days)
 }
 
-/** Big stacked headline: one text block so the line pitch is exactly what we ask for. */
+/** Big stacked headline. Set with [TightStack] so the line pitch is exactly 0.8 em. */
 @Composable
 fun Poster(lines: List<String>, ink: Color, indent: Set<Int> = setOf(1)) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 26.dp)) {
         val mw = maxWidth.value
         val longest = lines.maxOf { it.length }
         val fs = ((mw - 8f) / (longest * 0.65f)).sp
-        val pitch = fs * 0.8f
-        val st = sans(800, fs, ink, tracking = (-0.05f * fs.value).sp)
-        val text = buildAnnotatedString {
-            lines.forEachIndexed { i, l ->
-                withStyle(
-                    ParagraphStyle(
-                        lineHeight = pitch,
-                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-                        textIndent = TextIndent(firstLine = if (i in indent) (mw * 0.12f).sp else 0.sp),
-                    ),
-                ) { append(l) }
-            }
-        }
-        BasicText(text, style = st, softWrap = false)
+        TightStack(
+            lines, fs, ink,
+            weights = listOf(800), tracking = -0.05f, pitch = 0.8f,
+            indent = indent.associateWith { (mw * 0.12f).dp },
+            descenders = false,
+        )
     }
 }
 

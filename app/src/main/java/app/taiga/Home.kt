@@ -90,6 +90,7 @@ fun HomeScreen(
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     var selected by remember { mutableStateOf<String?>(null) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Black)) {
@@ -166,7 +167,7 @@ fun HomeScreen(
                                     sil.bounds.getValue(n).inflate(44f).contains(Offset(x, y))
                                 }
                                 if (hit == null) selected = null
-                                else if (selected == hit) onProfile(hit, Offset(o.x, o.y + wm0 - scroll.value)) else selected = hit
+                                else if (selected == hit) { haptic.performHapticFeedback(Hx.open); onProfile(hit, Offset(o.x, o.y + wm0 - scroll.value)) } else { selected = hit; haptic.performHapticFeedback(Hx.tick) }
                             }
                         },
                 )
@@ -193,9 +194,8 @@ fun HomeScreen(
 
         // 2. Header bar (fades in as the wordmark docks); tapping the docked wordmark scrolls to the top
         val docked by remember { derivedStateOf { scroll.value / travel > 0.8f } }
-        val haptic = LocalHapticFeedback.current
         LaunchedEffect(Unit) {
-            snapshotFlow { docked }.drop(1).collect { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+            snapshotFlow { docked }.drop(1).collect { haptic.performHapticFeedback(Hx.dock) }
         }
         Box(
             Modifier.fillMaxWidth().height(with(density) { headerH.toDp() })
@@ -243,7 +243,7 @@ fun HomeScreen(
                 figTopY = { wm0 - scroll.value + (sil.bounds.getValue(n).top - Sil.TOP) * k },
                 alpha = { 1f - f() },
                 onOpen = {
-                    onProfile(n, Offset(sil.heads.getValue(n) * k, wm0 - scroll.value + (sil.bounds.getValue(n).top - Sil.TOP) * k))
+                    haptic.performHapticFeedback(Hx.open); onProfile(n, Offset(sil.heads.getValue(n) * k, wm0 - scroll.value + (sil.bounds.getValue(n).top - Sil.TOP) * k))
                 },
             )
         }
@@ -302,7 +302,7 @@ private fun ArrowZone(width: Dp, onTap: () -> Unit) {
         Modifier.width(width).fillMaxHeight()
             .pointerInput(Unit) {
                 detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptic.performHapticFeedback(Hx.tick)
                     onTap()
                 }
             },
