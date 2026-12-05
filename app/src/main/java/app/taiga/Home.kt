@@ -1,5 +1,16 @@
 package app.taiga
 
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.animation.core.animate
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.flow.drop
+import kotlin.math.abs
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clipToBounds
@@ -113,8 +124,35 @@ fun HomeScreen(
             }
         }
 
+        // Flings decide where the wordmark lands: a flick carries it the whole way (to the dock, or
+        // back to the silhouettes) in the direction of the flick; a slow release picks the nearer end.
+        // A very hard flick upwards is let through so it can run on into the content.
+        val defaultFling = ScrollableDefaults.flingBehavior()
+        var dir by remember { mutableIntStateOf(0) }
+        LaunchedEffect(Unit) {
+            var prev = 0
+            snapshotFlow { scroll.value }.collect { v -> if (v != prev) { dir = if (v > prev) 1 else -1; prev = v } }
+        }
+        val dockFling = remember(snapTo, defaultFling) {
+            object : FlingBehavior {
+                override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+                    val start = scroll.value
+                    if (start !in 1 until snapTo || (dir > 0 && abs(initialVelocity) > 4500f)) {
+                        return with(defaultFling) { performFling(initialVelocity) }
+                    }
+                    val target = if (abs(initialVelocity) > 250f) (if (dir > 0) snapTo else 0)
+                    else (if (start < snapTo / 2) 0 else snapTo)
+                    var last = start.toFloat()
+                    animate(last, target.toFloat(), animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)) { v, _ ->
+                        scrollBy(v - last); last = v
+                    }
+                    return 0f
+                }
+            }
+        }
+
         // 1. The scrolling content
-        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll, flingBehavior = dockFling)) {
             Box(Modifier.fillMaxWidth().height(maxH)) {
                 Box(
                     Modifier
@@ -155,6 +193,10 @@ fun HomeScreen(
 
         // 2. Header bar (fades in as the wordmark docks); tapping the docked wordmark scrolls to the top
         val docked by remember { derivedStateOf { scroll.value / travel > 0.8f } }
+        val haptic = LocalHapticFeedback.current
+        LaunchedEffect(Unit) {
+            snapshotFlow { docked }.drop(1).collect { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+        }
         Box(
             Modifier.fillMaxWidth().height(with(density) { headerH.toDp() })
                 .graphicsLayer { alpha = q() }
@@ -214,28 +256,58 @@ fun HomeScreen(
             style = sans(700, 15.sp, Paper, line = 16.sp),
         )
 
-        // 6. The arrows: a big scroll-down mark at rest, the small who-are-you icon once docked
+        // 6. The arrows: a big scroll-down mark at rest, the small who-are-you mark once docked.
+        // The drawn mark shrinks, but its touch zones do not: when docked each arrow gets a full
+        // header-height target (the left one reaches past the mark on its left), with a sharp
+        // orange wash while pressed.
+        val dockedW = 48f
         Box(
             Modifier
                 .align(Alignment.TopEnd)
                 .offset {
-                    val top = (topInset + 18.dp.toPx()) * (1f - q()) + (topInset + 19.dp.toPx()) * q()
-                    IntOffset(-18.dp.roundToPx(), top.toInt())
+                    val dockedTop = topInset + ((56.dp.toPx() - dockedW.dp.toPx() / 2f) / 2f)
+                    val top = (topInset + 18.dp.toPx()) * (1f - q()) + dockedTop * q()
+                    IntOffset(-(18.dp.toPx() * (1f - q()) + 16.dp.toPx() * q()).toInt(), top.toInt())
                 }
                 .graphicsLayer {
-                    val s = 1f - (1f - 36f / 117f) * q()
+                    val s = 1f - (1f - dockedW / 117f) * q()
                     scaleX = s; scaleY = s
                     transformOrigin = TransformOrigin(1f, 0f)
                 }
-                .pointerInput(Unit) {
-                    detectTapGestures { o ->
-                        if (q() > 0.6f) {
-                            // docked: the left arrow goes back up to the silhouettes, the right one switches player
-                            if (o.x < size.width / 2f) scope.launch { scroll.animateScrollTo(0) } else onWho()
-                        } else scope.launch { scroll.animateScrollTo(snapTo) }
-                    }
-                },
+                .then(
+                    if (docked) Modifier
+                    else Modifier.pointerInput(Unit) {
+                        detectTapGestures { scope.launch { scroll.animateScrollTo(snapTo) } }
+                    },
+                ),
         ) { ArrowsMark(117.dp) }
+        if (docked) {
+            Row(
+                Modifier.align(Alignment.TopEnd)
+                    .offset { IntOffset(0, topInset.toInt()) }
+                    .height(56.dp),
+            ) {
+                ArrowZone(48.dp) { scope.launch { scroll.animateScrollTo(0) } }   // ↖ back to the silhouettes
+                ArrowZone(40.dp) { onWho() }                                       // ↘ who are you
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArrowZone(width: Dp, onTap: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    var down by remember { mutableStateOf(false) }
+    Box(
+        Modifier.width(width).fillMaxHeight()
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onTap()
+                }
+            },
+    ) {
+        if (down) Box(Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 6.dp).background(Orange.copy(alpha = 0.3f)))
     }
 }
 
