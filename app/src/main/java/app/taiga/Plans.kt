@@ -162,7 +162,6 @@ fun PlansScreen(
     who: String?, verified: Boolean, active: Boolean, onWho: () -> Unit, onForReal: () -> Unit,
     preset: String? = null, onPreset: () -> Unit = {},
 ) {
-    StatusIcons(dark = active)
     val ctx = LocalContext.current
     val cloud = remember { Cloud.available(ctx) }
     // With the backend on, nothing is shown or written until this phone has claimed a name.
@@ -202,6 +201,7 @@ fun PlansScreen(
         pdate = ""
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Black).imePadding().verticalScroll(scroll)) {
         // Poster
         Column(Modifier.fillMaxWidth().background(Orange).statusBarsPadding()) {
@@ -412,5 +412,7 @@ fun PlansScreen(
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+        StatusBarFade(scroll, "PLANS", active)
     }
 }
