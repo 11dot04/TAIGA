@@ -88,6 +88,7 @@ fun HomeScreen(
     onWho: () -> Unit,
     onPitch: (String) -> Unit,
     onForReal: () -> Unit,
+    onAbout: () -> Unit = {},
 ) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -193,6 +194,14 @@ fun HomeScreen(
             DiceSection(onPitch)
             ForRealFeature(onForReal)
             Wall()
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
+            Row(
+                Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { onAbout() } }.padding(horizontal = 18.dp, vertical = 22.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText("ABOUT TAIGA", Modifier.weight(1f), style = sans(800, 12.sp, Paper, tracking = 1.4.sp))
+                BasicText("↗", style = sans(800, 14.sp, Orange))
+            }
             Spacer(Modifier.height(24.dp))
         }
 

@@ -130,8 +130,7 @@ fun GamesScreen(who: String?, art: Art, active: Boolean, onOpen: (String) -> Uni
 }
 
 private fun buildLead(s: String) = androidx.compose.ui.text.buildAnnotatedString {
-    withStyle(androidx.compose.ui.text.SpanStyle(fontFamily = Serif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)) { append(s) }
-    withStyle(androidx.compose.ui.text.SpanStyle(fontFamily = Sans, fontWeight = androidx.compose.ui.text.font.FontWeight(800))) { append("SCHOOL DAYS") }
+    withStyle(androidx.compose.ui.text.SpanStyle(fontFamily = Sans, fontWeight = androidx.compose.ui.text.font.FontWeight(800))) { append(s + "School days") }
 }
 
 @Composable

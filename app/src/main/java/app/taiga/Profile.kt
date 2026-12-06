@@ -314,11 +314,7 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo) {
 @Composable
 private fun SectionTitle(light: String, bold: String, serifLead: Boolean = false) {
     Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.Bottom) {
-        if (serifLead) {
-            BasicText(light, style = androidx.compose.ui.text.TextStyle(fontFamily = Serif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 30.sp, color = Paper))
-        } else {
-            BasicText(light, style = sans(300, 30.sp, Paper, tracking = (-0.9).sp))
-        }
+        BasicText(light, style = sans(300, 30.sp, Paper, tracking = (-0.9).sp))
         Spacer(Modifier.width(8.dp))
         BasicText(bold, style = sans(800, 30.sp, Paper, tracking = (-0.9).sp))
     }

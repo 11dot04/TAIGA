@@ -57,10 +57,9 @@ fun Head(a: String, b: String, ink: Color, mode: Int = 0, size: TextUnit = 38.sp
     val t = buildAnnotatedString {
         if (mode == 0) {
             withStyle(SpanStyle(fontFamily = Sans, fontWeight = FontWeight(300))) { append("$a ") }
-            withStyle(SpanStyle(fontFamily = Serif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal, color = if (ink == Black) Black else Orange)) { append(b) }
+            withStyle(SpanStyle(fontFamily = Sans, fontWeight = FontWeight(300), color = if (ink == Black) Black else Orange)) { append(b) }
         } else {
-            withStyle(SpanStyle(fontFamily = Serif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal)) { append("$a ") }
-            withStyle(SpanStyle(fontFamily = Sans, fontWeight = FontWeight(800))) { append(b.uppercase()) }
+            withStyle(SpanStyle(fontFamily = Sans, fontWeight = FontWeight(800))) { append("$a $b") }
         }
     }
     if (no == null) BasicText(t, style = sans(400, size, ink, tracking = (-1).sp, line = size * 1.0f))

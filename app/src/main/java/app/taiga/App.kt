@@ -72,6 +72,7 @@ fun App(sil: Sil, art: Art) {
     }
     var game by remember { mutableStateOf<String?>(null) }
     var forReal by remember { mutableStateOf(false) }
+    var about by remember { mutableStateOf(false) }
     var pitch by remember { mutableStateOf<String?>(null) }
     var seen by remember { mutableStateOf(prefs.getStringSet("seen", emptySet()) ?: emptySet()) }
 
@@ -92,6 +93,7 @@ fun App(sil: Sil, art: Art) {
                         onWho = { picking = true },
                         onPitch = { pitch = it; tab = 2 },
                         onForReal = { forReal = true },
+                        onAbout = { about = true },
                     )
                     1 -> GamesScreen(who, art, active = game == null, onOpen = { game = it }, onWho = { picking = true })
                     2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null })
@@ -104,6 +106,7 @@ fun App(sil: Sil, art: Art) {
 
         story?.let { id -> StoryViewer(STORIES.first { it.id == id }) { story = null } }
         game?.let { k -> GameDetail(k, who, art) { game = null } }
+        if (about) AboutScreen { about = false }
         if (forReal) ForRealScreen(onBack = { forReal = false }, onPlans = { forReal = false; tab = 2 })
         profile?.let { n -> ProfileScreen(n, art, profileFrom) { profile = null } }
         if (picking) WhoDialog(

@@ -4,6 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -98,9 +103,9 @@ fun ArchiveScreen(active: Boolean, onGame: (String) -> Unit, onForReal: () -> Un
             BasicText("EVERY COVER, AND EVERYTHING FILED SO FAR.", Modifier.weight(1f), style = sans(700, 15.sp, Black, tracking = (-0.3).sp, line = 19.sp))
             BasicText("TGA", style = sans(800, 15.sp, Black, tracking = (-0.3).sp))
         }
-        Covers { open = it }
+        Modules { open = it }
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 34.dp)) {
-            Head("The", "shelf", Black, no = "2.0")
+            Head("The", "shelf", Black, no = "5.0")
             Spacer(Modifier.height(16.dp))
             SHELF.forEach { (a, b, k) ->
                 Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
@@ -123,59 +128,122 @@ fun ArchiveScreen(active: Boolean, onGame: (String) -> Unit, onForReal: () -> Un
     }
 }
 
-/** One row-block of the mosaic: [kind] 0 = big tile left, 1 = big tile right, 2 = a row of three. */
-private class MosaicBlock(val kind: Int, val ids: List<Int>)
+private fun ix(id: String) = COVERS.indexOfFirst { it.id == id }
 
-private fun mosaicBlocks(n: Int): List<MosaicBlock> {
-    val out = ArrayList<MosaicBlock>()
-    var i = 0
-    var k = 0
-    while (i < n) {
-        val left = n - i
-        val kind = if (left < 3) 2 else k % 3
-        val take = minOf(3, left)
-        out.add(MosaicBlock(kind, (i until i + take).toList()))
-        i += take
-        k++
-    }
-    return out
-}
+/** The three covers that mark the group's age: Since 2017, Nine Years Strong, 10 Years On. */
+private val MILE = listOf("9158839f", "262c16ef", "d6f2a6de")
+private val MARKS = listOf("cf552336", "4e770d2f", "736739dc")
 
 /**
- * The covers as a mosaic, after the orange poster wall: one gutter everywhere, and a rhythm of one
- * big tile (two units square) beside two small ones, flipping sides, then a plain row of three.
- * The newest cover always opens the wall as the first big tile.
+ * The covers, as four unlike pieces under one palette, the way the orange poster wall is a set of
+ * different ideas and not one grid: huge overlapping numerals for the milestones, a plain captioned
+ * grid for the pairs, a running index for the editions, and a dark strip for the marks.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Covers(onOpen: (Int) -> Unit) {
-    val rows = remember { mosaicBlocks(COVERS.size) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+private fun Modules(onOpen: (Int) -> Unit) {
+    val rewind = remember { COVERS.indices.filter { COVERS[it].g == "Rewind" } }
+    val editions = remember { COVERS.indices.filter { COVERS[it].g == "Editions" && COVERS[it].id !in MILE } }
+    val g = 4.dp
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        // 1.0 Milestones: Vignelli-style numerals, black over paper on orange, bleeding off the edges.
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.Bottom) {
-            Box(Modifier.weight(1f)) { Head("The", "covers", Black, no = "1.0") }
-            BasicText("${COVERS.size} — NEWEST FIRST", style = sans(800, 11.sp, Black, tracking = 1.sp))
+            Box(Modifier.weight(1f)) { Head("The", "milestones", Black, no = "1.0") }
+            BasicText("${COVERS.size} COVERS IN ALL", style = sans(800, 11.sp, Black, tracking = 1.sp))
         }
         Spacer(Modifier.height(18.dp))
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
-            val g = 4.dp
+        BoxWithConstraints(Modifier.fillMaxWidth().background(Orange).clipToBounds()) {
+            val w = maxWidth
+            val fs = with(LocalDensity.current) { (w * 0.78f).toSp() }
+            Box(Modifier.fillMaxWidth().height(w * 0.9f)) {
+                BasicText(
+                    "9", Modifier.align(Alignment.BottomStart).offset(x = -(w * 0.04f)),
+                    style = sans(900, fs, Paper, tracking = (-fs.value * 0.06f).sp, line = fs * 0.8f), softWrap = false,
+                )
+                BasicText(
+                    "10", Modifier.align(Alignment.TopEnd).offset(x = w * 0.07f, y = -(w * 0.08f)),
+                    style = sans(900, fs, Black, tracking = (-fs.value * 0.08f).sp, line = fs * 0.8f), softWrap = false,
+                )
+                BasicText(
+                    "SINCE 2017\nNINE YEARS STRONG\n10 YEARS ON", Modifier.align(Alignment.TopStart).padding(18.dp),
+                    style = sans(800, 11.sp, Black, tracking = 0.8.sp, line = 14.sp),
+                )
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
             val u = (maxWidth - g * 2) / 3
-            val big = u * 2 + g
-            Column(verticalArrangement = Arrangement.spacedBy(g)) {
-                rows.forEach { b ->
-                    when {
-                        b.ids.size == 3 && b.kind < 2 -> {
-                            val bigTile: @Composable () -> Unit = { CoverTile(b.ids[0], big, true, onOpen) }
-                            val stack: @Composable () -> Unit = {
-                                Column(verticalArrangement = Arrangement.spacedBy(g)) {
-                                    CoverTile(b.ids[1], u, false, onOpen)
-                                    CoverTile(b.ids[2], u, false, onOpen)
+            Row(horizontalArrangement = Arrangement.spacedBy(g)) {
+                MILE.forEach { id ->
+                    val i = ix(id)
+                    Column(Modifier.width(u)) {
+                        CoverTile(i, u, false, onOpen)
+                        Spacer(Modifier.height(6.dp))
+                        BasicText(COVERS[i].t, style = sans(700, 11.sp, Black, tracking = (-0.1).sp, line = 13.sp))
+                    }
+                }
+            }
+        }
+
+        // 2.0 Rewind: the six pairs, one cover each, with the pair named under it.
+        Spacer(Modifier.height(30.dp))
+        Column(Modifier.padding(horizontal = 18.dp)) {
+            Head("The", "rewind", Black, no = "2.0")
+            Spacer(Modifier.height(16.dp))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val u = (maxWidth - g * 2) / 3
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    rewind.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(g)) {
+                            row.forEach { i ->
+                                Column(Modifier.width(u)) {
+                                    CoverTile(i, u, false, onOpen)
+                                    Spacer(Modifier.height(6.dp))
+                                    BasicText(COVERS[i].t, style = sans(800, 12.sp, Black, tracking = (-0.2).sp, line = 14.sp))
+                                    BasicText(COVERS[i].s, style = sans(400, 11.sp, Black.copy(alpha = 0.6f), line = 14.sp))
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(g)) {
-                                if (b.kind == 0) { bigTile(); stack() } else { stack(); bigTile() }
-                            }
                         }
-                        else -> Row(horizontalArrangement = Arrangement.spacedBy(g)) {
-                            b.ids.forEach { CoverTile(it, u, false, onOpen) }
+                    }
+                }
+            }
+        }
+
+        // 3.0 Editions: a running index in large type, each title with its number, every one a link.
+        Spacer(Modifier.height(36.dp))
+        Column(Modifier.padding(horizontal = 18.dp)) {
+            Head("The", "editions", Black, no = "3.0")
+            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
+            Spacer(Modifier.height(14.dp))
+            FlowRow(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                editions.forEachIndexed { n, i ->
+                    Row(
+                        Modifier.pointerInput(i) { detectTapGestures { onOpen(i) } }.padding(end = 14.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        BasicText(COVERS[i].t, style = sans(if (n % 2 == 0) 800 else 300, 26.sp, Black, tracking = (-0.9).sp, line = 30.sp))
+                        BasicText("${n + 1}", Modifier.padding(start = 2.dp, top = 3.dp), style = sans(800, 10.sp, Orange))
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
+        }
+
+        // 4.0 Marks: the small ones, on a dark strip.
+        Spacer(Modifier.height(36.dp))
+        Column(Modifier.fillMaxWidth().background(Black).padding(horizontal = 18.dp, vertical = 30.dp)) {
+            Head("The", "marks", Paper, no = "4.0")
+            Spacer(Modifier.height(18.dp))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val u = (maxWidth - g * 2) / 3
+                Row(horizontalArrangement = Arrangement.spacedBy(g)) {
+                    MARKS.forEach { id ->
+                        val i = ix(id)
+                        Column(Modifier.width(u)) {
+                            Box(Modifier.border(1.dp, Paper.copy(alpha = 0.4f))) { CoverTile(i, u, false, onOpen) }
+                            Spacer(Modifier.height(6.dp))
+                            BasicText(COVERS[i].t, style = sans(700, 11.sp, Paper, line = 13.sp))
                         }
                     }
                 }
@@ -202,6 +270,8 @@ private fun CoverDetail(start: Int, setOpen: (Int) -> Unit, onGame: (String) -> 
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) { a.animateTo(1f, tween(240)) }
     val i = start
+    val reed = remember { Animatable(0.12f) }
+    LaunchedEffect(i) { reed.snapTo(0.12f); reed.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) }
     val cv = COVERS[i]
     val bmp = assetBitmap("icons/${cv.id}.${if (cv.gif) "gif" else "jpg"}")
     Box(
@@ -211,7 +281,11 @@ private fun CoverDetail(start: Int, setOpen: (Int) -> Unit, onGame: (String) -> 
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 110.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(cv.bg)).clipToBounds()) {
-                if (bmp != null) Image(bmp.asImageBitmap(), cv.t, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (bmp != null) Image(
+                    bmp.asImageBitmap(), cv.t,
+                    Modifier.fillMaxSize().then(if (reed.value < 0.999f) Modifier.reeded(22f, { reed.value }) else Modifier),
+                    contentScale = ContentScale.Crop,
+                )
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicText(
