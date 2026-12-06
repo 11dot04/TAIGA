@@ -45,8 +45,8 @@ sealed interface Block {
 private const val BODY_TRACK = -0.1f
 
 @Composable
-fun Article(blocks: List<Block>, ink: Color, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+fun Article(blocks: List<Block>, ink: Color, modifier: Modifier = Modifier, inset: Dp = 18.dp) {
+    Column(modifier.fillMaxWidth().padding(horizontal = inset), verticalArrangement = Arrangement.spacedBy(0.dp)) {
         blocks.forEachIndexed { i, b ->
             val prev = blocks.getOrNull(i - 1)
             when (b) {

@@ -139,7 +139,7 @@ private fun PageView(p: Page) {
                 Spacer(Modifier.height(14.dp))
                 BasicText(p.title, style = sans(800, 44.sp, Paper, tracking = (-2.0).sp, line = 38.sp))
                 Spacer(Modifier.height(18.dp))
-                BasicText(p.body, style = sans(400, 16.sp, Paper.copy(alpha = 0.8f), line = 22.sp))
+                Article(noteBlocks(p.body), Paper, inset = 0.dp)
             }
             is Page.Tally -> {
                 Kicker(p.kicker)
@@ -167,3 +167,16 @@ private fun PageView(p: Page) {
 @Composable
 private fun Kicker(t: String) =
     BasicText(t.uppercase(), style = sans(600, 12.sp, Orange, tracking = 1.4.sp))
+
+private val SAID = Regex("^(“.*”)\\s+([A-Z]{4})$")
+
+/** Note bodies are paragraphs; a paragraph made only of `“line”  WHO` lines is set as speech in the label column. */
+private fun noteBlocks(body: String): List<Block> {
+    val paras = body.split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }
+    return paras.flatMap { para ->
+        val lines = para.lines().map { SAID.matchEntire(it.trim()) }
+        if (lines.all { it != null }) lines.map { Block.QA("${it!!.groupValues[2]}:", it.groupValues[1]) }
+        else if (paras.size == 1 && para.length <= 110) listOf(Block.Lead(para))
+        else listOf(Block.Para(para))
+    }
+}

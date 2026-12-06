@@ -27,7 +27,7 @@ private fun shelves(vararg won: Pair<Int, List<String>>): List<Shelf> =
 
 val PROFILES = mapOf(
     "ARYR" to Profile(
-        "The Midfield Maestro", "Aryan Raj", Color(0xFFF3F3EF),
+        "Six titles, four games", "Aryan Raj", Color(0xFFF3F3EF),
         shelves(0 to listOf("S2", "S4", "S5"), 1 to listOf("S01"), 2 to listOf("S1"), 4 to listOf("30 Nov")),
         PenInfo(
             "Rorito", "FantaFlo",
@@ -37,21 +37,21 @@ val PROFILES = mapOf(
         28, 39,
     ),
     "NIKK" to Profile(
-        "The Pure Anarchist", "Nikhil Thakur", Color(0xFFFF3D00),
+        "Three titles, all pen-fighting", "Nikhil Thakur", Color(0xFFFF3D00),
         shelves(0 to listOf("S1", "S3", "S6")),
         PenInfo("The", "Parker", "The finals pen. He lost one without it, and won the next with it.",
             listOf("Agni Amest" to "the thin one that sent a Trimax off the table")),
         27, 23,
     ),
     "ARYK" to Profile(
-        "The Volatile Brawler", "aryan17", Color(0xFFFF3D00),
+        "Hand Cricket, S1 and S2", "aryan17", Color(0xFFFF3D00),
         shelves(3 to listOf("S1", "S2")),
         PenInfo("Reynolds", "Trimax", "The heaviest pen in the league, and very hard to shift.",
             listOf("Writometer" to "steady on the spin")),
         27, 17,
     ),
     "AYUR" to Profile(
-        "The Fallen Machine", "ErrantMood759", Color(0xFFCFCFC9),
+        "Hand Cricket, S2", "ErrantMood759", Color(0xFFCFCFC9),
         shelves(3 to listOf("S2")),
         PenInfo("Cello", "Butterflow", "Light and smooth. The speed has to come from the hand.", emptyList()),
         23, 0,

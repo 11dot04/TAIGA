@@ -57,21 +57,6 @@ private fun Chip(text: String, on: Boolean, ink: Color, onClick: () -> Unit, mod
     ) { BasicText(text, style = sans(700, 13.sp, if (on) Black else ink, tracking = 0.4.sp)) }
 }
 
-@Composable
-private fun Article(l1: String, l2: String, name: String, text: String, ink: Color = Paper) {
-    Column(Modifier.fillMaxWidth().padding(top = 22.dp)) {
-        Spacer(Modifier.fillMaxWidth().height(1.dp).background(ink.copy(alpha = 0.25f)))
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth()) {
-            Label(l1, ink, Modifier.weight(1f))
-            Label(l2, ink)
-        }
-        BasicText(name, Modifier.padding(top = 8.dp), style = sans(300, 64.sp, ink, tracking = (-2.8).sp, line = 56.sp))
-        Spacer(Modifier.height(6.dp))
-        Body(text, ink)
-    }
-}
-
 // ───────── Cutthroat Pool ─────────
 
 @Composable
@@ -578,8 +563,12 @@ fun PflView() {
     Sec(Black) {
         Head("Three", "each", Paper, 1)
         Spacer(Modifier.height(12.dp))
-        Body("The Pen-Fighting League ran for six seasons, on school desks. Two names took every title.", Paper)
-        PFL.forEach { Article("Season ${it.n}", it.fmt, it.who, it.text) }
+        Spacer(Modifier.height(18.dp))
+        Article(
+            listOf<Block>(Block.Lead("The Pen-Fighting League ran for six seasons, on school desks. Two names took every title.")) +
+                PFL.flatMap { listOf(Block.Mark(it.n, it.fmt), Block.Para(it.text, runIn = it.who)) },
+            Paper, inset = 0.dp,
+        )
     }
     Sec(Paper) {
         Head("House", "rules", Black, 1)
@@ -616,8 +605,13 @@ fun PflView() {
 fun HandView() {
     Sec(Black) {
         Head("The final", "never came", Paper)
-        Article("Season 1", "Champion", "ARYK", "The first tournament was his. AYUR sat it out.")
-        Article("Season 2", "Shared", "ARYK & AYUR", "AYUR ran well ahead of the field. Having missed Season 1, his hand was new to everyone and nobody had an answer ready. The final could not be held, so two names went on it.")
+        Spacer(Modifier.height(18.dp))
+        Article(listOf(
+            Block.Mark(1, "Champion"),
+            Block.Para("The first tournament was his. AYUR sat it out.", runIn = "ARYK"),
+            Block.Mark(2, "Shared"),
+            Block.Para("AYUR ran well ahead of the field. Having missed Season 1, his hand was new to everyone and nobody had an answer ready. The final could not be held, so two names went on it.", runIn = "ARYK & AYUR"),
+        ), Paper, inset = 0.dp)
     }
 }
 
@@ -625,6 +619,11 @@ fun HandView() {
 fun DigitView() {
     Sec(Black) {
         Head("One", "thumb", Paper)
-        Article("Season 1", "Champion", "ARYR", "Thumb fighting, also called digit war, has had one season. ARYR won it.")
+        Spacer(Modifier.height(18.dp))
+        Article(listOf(
+            Block.Lead("Thumb fighting, also called digit war, has had one season."),
+            Block.Mark(1, "Champion"),
+            Block.Para("ARYR won it.", runIn = "ARYR"),
+        ), Paper, inset = 0.dp)
     }
 }
