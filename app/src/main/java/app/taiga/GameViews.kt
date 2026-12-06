@@ -544,7 +544,7 @@ private val PFL = listOf(
     Season(3, "Double round robin", "NIKK", "The Parker came back. So did the title."),
     Season(4, "Double round robin", "ARYR", "ARYK kept NIKK out of the final, the first one without him. ARYR finished the job."),
     Season(5, "Single round robin", "ARYR", "Favourite pens banned. One Linc Glycer each. ARYR again, and for the first time someone else led."),
-    Season(6, "Playoffs", "NIKK", "Old rules. ARYR beat him in Qualifier 1. NIKK came back past ARYK, then won the final 2–1."),
+    Season(6, "Playoffs", "NIKK", "Old rules. ARYR beat him in Qualifier 1. NIKK came back past AYUR, then won the final 3–2."),
 )
 private val ARMS = listOf(
     Triple("Trimax", "ARYK", "The heaviest in the league. Very hard to shift."),
@@ -570,6 +570,7 @@ fun PflView() {
             Paper, inset = 0.dp,
         )
     }
+    SeasonSix()
     Sec(Paper) {
         Head("House", "rules", Black, 1)
         Spacer(Modifier.height(14.dp))
