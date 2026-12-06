@@ -2,6 +2,11 @@ package app.taiga
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,14 +48,20 @@ private const val CAPH = 0.727f
  * exact baseline pitch (see [TightStack]).
  */
 @Composable
-fun InlineStack(lines: List<List<Seg>>, availPx: Float, ink: Color, modifier: Modifier = Modifier) {
+fun InlineStack(
+    lines: List<List<Seg>>, availPx: Float, ink: Color, modifier: Modifier = Modifier,
+    caps: Boolean = false, underline: Color? = null,
+) {
     val measurer = rememberTextMeasurer()
     val d = LocalDensity.current
-    val imgW = 1.45f
-    val imgH = 0.735f
-    val marg = 0.09f
-    val pitch = 0.9f
-    fun style(px: Float, c: Color) = sans(800, with(d) { px.toSp() }, c, tracking = with(d) { (-0.05f * px).toSp() })
+    // Caps run tighter than lower case (no descenders to clear): the lines nearly touch, as on the
+    // Rue Paris slide, and the pictures become wide strips exactly one cap-height tall.
+    val imgW = if (caps) 2.1f else 1.45f
+    val imgH = if (caps) CAPH else 0.735f
+    val marg = if (caps) 0.07f else 0.09f
+    val pitch = if (caps) 0.8f else 0.9f
+    val track = if (caps) -0.035f else -0.05f
+    fun style(px: Float, c: Color) = sans(800, with(d) { px.toSp() }, c, tracking = with(d) { (track * px).toSp() })
     fun lineWidth(l: List<Seg>, px: Float, widthOf: (Seg.Txt) -> Float): Float =
         l.sumOf {
             when (it) {
@@ -67,8 +78,8 @@ fun InlineStack(lines: List<List<Seg>>, availPx: Float, ink: Color, modifier: Mo
     val laid = remember(lines, fs) {
         lines.map { l -> l.map { s -> if (s is Seg.Txt) measurer.measure(s.s, style(fs, s.color ?: ink), softWrap = false, maxLines = 1) else null } }
     }
-    val asc = fs * 0.12f
-    val heightPx = asc + fs * CAPH + fs * pitch * (lines.size - 1) + fs * 0.1f
+    val asc = if (caps) 0f else fs * 0.12f
+    val heightPx = asc + fs * CAPH + fs * pitch * (lines.size - 1) + fs * (if (underline != null) 0.2f else if (caps) 0f else 0.1f)
     Canvas(modifier.fillMaxWidth().height(with(d) { heightPx.toDp() })) {
         lines.forEachIndexed { i, l ->
             val total = lineWidth(l, fs) { t -> laid[i][l.indexOf(t)]!!.size.width.toFloat() }
@@ -104,38 +115,78 @@ fun InlineStack(lines: List<List<Seg>>, availPx: Float, ink: Color, modifier: Mo
                 }
             }
         }
+        if (underline != null) {
+            // a pen stroke under the last line: starts low on the left, rises, with one small dip
+            val i = lines.size - 1
+            val total = lineWidth(lines[i], fs) { t -> laid[i][lines[i].indexOf(t)]!!.size.width.toFloat() }
+            val x0 = (size.width - total) / 2f - fs * 0.04f
+            val x1 = x0 + total + fs * 0.08f
+            val y = asc + fs * CAPH + i * fs * pitch + fs * 0.1f
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(x0, y + fs * 0.03f)
+                cubicTo(x0 + (x1 - x0) * 0.3f, y - fs * 0.02f, x0 + (x1 - x0) * 0.6f, y + fs * 0.05f, x1, y - fs * 0.03f)
+            }
+            drawPath(path, underline, style = androidx.compose.ui.graphics.drawscope.Stroke(fs * 0.035f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
     }
 }
 
-/** The way into the 23 October page from Home: its headline, with three of the photos set in. */
+/** Small caps set vertically up the edge of a slide, reading top to bottom. */
+@Composable
+private fun SideText(text: String, color: Color, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    val lay = remember(text, color) { measurer.measure(text, sans(700, 8.sp, color, tracking = 1.sp), softWrap = false, maxLines = 1) }
+    Canvas(modifier.width(12.dp)) {
+        rotate(90f, Offset(size.width / 2f, size.height / 2f)) {
+            drawText(lay, topLeft = Offset((size.width - lay.size.width) / 2f, (size.height - lay.size.height) / 2f))
+        }
+    }
+}
+
+/**
+ * The way into the 23 October page from Home, set like a slide from the Rue Paris guidelines:
+ * three tiny caps labels across the top, the headline in tight caps with photos as strips between
+ * the words, one word underlined with a pen stroke, and a numbered caption at the foot.
+ */
 @Composable
 fun ForRealFeature(onOpen: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val c1 = assetBitmap("pool/c1.jpg")
     val c2 = assetBitmap("pool/c2.jpg")
     val c3 = assetBitmap("pool/c3.jpg")
-    Column(
-        Modifier.fillMaxWidth().background(Paper).padding(horizontal = 18.dp).padding(top = 44.dp, bottom = 26.dp)
+    Box(
+        Modifier.fillMaxWidth().background(Paper)
             .pointerInput(Unit) { detectTapGestures { haptic.performHapticFeedback(Hx.open); onOpen() } },
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val availPx = with(LocalDensity.current) { maxWidth.toPx() }
-            InlineStack(
-                listOf(
-                    listOf(Seg.Img(c1), Seg.Txt("That time")),
-                    listOf(Seg.Txt("we played"), Seg.Img(c2)),
-                    listOf(Seg.Txt("pool"), Seg.Img(c3), Seg.Txt("for")),
-                    listOf(Seg.Txt("real", Orange)),
-                ),
-                availPx, Black,
-            )
-        }
-        Spacer(Modifier.height(26.dp))
-        Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black))
-        Row(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            listOf("23 OCTOBER", "ARYR 2, ARYK 0", "OPEN ↘").forEach {
-                BasicText(it, style = sans(700, 12.sp, Black))
+        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 32.dp).padding(top = 22.dp, bottom = 24.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf("TAIGA", "FOR REAL", "2026").forEach { BasicText(it, style = sans(600, 9.sp, Black, tracking = 0.8.sp)) }
+            }
+            Spacer(Modifier.height(54.dp))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val availPx = with(LocalDensity.current) { maxWidth.toPx() }
+                InlineStack(
+                    listOf(
+                        listOf(Seg.Img(c1), Seg.Txt("THAT TIME")),
+                        listOf(Seg.Txt("WE PLAYED"), Seg.Img(c2)),
+                        listOf(Seg.Txt("POOL"), Seg.Img(c3), Seg.Txt("FOR")),
+                        listOf(Seg.Txt("REAL", Orange)),
+                    ),
+                    availPx, Black, caps = true, underline = Orange,
+                )
+            }
+            Spacer(Modifier.height(60.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                BasicText("2.2", style = sans(300, 24.sp, Black, tracking = (-0.5).sp))
+                Spacer(Modifier.width(16.dp))
+                BasicText("The 23 October hangout", Modifier.weight(1f), style = sans(500, 24.sp, Black, tracking = (-0.8).sp, line = 24.sp))
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                BasicText("POOL ARYR 2–0 · COD ARYK 5–4 · WWE ARYR 1–0", Modifier.weight(1f), style = sans(600, 9.sp, Black.copy(alpha = 0.6f), tracking = 0.6.sp, line = 12.sp))
+                BasicText("OPEN ↘", Modifier.padding(start = 12.dp), style = sans(800, 11.sp, Black, tracking = 0.8.sp))
             }
         }
+        SideText("THE ABSURDLY IRRELEVANT GENTLEMEN’S ASSN. — SINCE 2017", Black.copy(alpha = 0.55f), Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).fillMaxHeight(0.8f))
     }
 }

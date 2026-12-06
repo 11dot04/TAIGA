@@ -52,7 +52,7 @@ val Dim = Color(0xFF6D6D67)
 
 /** Section heading. mode 0: light sans + orange serif accent. mode 1: serif lead-in + heavy caps. */
 @Composable
-fun Head(a: String, b: String, ink: Color, mode: Int = 0, size: TextUnit = 38.sp) {
+fun Head(a: String, b: String, ink: Color, mode: Int = 0, size: TextUnit = 38.sp, no: String? = null) {
     val t = buildAnnotatedString {
         if (mode == 0) {
             withStyle(SpanStyle(fontFamily = Sans, fontWeight = FontWeight(300))) { append("$a ") }
@@ -62,7 +62,13 @@ fun Head(a: String, b: String, ink: Color, mode: Int = 0, size: TextUnit = 38.sp
             withStyle(SpanStyle(fontFamily = Sans, fontWeight = FontWeight(800))) { append(b.uppercase()) }
         }
     }
-    BasicText(t, style = sans(400, size, ink, tracking = (-1).sp, line = size * 1.0f))
+    if (no == null) BasicText(t, style = sans(400, size, ink, tracking = (-1).sp, line = size * 1.0f))
+    else Column {
+        // section number, as on the Rue Paris slides: a small figure above the heading
+        BasicText(no, style = sans(600, 11.sp, ink.copy(alpha = 0.6f), tracking = 1.2.sp))
+        Spacer(Modifier.height(8.dp))
+        BasicText(t, style = sans(400, size, ink, tracking = (-1).sp, line = size * 1.0f))
+    }
 }
 
 @Composable

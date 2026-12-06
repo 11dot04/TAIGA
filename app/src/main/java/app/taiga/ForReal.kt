@@ -1,5 +1,16 @@
 package app.taiga
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -79,15 +90,25 @@ private val BRIDGE = CutSpec("bridge_bw.jpg", "bridge_cut.webp", "ARYK", 0.55f, 
 fun ForRealScreen(onBack: () -> Unit, onPlans: () -> Unit) {
     BackHandler(onBack = onBack)
     val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
     BoxWithConstraints(Modifier.fillMaxSize().background(Black)) {
         val sh = maxHeight
         val mw = maxWidth.value
         val shPx = with(LocalDensity.current) { sh.toPx() }
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             Hero(mw, onBack)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                BasicText("Black and white,\nstart to finish.", style = sans(500, 13.sp, Paper, line = 18.sp))
-                BasicText("ONE TABLE\nTWO FRAMES", style = sans(700, 11.sp, Paper, line = 14.sp).copy(textAlign = TextAlign.End))
+            Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 30.dp, bottom = 34.dp)) {
+                Column {
+                    // the numbers, stepping across the page like the 268 / 80+ / 7 DAYS block
+                    TightStack(
+                        listOf("1 TABLE", "2 FRAMES", "3 GAMES"), (mw * 0.105f).sp, Paper.copy(alpha = 0.62f),
+                        weights = listOf(300), tracking = -0.035f, pitch = 0.9f,
+                        indent = mapOf(1 to (mw * 0.2f).dp, 2 to (mw * 0.4f).dp), descenders = false, ascent = 0f,
+                    )
+                    Spacer(Modifier.height(26.dp))
+                    BasicText("Black and white,\nstart to finish.", style = sans(500, 13.sp, Paper, line = 18.sp))
+                }
+                ScrollDot(Modifier.align(Alignment.BottomEnd)) { scope.launch { scroll.animateScrollTo((scroll.value + shPx * 0.9f).toInt()) } }
             }
 
             CutSection(scroll, sh, REACH, mw, true)
@@ -176,17 +197,21 @@ private fun Hero(mw: Float, onBack: () -> Unit) {
                 BasicText("TAIGA HANGOUT", Modifier.weight(1f), style = sans(700, 11.sp, Paper.copy(alpha = 0.7f), tracking = 1.4.sp).copy(textAlign = TextAlign.Center))
                 BasicText("2026", style = sans(800, 11.sp, Paper, tracking = 1.4.sp))
             }
-            val fs = ((mw - 36f) / 6.4f).sp
+            // Set in caps, after the Aurora screens: the date steps in, the line under it hangs
+            // right and dimmer, and everything runs tight.
+            val fs = ((mw - 36f) / 7.8f).sp
             TightStack(
-                listOf("23 October—", "Games + Grub"), fs, Paper,
-                Modifier.padding(horizontal = 18.dp).padding(top = 8.dp),
-                weights = listOf(300), tracking = -0.05f, pitch = 0.84f, right = setOf(1),
+                listOf("23 OCTOBER—", "GAMES + GRUB"), fs, Paper,
+                Modifier.padding(horizontal = 18.dp).padding(top = 12.dp),
+                weights = listOf(400), tracking = -0.04f, pitch = 0.84f, indent = mapOf(1 to (mw * 0.12f).dp),
+                descenders = false, ascent = 0f,
             )
             Spacer(Modifier.weight(1f))
             TightStack(
-                listOf("the day we", "played pool", "for real"), fs, Paper,
-                Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp),
-                weights = listOf(300), tracking = -0.05f, pitch = 0.84f,
+                listOf("THE DAY WE", "PLAYED POOL", "FOR REAL"), fs, Paper.copy(alpha = 0.62f),
+                Modifier.padding(horizontal = 18.dp).padding(bottom = 20.dp),
+                weights = listOf(400), tracking = -0.04f, pitch = 0.84f, right = setOf(0, 1, 2),
+                descenders = false, ascent = 0f,
             )
         }
     }
@@ -400,5 +425,21 @@ private fun Table() {
     }
     Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
         BasicText(say, style = sans(500, 14.sp, Paper, line = 20.sp).copy(textAlign = TextAlign.Center))
+    }
+}
+
+/** Aurora's round "register" button, here saying where to go next: a slow pulse, orange, sharp type. */
+@Composable
+private fun ScrollDot(modifier: Modifier = Modifier, onTap: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val pulse by rememberInfiniteTransition(label = "dot").animateFloat(
+        1f, 1.07f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "p",
+    )
+    Box(
+        modifier.size(78.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }.clip(CircleShape).background(Orange)
+            .pointerInput(Unit) { detectTapGestures { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTap() } },
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText("SCROLL\n↓", style = sans(800, 11.sp, Black, tracking = 1.sp, line = 14.sp).copy(textAlign = TextAlign.Center))
     }
 }

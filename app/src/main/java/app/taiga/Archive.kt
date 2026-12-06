@@ -100,7 +100,7 @@ fun ArchiveScreen(active: Boolean, onGame: (String) -> Unit, onForReal: () -> Un
         }
         Covers { open = it }
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 34.dp)) {
-            Head("The", "shelf", Black)
+            Head("The", "shelf", Black, no = "2.0")
             Spacer(Modifier.height(16.dp))
             SHELF.forEach { (a, b, k) ->
                 Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
@@ -151,7 +151,7 @@ private fun Covers(onOpen: (Int) -> Unit) {
     val rows = remember { mosaicBlocks(COVERS.size) }
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.Bottom) {
-            Box(Modifier.weight(1f)) { Head("The", "covers", Black) }
+            Box(Modifier.weight(1f)) { Head("The", "covers", Black, no = "1.0") }
             BasicText("${COVERS.size} — NEWEST FIRST", style = sans(800, 11.sp, Black, tracking = 1.sp))
         }
         Spacer(Modifier.height(18.dp))

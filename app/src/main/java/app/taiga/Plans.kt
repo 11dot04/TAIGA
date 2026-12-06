@@ -1,5 +1,6 @@
 package app.taiga
 
+import androidx.compose.ui.graphics.Brush
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -213,7 +214,7 @@ fun PlansScreen(
 
         // When are you free?
         Sec(Black) {
-            Head("When are you", "free?", Paper)
+            Head("When are you", "free?", Paper, no = "1.0")
             Spacer(Modifier.height(20.dp))
             val today = LocalDate.now()
             val days = (0 until 14).map { today.plusDays(it.toLong()) }
@@ -269,7 +270,7 @@ fun PlansScreen(
 
         // On the board
         Column(Modifier.fillMaxWidth().background(Orange).padding(horizontal = 18.dp, vertical = 34.dp).onGloballyPositioned { boardTop = it.positionInParent().y }) {
-            Head("On the", "board", Black)
+            Head("On the", "board", Black, no = "2.0")
             Spacer(Modifier.height(10.dp))
             if (plans.isEmpty()) {
                 BasicText(if (locked) "Hidden until you’ve claimed a name." else "Nothing booked.\nSomebody pitch something.", Modifier.padding(vertical = 14.dp), style = sans(500, 16.sp, Black, line = 22.sp))
@@ -364,7 +365,7 @@ fun PlansScreen(
 
         // Been there
         Sec(Black) {
-            Head("Been", "there", Paper)
+            Head("Been", "there", Paper, no = "3.0")
             Spacer(Modifier.height(18.dp))
             val img = remember {
                 runCatching { BitmapFactory.decodeStream(ctx.assets.open("pool/reach_bw.jpg")).asImageBitmap() }.getOrNull()
@@ -372,8 +373,13 @@ fun PlansScreen(
             if (img != null) {
                 Box(Modifier.fillMaxWidth().height(300.dp).clipToBounds().pointerInput(Unit) { detectTapGestures { onForReal() } }) {
                     Image(img, "ARYR stretching across the pool table", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    BasicText("23 October—\npool, COD\n& WWE", Modifier.align(Alignment.BottomStart).padding(16.dp), style = sans(800, 26.sp, Paper, tracking = (-0.8).sp, line = 26.sp))
-                    BasicText("One table\nTwo frames\nOpen ↘", Modifier.align(Alignment.BottomEnd).padding(16.dp), style = sans(600, 11.sp, Paper, line = 14.sp).copy(textAlign = TextAlign.End))
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.78f))))
+                    TightStack(
+                        listOf("23 OCTOBER—", "POOL, COD", "& WWE"), 27.sp, Paper,
+                        Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 16.dp),
+                        weights = listOf(800), tracking = -0.035f, pitch = 0.82f, descenders = false, ascent = 0f,
+                    )
+                    BasicText("ONE TABLE\nTWO FRAMES\nOPEN ↘", Modifier.align(Alignment.BottomEnd).padding(16.dp), style = sans(700, 10.sp, Paper, tracking = 0.8.sp, line = 14.sp).copy(textAlign = TextAlign.End))
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -388,7 +394,7 @@ fun PlansScreen(
 
         // Still unsettled
         Sec(Paper) {
-            Head("Still", "unsettled", Black)
+            Head("Still", "unsettled", Black, no = "4.0")
             Spacer(Modifier.height(14.dp))
             OWED.forEach { (a, s, p) ->
                 Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
