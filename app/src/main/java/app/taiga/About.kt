@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -48,8 +50,8 @@ private fun Tiny(text: String, modifier: Modifier = Modifier, strong: Boolean = 
 }
 
 @Composable
-private fun GridRow(h: Dp, vararg cells: Pair<Float, @Composable BoxScope.() -> Unit>) {
-    Row(Modifier.fillMaxWidth().height(h)) {
+private fun GridRow(min: Dp, vararg cells: Pair<Float, @Composable BoxScope.() -> Unit>) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = min)) {
         cells.forEachIndexed { n, (wt, content) ->
             Box(
                 Modifier.weight(wt).fillMaxHeight()
@@ -73,16 +75,10 @@ private fun IndexLine(left: String, right: String) {
     }
 }
 
-private val FILED = listOf(
-    "LUDO, SEASON 01",
-    "PEN-FIGHTING LEAGUE, SIX SEASONS",
-    "CUTTHROAT POOL",
-    "BINGO",
-    "ROCK, PAPER, SCISSORS",
-    "REAL CRICKET",
-    "HAND CRICKET",
-    "THUMB-FIGHTING",
-)
+@Composable
+private fun Prose(text: String) {
+    BasicText(text, style = sans(400, 13.sp, Black.copy(alpha = 0.85f), tracking = (-0.1).sp, line = 18.sp))
+}
 
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
@@ -107,41 +103,45 @@ fun AboutScreen(onBack: () -> Unit) {
                 1f to { BasicText("TAIGA", Modifier.align(Alignment.BottomStart), style = sans(300, 76.sp, Black, tracking = (-3.5).sp), softWrap = false) },
             )
             GridRow(
-                (PLAYERS.size * 19 + 26).dp,
+                110.dp,
                 1f to { Tiny("(B)") },
-                2f to {
-                    Column {
-                        PLAYERS.reversed().forEachIndexed { n, p -> IndexLine(p, "A${n + 1}") }
-                    }
-                },
+                2f to { Column { PLAYERS.reversed().forEachIndexed { n, p -> IndexLine(p, "A${n + 1}") } } },
             )
             GridRow(
-                (FILED.size * 19 + 26).dp,
+                110.dp,
                 1f to { Tiny("(C)") },
                 2f to {
-                    Column {
-                        FILED.forEachIndexed { n, t -> IndexLine(t, "B${n + 1}") }
-                    }
+                    Prose(
+                        "TAIGA has been four people since 2017: ARYR, ARYK, NIKK and AYUR. " +
+                            "The name stands for the Absurdly Irrelevant Gentlemen’s Association.",
+                    )
                 },
             )
             GridRow(
-                120.dp,
-                1f to { Column(Modifier.align(Alignment.BottomStart)) {
-                    BasicText("20", style = sans(300, 44.sp, Black, tracking = (-1.6).sp, line = 44.sp))
-                    Tiny("COVERS")
-                } },
-                1f to { Column(Modifier.align(Alignment.BottomStart)) {
-                    BasicText("6", style = sans(300, 44.sp, Black, tracking = (-1.6).sp, line = 44.sp))
-                    Tiny("PEN-FIGHTING\nSEASONS")
-                } },
-                1f to { Column(Modifier.align(Alignment.BottomStart)) {
-                    BasicText("15", style = sans(300, 44.sp, Black, tracking = (-1.6).sp, line = 44.sp))
-                    Tiny("LUDO\nMATCHDAYS")
-                } },
+                110.dp,
+                1f to { Tiny("(D)") },
+                2f to {
+                    Prose(
+                        "The record so far is six seasons of pen-fighting on school desks, three titles each for NIKK and ARYR, " +
+                            "and fifteen matchdays of Ludo, which ARYR won by a single point. " +
+                            "Cutthroat Pool ran from 8 to 30 Nov. ARYR took it, 39 frames to 23.",
+                    )
+                },
             )
             GridRow(
-                72.dp,
-                1f to { Tiny("BUILT BY ARYR FOR THE GROUP.", Modifier.align(Alignment.BottomStart)) },
+                110.dp,
+                1f to { Tiny("(E)") },
+                2f to {
+                    Prose(
+                        "This app keeps the rest: the plans for the next night, who is free on which day, " +
+                            "twenty group icons and the stories from each game. ARYR built it in December 2026.",
+                    )
+                },
+            )
+            GridRow(
+                64.dp,
+                1f to { Tiny("TAIGA HOME", Modifier.align(Alignment.BottomStart), strong = true) },
+                1f to { Tiny("DEC 2026", Modifier.align(Alignment.BottomEnd)) },
             )
         }
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
