@@ -46,19 +46,19 @@ private class Tally(val a: Int, val b: Int, val draw: Int = 0) {
     val total get() = a + b + draw
 }
 
-private class Match(val x: String, val sx: Int, val y: String, val sy: Int)
+private class PenMatch(val x: String, val sx: Int, val y: String, val sy: Int)
 
 /** Pen-fighting Season 6, from the tournament page. Scores are legs. */
 private val S6 = listOf(
-    Match("ARYR", 2, "AYUR", 0), Match("NIKK", 3, "ARYK", 0),
-    Match("AYUR", 2, "ARYK", 1), Match("ARYR", 2, "NIKK", 1),
-    Match("NIKK", 2, "AYUR", 0), Match("ARYR", 2, "ARYK", 1),
-    Match("AYUR", 2, "ARYR", 1), Match("ARYK", 2, "NIKK", 1),
-    Match("ARYK", 1, "AYUR", 1), Match("NIKK", 2, "ARYR", 1),
-    Match("NIKK", 2, "AYUR", 1), Match("ARYR", 2, "ARYK", 0),
+    PenMatch("ARYR", 2, "AYUR", 0), PenMatch("NIKK", 3, "ARYK", 0),
+    PenMatch("AYUR", 2, "ARYK", 1), PenMatch("ARYR", 2, "NIKK", 1),
+    PenMatch("NIKK", 2, "AYUR", 0), PenMatch("ARYR", 2, "ARYK", 1),
+    PenMatch("AYUR", 2, "ARYR", 1), PenMatch("ARYK", 2, "NIKK", 1),
+    PenMatch("ARYK", 1, "AYUR", 1), PenMatch("NIKK", 2, "ARYR", 1),
+    PenMatch("NIKK", 2, "AYUR", 1), PenMatch("ARYR", 2, "ARYK", 0),
     // playoffs
-    Match("ARYR", 3, "NIKK", 2), Match("AYUR", 3, "ARYK", 2),
-    Match("NIKK", 3, "AYUR", 1), Match("NIKK", 3, "ARYR", 2),
+    PenMatch("ARYR", 3, "NIKK", 2), PenMatch("AYUR", 3, "ARYK", 2),
+    PenMatch("NIKK", 3, "AYUR", 1), PenMatch("NIKK", 3, "ARYR", 2),
 )
 
 private fun ludoTally(l: Ludo, a: String, b: String): Tally {
