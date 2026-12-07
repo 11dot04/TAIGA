@@ -92,20 +92,34 @@ private val SHELF = listOf(
     Triple("Thumb-fighting", "", "digit"),
 )
 
+/** The covers: every group icon, in four pieces, with the detail view on top. */
 @Composable
-fun ArchiveScreen(active: Boolean, onGame: (String) -> Unit, onForReal: () -> Unit) {
-    StatusIcons(dark = active)
+fun CoversRoom(onBack: () -> Unit, onGame: (String) -> Unit) {
+    StatusIcons(dark = true)
     var open by remember { mutableIntStateOf(-1) }
-    Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding().verticalScroll(rememberScrollState())) {
-        Poster(listOf("SINCE", "TWENTY—", "SEVEN—", "TEEN"), Black, setOf(1, 3))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 26.dp), verticalAlignment = Alignment.Bottom) {
-            BasicText("EVERY COVER, AND EVERYTHING FILED SO FAR.", Modifier.weight(1f), style = sans(700, 15.sp, Black, tracking = (-0.3).sp, line = 19.sp))
-            BasicText("TGA", style = sans(800, 15.sp, Black, tracking = (-0.3).sp))
+    BackHandler(enabled = open < 0, onBack = onBack)
+    Box(Modifier.fillMaxSize().background(Paper).pointerInput(Unit) { detectTapGestures { } }) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 110.dp)) {
+            Poster(listOf("SINCE", "TWENTY—", "SEVEN—", "TEEN"), Black, setOf(1, 3))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 26.dp), verticalAlignment = Alignment.Bottom) {
+                BasicText("EVERY COVER, FILED.", Modifier.weight(1f), style = sans(700, 15.sp, Black, tracking = (-0.3).sp, line = 19.sp))
+                BasicText("TGA", style = sans(800, 15.sp, Black, tracking = (-0.3).sp))
+            }
+            Modules { open = it }
         }
-        Modules { open = it }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 34.dp)) {
-            Head("The", "shelf", Black, no = "5.0")
+        if (open < 0) BackPill(onBack, Modifier.align(Alignment.BottomStart))
+        if (open >= 0) CoverDetail(open, { open = it }, onGame)
+    }
+}
+
+/** Everything filed so far, game by game. */
+@Composable
+fun ShelfRoom(onBack: () -> Unit, onGame: (String) -> Unit, onForReal: () -> Unit) {
+    StatusIcons(dark = true)
+    BackHandler(onBack = onBack)
+    Box(Modifier.fillMaxSize().background(Paper).pointerInput(Unit) { detectTapGestures { } }) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(top = 24.dp, bottom = 120.dp, start = 18.dp, end = 18.dp)) {
+            Head("The", "shelf", Black, no = "1.0")
             Spacer(Modifier.height(16.dp))
             SHELF.forEach { (a, b, k) ->
                 Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
@@ -121,10 +135,8 @@ fun ArchiveScreen(active: Boolean, onGame: (String) -> Unit, onForReal: () -> Un
                     BasicText(b.ifEmpty { "Not filed" }, style = sans(500, 13.sp, Black.copy(alpha = 0.6f)))
                 }
             }
-            Spacer(Modifier.height(30.dp))
         }
-    }
-    if (open >= 0) CoverDetail(open, { open = it }, onGame)
+        BackPill(onBack, Modifier.align(Alignment.BottomStart))
     }
 }
 

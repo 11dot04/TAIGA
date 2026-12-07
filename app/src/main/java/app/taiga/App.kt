@@ -51,7 +51,7 @@ import kotlinx.coroutines.delay
 
 val LocalArt = staticCompositionLocalOf<Art> { error("Art not provided") }
 
-private val TABS = listOf("Home", "Games", "Plans", "Archive")
+private val TABS = listOf("Home", "Games", "Plans", "Museum")
 
 @Composable
 fun App(sil: Sil, art: Art) {
@@ -73,6 +73,9 @@ fun App(sil: Sil, art: Art) {
     var game by remember { mutableStateOf<String?>(null) }
     var forReal by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
+    var playlist by remember { mutableStateOf(false) }
+    var h2h by remember { mutableStateOf(false) }
+    var room by remember { mutableStateOf<String?>(null) }
     var pitch by remember { mutableStateOf<String?>(null) }
     var seen by remember { mutableStateOf(prefs.getStringSet("seen", emptySet()) ?: emptySet()) }
 
@@ -94,19 +97,36 @@ fun App(sil: Sil, art: Art) {
                         onPitch = { pitch = it; tab = 2 },
                         onForReal = { forReal = true },
                         onAbout = { about = true },
+                        onPlaylist = { playlist = true },
+                        onH2H = { h2h = true },
                     )
                     1 -> GamesScreen(who, art, active = game == null, onOpen = { game = it }, onWho = { picking = true })
                     2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null })
-                    3 -> ArchiveScreen(active = game == null && !forReal, onGame = { game = it }, onForReal = { forReal = true })
+                    3 -> MuseumScreen(
+                        active = room == null && game == null && !forReal && !about && !playlist && !h2h,
+                        onOpen = { k ->
+                            when (k) {
+                                "h2h" -> h2h = true
+                                "playlist" -> playlist = true
+                                "about" -> about = true
+                                "forreal" -> forReal = true
+                                else -> room = k
+                            }
+                        },
+                    )
                     else -> Soon(TABS[tab])
                 }
             }
             NavBar(tab) { tab = it }
         }
 
+        if (room == "covers") CoversRoom(onBack = { room = null }, onGame = { game = it })
+        if (room == "shelf") ShelfRoom(onBack = { room = null }, onGame = { game = it }, onForReal = { forReal = true })
         story?.let { id -> StoryViewer(STORIES.first { it.id == id }) { story = null } }
         game?.let { k -> GameDetail(k, who, art) { game = null } }
         if (about) AboutScreen { about = false }
+        if (playlist) PlaylistScreen { playlist = false }
+        if (h2h) HeadToHeadScreen { h2h = false }
         if (forReal) ForRealScreen(onBack = { forReal = false }, onPlans = { forReal = false; tab = 2 })
         profile?.let { n -> ProfileScreen(n, art, profileFrom) { profile = null } }
         if (picking) WhoDialog(
