@@ -1,5 +1,10 @@
 package app.taiga
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -65,7 +70,7 @@ val GAMES = listOf(
 )
 
 @Composable
-fun GamesScreen(who: String?, art: Art, active: Boolean, onOpen: (String) -> Unit, onWho: () -> Unit) {
+fun GamesScreen(who: String?, art: Art, active: Boolean, onOpen: (String) -> Unit, onWho: () -> Unit, onHold: (String) -> Unit = {}) {
     StatusIcons(dark = active)
     Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding().verticalScroll(rememberScrollState())) {
         // The poster
@@ -86,18 +91,21 @@ fun GamesScreen(who: String?, art: Art, active: Boolean, onOpen: (String) -> Uni
         } else {
             Label("Your record · $who", Orange, Modifier.padding(horizontal = 18.dp))
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GAMES.filter { it.v.containsKey(who) }.sortedByDescending { it.v[who] }.forEach { g ->
-                    val x = g.v.getValue(who)
-                    val lead = x > 0 && g.v.values.none { it > x }
-                    Column(
-                        Modifier.pointerInput(g.key) { detectTapGestures { onOpen(g.key) } }
-                            .background(if (lead) Orange else if (x > 0) Black else Stone)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) {
-                        BasicText("$x", style = sans(800, 26.sp, if (x > 0) (if (lead) Black else Paper) else Black, tracking = (-1).sp))
-                        BasicText(g.name.uppercase(), style = sans(700, 10.sp, if (x > 0) (if (lead) Black else Paper) else Black, tracking = 0.8.sp))
-                    }
+            val mine = GAMES.filter { it.v.containsKey(who) }.sortedByDescending { it.v[who] }
+            BrowseStrip(mine.size, 96.dp, Modifier.padding(horizontal = 18.dp)) { i ->
+                val g = mine[i]
+                val x = g.v.getValue(who)
+                val lead = x > 0 && g.v.values.none { it > x }
+                val ink = if (x > 0) (if (lead) Black else Paper) else Black
+                Column(
+                    Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))
+                        .pointerInput(g.key) { detectTapGestures { onOpen(g.key) } }
+                        .background(if (lead) Orange else if (x > 0) Black else Stone)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .wrapContentWidth(Alignment.Start, unbounded = true),
+                ) {
+                    BasicText("$x", style = sans(800, 28.sp, ink, tracking = (-1).sp), softWrap = false, maxLines = 1)
+                    BasicText(g.name.uppercase(), style = sans(700, 10.sp, ink, tracking = 0.8.sp), softWrap = false, maxLines = 1)
                 }
             }
             Spacer(Modifier.height(22.dp))
@@ -123,7 +131,7 @@ fun GamesScreen(who: String?, art: Art, active: Boolean, onOpen: (String) -> Uni
                     BasicText(buildLead("From the "), style = sans(400, 22.sp, Black, tracking = (-0.6).sp))
                 }
             }
-            CatalogueRow(i, g, who, art, onOpen)
+            CatalogueRow(i, g, who, art, onOpen, onHold)
         }
         Spacer(Modifier.height(40.dp))
     }
@@ -134,11 +142,16 @@ private fun buildLead(s: String) = androidx.compose.ui.text.buildAnnotatedString
 }
 
 @Composable
-private fun CatalogueRow(idx: Int, g: GameDef, who: String?, art: Art, onOpen: (String) -> Unit) {
+private fun CatalogueRow(idx: Int, g: GameDef, who: String?, art: Art, onOpen: (String) -> Unit, onHold: (String) -> Unit) {
+    val haptic = LocalHapticFeedback.current
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) { delay(idx * 45L); a.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 150f)) }
     val all = g.v.values
-    Column(Modifier.fillMaxWidth().pointerInput(g.key) { detectTapGestures { onOpen(g.key) } }) {
+    Column(
+        Modifier.fillMaxWidth().pointerInput(g.key) {
+            detectTapGestures(onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold(g.key) }) { onOpen(g.key) }
+        },
+    ) {
         Spacer(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(Black.copy(alpha = 0.25f)))
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp)
@@ -175,27 +188,34 @@ private fun CatalogueRow(idx: Int, g: GameDef, who: String?, art: Art, onOpen: (
     }
 }
 
+/** The page for one game, without the back button, so the deck can show it as a card. */
+@Composable
+fun GameBody(key: String, who: String?, scrollable: Boolean = true) {
+    Column(Modifier.fillMaxSize().background(Black).verticalScroll(rememberScrollState(), enabled = scrollable)) {
+        Spacer(Modifier.statusBarsPadding())
+        Spacer(Modifier.height(24.dp))
+        when (key) {
+            "pool" -> PoolView()
+            "ludo" -> LudoView(who)
+            "race1" -> F1View()
+            "among" -> AmongView()
+            "rps" -> RpsView()
+            "bingo" -> BingoView()
+            "cricket" -> CricketView()
+            "pfl" -> PflView()
+            "handc" -> HandView()
+            "digit" -> DigitView()
+        }
+        Spacer(Modifier.height(96.dp))
+    }
+}
+
 @Composable
 fun GameDetail(key: String, who: String?, art: Art, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            Spacer(Modifier.statusBarsPadding())
-            Spacer(Modifier.height(24.dp))
-            when (key) {
-                "pool" -> PoolView()
-                "ludo" -> LudoView(who)
-                "race1" -> F1View()
-                "among" -> AmongView()
-                "rps" -> RpsView()
-                "bingo" -> BingoView()
-                "cricket" -> CricketView()
-                "pfl" -> PflView()
-                "handc" -> HandView()
-                "digit" -> DigitView()
-            }
-            Spacer(Modifier.height(96.dp))
-        }
+        GameBody(key, who)
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
+        WipeCurtain(GAMES.firstOrNull { it.key == key }?.name ?: key)
     }
 }

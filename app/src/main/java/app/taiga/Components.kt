@@ -1,5 +1,7 @@
 package app.taiga
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -45,7 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
 /**
- * Back: a hard-edged paper block like the rest of the app's buttons, with the arrow drawn so it
+ * Back: a rounded paper pill with the arrow drawn so it
  * sits on the label's centre line. It flips to orange while pressed.
  */
 @Composable
@@ -57,6 +59,7 @@ fun BackPill(onBack: () -> Unit, modifier: Modifier = Modifier) {
         Row(
             Modifier
                 .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = TransformOrigin(0f, 0.5f) }
+                .clip(RoundedCornerShape(50))
                 .background(if (down) Orange else Paper)
                 .pointerInput(Unit) {
                     detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) {

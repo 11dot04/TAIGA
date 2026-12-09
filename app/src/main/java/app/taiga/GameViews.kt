@@ -1,5 +1,7 @@
 package app.taiga
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -373,6 +375,7 @@ private val RNOTE = mapOf(
     "NIKK" to "Rock nearly half the time.",
 )
 private val HANDS = listOf("Rock", "Paper", "Scissors")
+private val RPS_GLYPH = listOf("zero", "stop", "victory")
 
 @Composable
 fun RpsView() {
@@ -380,6 +383,7 @@ fun RpsView() {
     var you by remember { mutableStateOf(0) }
     var him by remember { mutableStateOf(0) }
     var out by remember { mutableStateOf("") }
+    var last by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     Sec(Black) {
         Head("10", "November", Paper)
         Spacer(Modifier.height(22.dp))
@@ -398,14 +402,15 @@ fun RpsView() {
         Head("How they", "throw", Black)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            THROWS.keys.forEach { n -> Chip(n, n == foe, Black, { foe = n; you = 0; him = 0; out = "" }, Modifier.weight(1f)) }
+            THROWS.keys.forEach { n -> Chip(n, n == foe, Black, { foe = n; you = 0; him = 0; out = ""; last = null }, Modifier.weight(1f)) }
         }
         Spacer(Modifier.height(18.dp))
         val v = THROWS.getValue(foe)
         HANDS.forEachIndexed { i, h ->
             val g = rememberGrow(v[i] / v.max().toFloat())
             Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                BasicText(h.uppercase(), Modifier.width(92.dp), style = sans(700, 12.sp, Black, tracking = 0.6.sp))
+                Box(Modifier.width(40.dp).height(30.dp), contentAlignment = Alignment.BottomStart) { Hand(RPS_GLYPH[i], 30.dp, Black) }
+                BasicText(h.uppercase(), Modifier.width(80.dp), style = sans(700, 12.sp, Black, tracking = 0.6.sp))
                 Canvas(Modifier.weight(1f).height(22.dp)) { drawRect(Orange, size = Size(size.width * g, size.height)) }
                 BasicText("${v[i]}%", Modifier.width(62.dp), style = sans(800, 24.sp, Black, tracking = (-0.8).sp).copy(textAlign = TextAlign.End))
             }
@@ -418,21 +423,41 @@ fun RpsView() {
         Spacer(Modifier.height(10.dp))
         Body("Pick one. The reply is drawn from $foe’s throw percentages.", Black)
         Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HANDS.forEachIndexed { mine, h ->
-                Chip(h, false, Black, {
-                    val t = THROWS.getValue(foe)
-                    var x = Random.nextFloat() * t.sum()
-                    var k = 0
-                    while (k < 2 && (x - t[k]) > 0) { x -= t[k]; k++ }
-                    val r = (mine - k + 3) % 3
-                    if (r == 1) you++
-                    if (r == 2) him++
-                    out = "${HANDS[k]}. " + (if (r == 0) "Level." else if (r == 1) "You take it." else "$foe takes it.") + " You $you, $foe $him."
-                }, Modifier.weight(1f))
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(Black)
+                        .pointerInput(mine, foe) {
+                            detectTapGestures {
+                                val t = THROWS.getValue(foe)
+                                var x = Random.nextFloat() * t.sum()
+                                var k = 0
+                                while (k < 2 && (x - t[k]) > 0) { x -= t[k]; k++ }
+                                val r = (mine - k + 3) % 3
+                                if (r == 1) you++
+                                if (r == 2) him++
+                                last = mine to k
+                                out = (if (r == 0) "Level." else if (r == 1) "You take it." else "$foe takes it.") + " You $you, $foe $him."
+                            }
+                        }
+                        .padding(vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.height(64.dp), contentAlignment = Alignment.BottomCenter) { Hand(RPS_GLYPH[mine], 64.dp, Orange) }
+                    Spacer(Modifier.height(10.dp))
+                    BasicText(h.uppercase(), style = sans(700, 11.sp, Paper, tracking = 1.sp))
+                }
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(18.dp))
+        last?.let { (m, k) ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
+                Hand(RPS_GLYPH[m], 84.dp, Black)
+                BasicText("VS", Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp), style = sans(800, 18.sp, Black, tracking = 1.sp))
+                Hand(RPS_GLYPH[k], 84.dp, Paper)
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         BasicText(out, style = sans(700, 15.sp, Black, line = 20.sp))
     }
 }

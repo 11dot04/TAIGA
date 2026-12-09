@@ -404,7 +404,7 @@ private fun Table() {
         val s = size.width / 120f
         val sy = (size.height / s - 18f) / 200f
         drawRect(Color(0xFF2B2B27), Offset(1f * s, 0f), Size(118f * s, size.height))
-        drawRect(Color(0xFF3FAE29), Offset(10f * s, 9f * s), Size(100f * s, 200f * sy * s))
+        drawRect(Orange, Offset(10f * s, 9f * s), Size(100f * s, 200f * sy * s))
         for ((px, py) in POCKETS) drawCircle(Black, 6f * s, Offset((10f + px) * s, (9f + py * sy) * s))
         for (b in balls) {
             if (b.gone) continue

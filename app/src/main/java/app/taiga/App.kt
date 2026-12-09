@@ -71,6 +71,7 @@ fun App(sil: Sil, art: Art) {
         }
     }
     var game by remember { mutableStateOf<String?>(null) }
+    var deck by remember { mutableStateOf<String?>(null) }
     var forReal by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     var playlist by remember { mutableStateOf(false) }
@@ -100,7 +101,7 @@ fun App(sil: Sil, art: Art) {
                         onPlaylist = { playlist = true },
                         onH2H = { h2h = true },
                     )
-                    1 -> GamesScreen(who, art, active = game == null, onOpen = { game = it }, onWho = { picking = true })
+                    1 -> GamesScreen(who, art, active = game == null && deck == null, onOpen = { game = it }, onWho = { picking = true }, onHold = { deck = it })
                     2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null })
                     3 -> MuseumScreen(
                         active = room == null && game == null && !forReal && !about && !playlist && !h2h,
@@ -123,6 +124,7 @@ fun App(sil: Sil, art: Art) {
         if (room == "covers") CoversRoom(onBack = { room = null }, onGame = { game = it })
         if (room == "shelf") ShelfRoom(onBack = { room = null }, onGame = { game = it }, onForReal = { forReal = true })
         story?.let { id -> StoryViewer(STORIES.first { it.id == id }) { story = null } }
+        deck?.let { k -> GameDeck(k, who, onOpen = { g -> deck = null; game = g }, onClose = { deck = null }) }
         game?.let { k -> GameDetail(k, who, art) { game = null } }
         if (about) AboutScreen { about = false }
         if (playlist) PlaylistScreen { playlist = false }
