@@ -342,7 +342,9 @@ fun F1View() {
             }
             Spacer(Modifier.height(18.dp))
         }
-        Body("ARYK won the last race, and the night, five to four.", Paper)
+        Body("Nine races, three drivers. ARYK took five of them, ARYR four, and NIKK finished on a zero that this page will not dwell on.", Paper)
+        Spacer(Modifier.height(12.dp))
+        Body("The last race decided the night, five to four, and it went to ARYK.", Paper)
     }
 }
 
@@ -362,7 +364,9 @@ fun AmongView() {
             }
         }
         Spacer(Modifier.height(24.dp))
-        Body("One impostor win each. The other details of the night weren’t recorded.", Paper)
+        Body("Four players and four impostor wins, one for each of them. It is the fairest scoreline in the app, and the least trustworthy.", Paper)
+        Spacer(Modifier.height(12.dp))
+        Body("The rest of the night — the votes, the accusations, who was wrongly ejected — went unrecorded, as the best nights tend to.", Paper)
     }
 }
 
@@ -640,6 +644,23 @@ fun PflView() {
 
 @Composable
 fun HandView() {
+    Sec(Paper) {
+        Head("Six", "throws", Black)
+        Spacer(Modifier.height(14.dp))
+        Body("Hand cricket needs nothing but a right hand. On every ball the batter and the bowler throw a number together, from one finger to five, and the thumb on its own is a six. Match the bowler and you are out. Otherwise the number goes on the board.", Black)
+        Spacer(Modifier.height(26.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+            listOf("one_us_china", "two_us_china", "three_us_china", "four_europe", "five_europe", "one_europe").forEachIndexed { i, g ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.height(56.dp), contentAlignment = Alignment.BottomCenter) { Hand(g, 56.dp, Black) }
+                    Spacer(Modifier.height(8.dp))
+                    BasicText("${i + 1}", style = sans(300, 38.sp, if (i == 5) Orange else Black, tracking = (-1.5).sp, line = 38.sp))
+                }
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Body("A four can be thrown with the thumb folded in or the little finger tucked away. Neither is a mistake. It is a choice, and the hand across from you is watching for it.", Black)
+    }
     Sec(Black) {
         Head("The final", "never came", Paper)
         Entry("Season 1", "Champion", "ARYK", "The first tournament was his. AYUR sat it out.")
@@ -649,8 +670,15 @@ fun HandView() {
 
 @Composable
 fun DigitView() {
+    Sec(Orange) {
+        Head("One", "thumb", Black)
+        Spacer(Modifier.height(14.dp))
+        Body("Thumb fighting, which the group calls digit war, is a duel conducted with a single digit. Hands locked, thumbs bowing to each other in turn, and then the strike: pin the other thumb down and hold it. Everything else about you is a spectator.", Black)
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.BottomEnd) { Hand("one_europe", 190.dp, Black) }
+    }
     Sec(Black) {
-        Head("One", "thumb", Paper)
-        Entry("Season 1", "Champion", "ARYR", "Thumb fighting, also called digit war, has had one season. ARYR won it.")
+        Head("Season", "one", Paper)
+        Entry("Season 1", "Champion", "ARYR", "One season has been played, and ARYR won it. It is a short list, and he is the whole of it.")
     }
 }
