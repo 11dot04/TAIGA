@@ -95,6 +95,8 @@ fun PoolView() {
 
     Sec(Black) {
         Head("Cutthroat", "the race", Paper)
+        Spacer(Modifier.height(12.dp))
+        Body("Cutthroat is the game for three, and the only one on this list where being ahead makes you the target. Seventy-nine frames between 8 and 30 November, and ARYR won thirty-nine of them.", Paper)
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth()) {
             ORDER.forEachIndexed { i, n ->
@@ -209,6 +211,8 @@ fun LudoView(who: String?) {
     val topN = ludo.md[at].overall[0]
     Sec(Black) {
         Head("Season", "01", Paper)
+        Spacer(Modifier.height(12.dp))
+        Body("Fifteen matchdays, and the top of the table came down to a single point: ARYR on 28, ARYK and NIKK on 27, AYUR on 23 and chasing.", Paper)
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth()) {
             STAND.forEachIndexed { i, n ->
@@ -400,7 +404,7 @@ fun RpsView() {
             }
         }
         Spacer(Modifier.height(16.dp))
-        Body("Seven games, played once.", Paper)
+        Body("Seven games on 10 November: five to ARYR, one to ARYK, one to NIKK. There is no skill in rock, paper, scissors, which is not the same as no habits. What each of them reached for, and how often, is below.", Paper)
     }
     Sec(Paper) {
         Head("How they", "throw", Black)
@@ -479,7 +483,7 @@ fun BingoView() {
     Sec(Black) {
         Head("7", "November", Paper)
         Spacer(Modifier.height(10.dp))
-        Body("Eight rounds. The winning card of the last one.", Paper)
+        Body("Bingo asks for no skill and a great deal of attention. Eight rounds on 7 November, five of them ARYR’s, two ARYK’s and one NIKK’s. Below is the card that closed the last round.", Paper)
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth()) {
             "BINGO".forEach { BasicText("$it", Modifier.weight(1f), style = sans(800, 14.sp, Orange, tracking = 1.sp).copy(textAlign = TextAlign.Center)) }
@@ -548,6 +552,8 @@ private val MATCHES = listOf(Match("NIKK", "ARYR", "NIKK", 10, "wickets"), Match
 fun CricketView() {
     Sec(Black) {
         Head("Real", "Cricket", Paper)
+        Spacer(Modifier.height(12.dp))
+        Body("Three matches on the phone among three players, so the table was a closed circle. NIKK beat both of them, ARYR beat ARYK by six runs, and ARYK lost twice by margins small enough to count.", Paper)
         Spacer(Modifier.height(18.dp))
         MATCHES.forEach { m ->
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
