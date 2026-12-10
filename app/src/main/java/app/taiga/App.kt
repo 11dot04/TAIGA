@@ -72,6 +72,7 @@ fun App(sil: Sil, art: Art) {
     }
     var game by remember { mutableStateOf<String?>(null) }
     var deck by remember { mutableStateOf<String?>(null) }
+    var wipe by remember { mutableStateOf(true) }
     var forReal by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     var playlist by remember { mutableStateOf(false) }
@@ -101,7 +102,7 @@ fun App(sil: Sil, art: Art) {
                         onPlaylist = { playlist = true },
                         onH2H = { h2h = true },
                     )
-                    1 -> GamesScreen(who, art, active = game == null && deck == null, onOpen = { game = it }, onWho = { picking = true }, onHold = { deck = it })
+                    1 -> GamesScreen(who, art, active = game == null && deck == null, onOpen = { wipe = true; game = it }, onWho = { picking = true }, onHold = { deck = it })
                     2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null })
                     3 -> MuseumScreen(
                         active = room == null && game == null && !forReal && !about && !playlist && !h2h,
@@ -124,8 +125,8 @@ fun App(sil: Sil, art: Art) {
         if (room == "covers") CoversRoom(onBack = { room = null }, onGame = { game = it })
         if (room == "shelf") ShelfRoom(onBack = { room = null }, onGame = { game = it }, onForReal = { forReal = true })
         story?.let { id -> StoryViewer(STORIES.first { it.id == id }) { story = null } }
-        deck?.let { k -> GameDeck(k, who, onOpen = { g -> deck = null; game = g }, onClose = { deck = null }) }
-        game?.let { k -> GameDetail(k, who, art) { game = null } }
+        deck?.let { k -> GameDeck(k, who, onOpen = { g -> deck = null; wipe = false; game = g }, onClose = { deck = null }) }
+        game?.let { k -> GameDetail(k, who, art, wipe = wipe, onHold = { game = null; wipe = false; deck = it }) { game = null } }
         if (about) AboutScreen { about = false }
         if (playlist) PlaylistScreen { playlist = false }
         if (h2h) HeadToHeadScreen { h2h = false }
@@ -256,7 +257,11 @@ private fun WhoDialog(current: String?, cloud: Boolean, onPick: (String) -> Unit
                     style = sans(500, 13.sp, if (err != null) Orange else Paper.copy(alpha = 0.6f), line = 18.sp),
                 )
                 Spacer(Modifier.weight(1f))
-                BasicText("← BACK", Modifier.pointerInput(Unit) { detectTapGestures { name = null; code = ""; err = null } }.padding(vertical = 10.dp), style = sans(700, 12.sp, Paper.copy(alpha = 0.7f), tracking = 1.2.sp))
+                Row(Modifier.pointerInput(Unit) { detectTapGestures { name = null; code = ""; err = null } }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Arrow(Dir.W, 24.dp, Paper.copy(alpha = 0.7f))
+                    Spacer(Modifier.width(6.dp))
+                    BasicText("BACK", style = sans(700, 12.sp, Paper.copy(alpha = 0.7f), tracking = 1.2.sp))
+                }
             }
         }
     }

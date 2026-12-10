@@ -158,7 +158,7 @@ fun ForRealFeature(onOpen: () -> Unit) {
         Modifier.fillMaxWidth().background(Paper)
             .pointerInput(Unit) { detectTapGestures { haptic.performHapticFeedback(Hx.open); onOpen() } },
     ) {
-        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 32.dp).padding(top = 22.dp, bottom = 24.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 22.dp, bottom = 24.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 listOf("TAIGA", "FOR REAL", "2026").forEach { BasicText(it, style = sans(600, 9.sp, Black, tracking = 0.8.sp)) }
             }
@@ -170,9 +170,9 @@ fun ForRealFeature(onOpen: () -> Unit) {
                         listOf(Seg.Img(c1), Seg.Txt("THAT TIME")),
                         listOf(Seg.Txt("WE PLAYED"), Seg.Img(c2)),
                         listOf(Seg.Txt("POOL"), Seg.Img(c3), Seg.Txt("FOR")),
-                        listOf(Seg.Txt("REAL", Orange)),
+                        listOf(Seg.Txt("REAL")),
                     ),
-                    availPx, Black, caps = true, underline = Orange,
+                    availPx, Black, caps = true,
                 )
             }
             Spacer(Modifier.height(60.dp))
@@ -184,9 +184,8 @@ fun ForRealFeature(onOpen: () -> Unit) {
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 BasicText("POOL ARYR 2–0 · COD ARYK 5–4 · WWE ARYR 1–0", Modifier.weight(1f), style = sans(600, 9.sp, Black.copy(alpha = 0.6f), tracking = 0.6.sp, line = 12.sp))
-                BasicText("OPEN ↘", Modifier.padding(start = 12.dp), style = sans(800, 11.sp, Black, tracking = 0.8.sp))
+                ArrowLabel("OPEN", Dir.NE, sans(800, 11.sp, Black, tracking = 0.8.sp), Black, 22.dp, Modifier.padding(start = 12.dp))
             }
         }
-        SideText("THE ABSURDLY IRRELEVANT GENTLEMEN’S ASSN. — SINCE 2017", Black.copy(alpha = 0.55f), Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).fillMaxHeight(0.8f))
     }
 }

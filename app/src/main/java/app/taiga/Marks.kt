@@ -1,5 +1,11 @@
 package app.taiga
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -72,5 +78,39 @@ fun LeftArrow(width: Dp, color: Color = Paper, modifier: Modifier = Modifier) {
             moveTo(6.5f * u, 0.5f * u); lineTo(1.5f * u, 5f * u); lineTo(6.5f * u, 9.5f * u)
         }
         drawPath(p, color, style = Stroke(1.7f * u, cap = StrokeCap.Butt, join = StrokeJoin.Miter))
+    }
+}
+
+/** Directions for [Arrow], as clockwise degrees from the icon's own north-east. */
+object Dir {
+    const val NE = 0f
+    const val E = 45f
+    const val SE = 90f
+    const val S = 135f
+    const val SW = 180f
+    const val W = 225f
+    const val NW = 270f
+    const val N = 315f
+}
+
+private val ArrowPath: Path by lazy { PathParser().parsePathString("M6.4,18L5,16.6L14.6,7H6V5H18V17H16V8.4L6.4,18Z").toPath() }
+
+/** The one arrow (Material's "arrow outward"), turned to point wherever it is needed. */
+@Composable
+fun Arrow(deg: Float, size: Dp, color: Color = Paper, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val k = this.size.width / 24f
+        rotate(deg, Offset(this.size.width / 2f, this.size.height / 2f)) {
+            scale(k, k, pivot = Offset.Zero) { drawPath(ArrowPath, color) }
+        }
+    }
+}
+
+/** A caps label with the arrow after it, centred on the same line. */
+@Composable
+fun ArrowLabel(text: String, deg: Float, style: TextStyle, color: Color, arrow: Dp = 22.dp, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        BasicText(text, style = style)
+        Arrow(deg, arrow, color)
     }
 }

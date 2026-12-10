@@ -20,22 +20,16 @@ import androidx.compose.ui.unit.sp
 
 /**
  * A pull quote. The words are set big and tight, changing only in weight; the opening quote mark
- * hangs in the margin so the text edge stays flush with everything else. Under it, one line in the
- * label column the articles use: the speaker, then what it was about. The words are never translated.
+ * sits inline, so the first line is indented by it. Under it, one plain line: the speaker, then what it
+ * was about. The words are never translated.
  */
 @Composable
 fun PullQuote(q: Quote, ink: Color, rule: Color = ink, size: Int = 32, modifier: Modifier = Modifier) {
-    // The opening mark is drawn separately, hanging; everything else stays in the text.
-    val parts = q.parts.mapIndexed { i, (t, bold) -> (if (i == 0) t.removePrefix("“") else t) to bold }
+    val parts = q.parts
     Column(modifier.fillMaxWidth()) {
         Spacer(Modifier.fillMaxWidth().height(2.dp).background(rule))
         Spacer(Modifier.height(24.dp))
         Box(Modifier.fillMaxWidth()) {
-            BasicText(
-                "“",
-                Modifier.offset(x = (-size * 0.36f).dp),
-                style = sans(800, size.sp, ink, tracking = (-0.03f * size).sp),
-            )
             val text = buildAnnotatedString {
                 parts.forEach { (t, bold) ->
                     withStyle(SpanStyle(fontWeight = FontWeight(if (bold) 800 else 300))) { append(t) }
@@ -46,7 +40,7 @@ fun PullQuote(q: Quote, ink: Color, rule: Color = ink, size: Int = 32, modifier:
         Spacer(Modifier.height(18.dp))
         Spacer(Modifier.fillMaxWidth().height(1.dp).background(ink.copy(alpha = 0.3f)))
         Spacer(Modifier.height(12.dp))
-        LabelRow("${q.who}:", q.context, ink, strong = true)
+        BasicText("${q.who}, ${q.context.replaceFirstChar { c -> if (q.context.length > 1 && q.context[1].isLowerCase()) c.lowercase() else c.toString() }}", style = sans(400, 14.sp, ink, line = 19.sp))
         Spacer(Modifier.height(28.dp))
     }
 }

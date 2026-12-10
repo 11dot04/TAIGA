@@ -66,26 +66,27 @@ val GAMES = listOf(
     GameDef("among", "Among Us", "impostor wins", 4, "impostor wins", 6, 0, mapOf("ARYR" to 1, "ARYK" to 1, "NIKK" to 1, "AYUR" to 1)),
     GameDef("pfl", "Pen fight", "seasons", 6, "titles", 7, 2, mapOf("ARYR" to 3, "ARYK" to 0, "NIKK" to 3, "AYUR" to 0), school = true),
     GameDef("handc", "Hand cricket", "tourneys", 2, "titles", 8, 4, mapOf("ARYR" to 0, "ARYK" to 2, "NIKK" to 0, "AYUR" to 1), school = true),
+    GameDef("duel", "Duel series", "fixtures", 11, "fixtures won", 6, 3, mapOf("ARYR" to 7, "ARYK" to 4)),
     GameDef("digit", "Digit war", "season", 1, "titles", 9, 1, mapOf("ARYR" to 1, "ARYK" to 0, "NIKK" to 0, "AYUR" to 0), school = true),
 )
 
 @Composable
 fun GamesScreen(who: String?, art: Art, active: Boolean, onOpen: (String) -> Unit, onWho: () -> Unit, onHold: (String) -> Unit = {}) {
     StatusIcons(dark = active)
+    val haptic = LocalHapticFeedback.current
     Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding().verticalScroll(rememberScrollState())) {
         // The poster
         Poster(listOf("WHO", "KEEPS—", "WINNING"), Black)
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 26.dp), verticalAlignment = Alignment.Bottom) {
-            BasicText("TEN GAMES ON FILE. TAP A ROW\nFOR THE WHOLE RECORD.", Modifier.weight(1f), style = sans(700, 15.sp, Black, tracking = (-0.3).sp, line = 19.sp))
+            BasicText("ELEVEN GAMES ON FILE. TAP A ROW\nFOR THE WHOLE RECORD.", Modifier.weight(1f), style = sans(700, 15.sp, Black, tracking = (-0.3).sp, line = 19.sp))
             BasicText("TGA", style = sans(800, 15.sp, Black, tracking = (-0.3).sp))
         }
 
         // Your record, up front
         if (who == null) {
-            BasicText(
-                "WHO ARE YOU? TAP TO SEE YOUR RECORD →",
+            ArrowLabel(
+                "WHO ARE YOU? TAP TO SEE YOUR RECORD", Dir.E, sans(700, 12.sp, Orange, tracking = 1.2.sp), Orange, 22.dp,
                 Modifier.padding(horizontal = 18.dp).pointerInput(Unit) { detectTapGestures { onWho() } }.padding(vertical = 6.dp),
-                style = sans(700, 12.sp, Orange, tracking = 1.2.sp),
             )
             Spacer(Modifier.height(14.dp))
         } else {
@@ -99,7 +100,7 @@ fun GamesScreen(who: String?, art: Art, active: Boolean, onOpen: (String) -> Uni
                 val ink = if (x > 0) (if (lead) Black else Paper) else Black
                 Column(
                     Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))
-                        .pointerInput(g.key) { detectTapGestures { onOpen(g.key) } }
+                        .pointerInput(g.key) { detectTapGestures(onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold(g.key) }) { onOpen(g.key) } }
                         .background(if (lead) Orange else if (x > 0) Black else Stone)
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .wrapContentWidth(Alignment.Start, unbounded = true),
@@ -205,17 +206,24 @@ fun GameBody(key: String, who: String?, scrollable: Boolean = true) {
             "pfl" -> PflView()
             "handc" -> HandView()
             "digit" -> DigitView()
+            "duel" -> DuelView()
         }
         Spacer(Modifier.height(96.dp))
     }
 }
 
 @Composable
-fun GameDetail(key: String, who: String?, art: Art, onBack: () -> Unit) {
+fun GameDetail(key: String, who: String?, art: Art, wipe: Boolean = true, onHold: (String) -> Unit = {}, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
-    Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+    val haptic = LocalHapticFeedback.current
+    Box(
+        Modifier.fillMaxSize().background(Black).pointerInput(key) {
+            // holding any quiet part of the page opens the deck on this game
+            detectTapGestures(onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold(key) }) { }
+        },
+    ) {
         GameBody(key, who)
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
-        WipeCurtain(GAMES.firstOrNull { it.key == key }?.name ?: key)
+        if (wipe) WipeCurtain(GAMES.firstOrNull { it.key == key }?.name ?: key)
     }
 }

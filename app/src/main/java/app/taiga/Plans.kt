@@ -379,7 +379,10 @@ fun PlansScreen(
                         Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 16.dp),
                         weights = listOf(800), tracking = -0.035f, pitch = 0.82f, descenders = false, ascent = 0f,
                     )
-                    BasicText("ONE TABLE\nTWO FRAMES\nOPEN ↘", Modifier.align(Alignment.BottomEnd).padding(16.dp), style = sans(700, 10.sp, Paper, tracking = 0.8.sp, line = 14.sp).copy(textAlign = TextAlign.End))
+                    Column(Modifier.align(Alignment.BottomEnd).padding(16.dp), horizontalAlignment = Alignment.End) {
+                        BasicText("ONE TABLE\nTWO FRAMES", style = sans(700, 10.sp, Paper, tracking = 0.8.sp, line = 14.sp).copy(textAlign = TextAlign.End))
+                        ArrowLabel("OPEN", Dir.NE, sans(700, 10.sp, Paper, tracking = 0.8.sp), Paper, 20.dp)
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))

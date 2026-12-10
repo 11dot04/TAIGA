@@ -1,5 +1,8 @@
 package app.taiga
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -131,9 +134,20 @@ fun GameDeck(start: String, who: String?, onOpen: (String) -> Unit, onClose: () 
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 260f)) }
     val shape = RoundedCornerShape(30.dp)
+    // Tapping a card does not jump: the card itself grows to fill the screen, its corners
+    // squaring off, the other cards and the labels fading, and only then is the page opened.
+    var opening by remember { mutableStateOf<String?>(null) }
+    val expand = remember { Animatable(0f) }
+    LaunchedEffect(opening) {
+        val o = opening
+        if (o != null) {
+            expand.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+            onOpen(o)
+        }
+    }
     BoxWithConstraints(
         Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = appear.value.coerceIn(0f, 1f)))
-            .pointerInput(Unit) { detectTapGestures { onClose() } },
+            .pointerInput(Unit) { detectTapGestures { if (opening == null) onClose() } },
     ) {
         val sw = maxWidth
         val sh = maxHeight
@@ -141,31 +155,37 @@ fun GameDeck(start: String, who: String?, onOpen: (String) -> Unit, onClose: () 
         val k = (sw - padH * 2).value / sw.value
         BasicText(
             "HOLD · SWIPE · TAP TO OPEN",
-            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 18.dp),
+            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 18.dp).graphicsLayer { alpha = 1f - expand.value },
             style = sans(700, 11.sp, Paper.copy(alpha = 0.6f), tracking = 1.4.sp),
         )
         HorizontalPager(
             pager, Modifier.align(Alignment.Center).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = padH), pageSpacing = 14.dp,
+            userScrollEnabled = opening == null,
         ) { page ->
             val off = (abs(pager.currentPage - page + pager.currentPageOffsetFraction)).coerceIn(0f, 1f)
+            val mine = opening == keys[page]
             Box(
                 Modifier.fillMaxWidth().aspectRatio(sw.value / sh.value)
                     .graphicsLayer {
-                        val s = (1f - 0.07f * off) * (1.12f - 0.12f * appear.value)
-                        scaleX = s; scaleY = s; alpha = (1f - 0.45f * off) * appear.value
+                        val e = expand.value
+                        val s = (1f - 0.07f * off) * (1.12f - 0.12f * appear.value) * (if (mine) 1f + (1f / k - 1f) * e else 1f)
+                        scaleX = s; scaleY = s
+                        alpha = (1f - 0.45f * off) * appear.value * (if (opening != null && !mine) 1f - e else 1f)
+                        this.shape = RoundedCornerShape((30f * (if (mine) 1f - e else 1f)).dp)
+                        clip = true
                     }
-                    .clip(shape).border(1.dp, Paper.copy(alpha = 0.22f), shape).background(Black),
+                    .border(1.dp, Paper.copy(alpha = 0.22f * (1f - expand.value)), shape).background(Black),
             ) {
                 Box(Modifier.requiredSize(sw, sh).graphicsLayer { scaleX = k; scaleY = k }) {
                     GameBody(keys[page], who, scrollable = false)
                 }
                 // the cards are for looking at: this layer takes the touches and turns a tap into "open"
-                Box(Modifier.matchParentSize().pointerInput(page) { detectTapGestures { onOpen(keys[page]) } })
+                Box(Modifier.matchParentSize().pointerInput(page) { detectTapGestures { if (opening == null) opening = keys[page] } })
             }
         }
         Column(
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 36.dp),
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 36.dp).graphicsLayer { alpha = 1f - expand.value },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             BasicText(

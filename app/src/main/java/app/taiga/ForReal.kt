@@ -190,7 +190,7 @@ private fun Hero(mw: Float, onBack: () -> Unit) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.pointerInput(Unit) { detectTapGestures { onBack() } }.padding(vertical = 8.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LeftArrow(18.dp, Paper)
+                    Arrow(Dir.W, 24.dp, Paper)
                     Spacer(Modifier.width(10.dp))
                     BasicText("PLANS", style = sans(800, 11.sp, Paper, tracking = 1.4.sp))
                 }
@@ -440,6 +440,9 @@ private fun ScrollDot(modifier: Modifier = Modifier, onTap: () -> Unit) {
             .pointerInput(Unit) { detectTapGestures { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTap() } },
         contentAlignment = Alignment.Center,
     ) {
-        BasicText("SCROLL\n↓", style = sans(800, 11.sp, Black, tracking = 1.sp, line = 14.sp).copy(textAlign = TextAlign.Center))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            BasicText("SCROLL", style = sans(800, 11.sp, Black, tracking = 1.sp))
+            Arrow(Dir.S, 26.dp, Black)
+        }
     }
 }

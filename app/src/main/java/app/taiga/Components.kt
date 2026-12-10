@@ -70,8 +70,8 @@ fun BackPill(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LeftArrow(20.dp, Black)
-            Spacer(Modifier.width(12.dp))
+            Arrow(Dir.W, 26.dp, Black)
+            Spacer(Modifier.width(6.dp))
             BasicText(
                 "BACK",
                 style = sans(800, 12.sp, Black, tracking = 1.6.sp).copy(
@@ -136,7 +136,7 @@ fun StatusBarFade(scroll: ScrollState, title: String, active: Boolean = true) {
             ) {
                 BasicText(title, style = sans(800, 11.sp, Paper, tracking = 1.4.sp))
                 Spacer(Modifier.weight(1f))
-                BasicText("TOP ↑", style = sans(700, 10.sp, Paper.copy(alpha = 0.6f), tracking = 1.2.sp))
+                ArrowLabel("TOP", Dir.N, sans(700, 10.sp, Paper.copy(alpha = 0.6f), tracking = 1.2.sp), Paper.copy(alpha = 0.6f), 20.dp)
             }
         }
     }

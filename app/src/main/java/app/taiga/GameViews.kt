@@ -310,6 +310,12 @@ fun LudoView(who: String?) {
         }
     }
 
+    Sec(Black) {
+        Head("Matchday", "fifteen", Paper)
+        Spacer(Modifier.height(12.dp))
+        Body("NIKK went out in a blaze of glory: five wins, two more than the champion himself. Perhaps that was the line of separation. Consistency against chaos.", Paper)
+    }
+
     Sec(Orange) {
         Head("By the", "numbers", Black, 1)
         Spacer(Modifier.height(16.dp))
@@ -592,8 +598,8 @@ private val PFL = listOf(
     Season(1, "Double round robin", "NIKK", "He and ARYR had practised together from the start. NIKK won the first final, and nobody looked surprised."),
     Season(2, "Double round robin", "ARYR", "NIKK walked into the final without his Parker. ARYR took it 3–2, the first time anyone had beaten him."),
     Season(3, "Double round robin", "NIKK", "The Parker came back. So did the title."),
-    Season(4, "Double round robin", "ARYR", "ARYK kept NIKK out of the final, the first one without him. ARYR finished the job."),
-    Season(5, "Single round robin", "ARYR", "Favourite pens banned. One Linc Glycer each. ARYR again, and for the first time someone else led."),
+    Season(4, "Double round robin", "ARYR", "ARYK denied NIKK the ticket to the final, the first one without him. In doing so, he managed to briefly threaten the PFL duopoly. It reasserted itself right after, and ARYR finished the job."),
+    Season(5, "Single round robin", "ARYR", "Season 5’s unorthodox rules changed the flavour of the league: favourite pens banned, one Linc Glycer each. At any point in time, it was simply impossible to pick a favourite for the win. ARYR again, and for the first time someone else led."),
     Season(6, "Playoffs", "NIKK", "Old rules. ARYR beat him in Qualifier 1. NIKK came back past AYUR, then won the final 3–2."),
 )
 private val ARMS = listOf(
@@ -669,7 +675,7 @@ fun HandView() {
     }
     Sec(Black) {
         Head("The final", "never came", Paper)
-        Entry("Season 1", "Champion", "ARYK", "The first tournament was his. AYUR sat it out.")
+        Entry("Season 1", "Champion", "ARYK", "ARYK became the first to qualify for the final of the very first Hand cricket league on league-phase merit alone. NIKK and ARYR, finishing second and third in that order, had to face each other in a qualifier for the second ticket. ARYR saw the green and the red in quick succession: he won the qualifier, then lost the final as ARYK took the maiden title. AYUR sat it out.")
         Entry("Season 2", "Shared", "ARYK & AYUR", "AYUR ran well ahead of the field. Having missed Season 1, his hand was new to everyone and nobody had an answer ready. The final could not be held, so two names went on it.")
     }
 }
@@ -686,5 +692,58 @@ fun DigitView() {
     Sec(Black) {
         Head("Season", "one", Paper)
         Entry("Season 1", "Champion", "ARYR", "One season has been played, and ARYR won it. It is a short list, and he is the whole of it.")
+    }
+}
+
+// ───────── Duel Series: Call of Duty Mobile, one against one ─────────
+
+private class Fx(val md: String, val date: String, val map: String, val win: String, val score: String, val halves: String, val tag: String = "")
+
+private val DUEL = listOf(
+    Fx("1", "17 Aug 2024", "", "ARYK", "2–0", "5–1 · 5–1"),
+    Fx("1", "17 Aug 2024", "", "ARYK", "2–0", "5–1 · 5–1"),
+    Fx("1", "17 Aug 2024", "", "ARYK", "2–0", "5–2 · 5–4"),
+    Fx("2", "19 Aug 2024", "", "ARYR", "2–1", "5–4 · 4–5 · 5–4"),
+    Fx("2", "19 Aug 2024", "", "ARYK", "2–1", "5–3 · 3–5 · 5–4"),
+    Fx("2", "19 Aug 2024", "", "ARYR", "1–0", "25–18"),
+    Fx("3", "", "Killhouse", "ARYR", "2–0", "5–4 · 5–1", "pistol round"),
+    Fx("3", "", "Killhouse", "ARYR", "2–0", "5–3 · 5–1", "sniper round"),
+    Fx("3", "", "Shipment", "ARYR", "1–0", "8–1"),
+    Fx("4", "", "Shipment", "ARYR", "1–0", "30–17"),
+    Fx("5", "29 Aug 2024", "Killhouse", "ARYR", "3–0", "5–0 · 5–2 · 5–0", "SMG and shotgun rounds"),
+)
+
+@Composable
+fun DuelView() {
+    Sec(Orange) {
+        Head("Seven", "to four", Black)
+        Spacer(Modifier.height(12.dp))
+        Body("Call of Duty Mobile, one against one: ARYR against ARYK, five matchdays of Stage 1 in August 2024, on Killhouse and Shipment. Eleven fixtures survive in the record, and ARYR won seven of them.", Black)
+        Spacer(Modifier.height(12.dp))
+        Body("ARYK took the first matchday clean: three fixtures, three 2–0 wins. After that he won one more. ARYR took the other seven.", Black)
+    }
+    Sec(Black) {
+        Head("Fixture", "by fixture", Paper)
+        Spacer(Modifier.height(8.dp))
+        DUEL.forEach { f ->
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
+            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    BasicText(
+                        listOf("MATCHDAY ${f.md}", f.date.ifBlank { null }).filterNotNull().joinToString(" · ").uppercase(),
+                        style = sans(700, 11.sp, Orange, tracking = 1.sp),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    BasicText(f.win, style = sans(800, 22.sp, Paper, tracking = (-0.5).sp))
+                    BasicText(
+                        listOf(f.map.ifBlank { null }, f.tag.ifBlank { null }, f.halves).filterNotNull().joinToString(" · "),
+                        style = sans(400, 12.sp, Paper.copy(alpha = 0.65f), line = 16.sp),
+                    )
+                }
+                BasicText(f.score, style = sans(300, 40.sp, Paper, tracking = (-1.5).sp, line = 40.sp))
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Body("The record is as complete as the screenshots. Matchdays 3 and 4 were never dated.", Paper.copy(alpha = 0.7f))
     }
 }

@@ -308,8 +308,8 @@ private fun CoverDetail(start: Int, setOpen: (Int) -> Unit, onGame: (String) -> 
                     Box(
                         Modifier.padding(start = 8.dp).border(1.5.dp, Black)
                             .pointerInput(d, i) { detectTapGestures { haptic.performHapticFeedback(Hx.tick); setOpen((i + d + COVERS.size) % COVERS.size) } }
-                            .padding(horizontal = 18.dp, vertical = 8.dp),
-                    ) { BasicText(l, style = sans(700, 16.sp, Black)) }
+                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                    ) { Arrow(if (d < 0) Dir.W else Dir.E, 28.dp, Black) }
                 }
             }
             Column(Modifier.padding(horizontal = 18.dp)) {
@@ -328,7 +328,7 @@ private fun CoverDetail(start: Int, setOpen: (Int) -> Unit, onGame: (String) -> 
                 if (cv.id == "e876d792") {
                     Spacer(Modifier.height(22.dp))
                     Box(Modifier.border(1.5.dp, Black).pointerInput(Unit) { detectTapGestures { onGame("pfl") } }.padding(horizontal = 16.dp, vertical = 11.dp)) {
-                        BasicText("THEIR LEAGUE RECORD ↗", style = sans(700, 12.sp, Black, tracking = 0.8.sp))
+                        ArrowLabel("THEIR LEAGUE RECORD", Dir.NE, sans(700, 12.sp, Black, tracking = 0.8.sp), Black)
                     }
                 }
             }

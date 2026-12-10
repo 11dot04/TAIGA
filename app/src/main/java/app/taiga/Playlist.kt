@@ -155,7 +155,7 @@ fun PlaylistScreen(onBack: () -> Unit) {
                         }
                         .padding(horizontal = 18.dp, vertical = 13.dp),
                 ) {
-                    BasicText("OPEN IN SPOTIFY ↗", style = sans(800, 12.sp, Lav, tracking = 1.2.sp))
+                    ArrowLabel("OPEN IN SPOTIFY", Dir.NE, sans(800, 12.sp, Lav, tracking = 1.2.sp), Lav)
                 }
             }
         }

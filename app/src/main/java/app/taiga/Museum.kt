@@ -62,7 +62,7 @@ fun MuseumScreen(active: Boolean, onOpen: (String) -> Unit) {
                 }
                 Row(verticalAlignment = Alignment.Top) {
                     BasicText("${i + 1}.0", Modifier.weight(1f), style = sans(600, 11.sp, ink.copy(alpha = 0.6f), tracking = 1.2.sp))
-                    BasicText("↗", style = sans(800, 16.sp, if (bg == Black) Orange else ink))
+                    Arrow(Dir.NE, 26.dp, if (bg == Black) Orange else ink)
                 }
                 Spacer(Modifier.height(8.dp))
                 BasicText(r.title, style = sans(800, 40.sp, ink, tracking = (-1.8).sp, line = 38.sp))
