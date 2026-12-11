@@ -94,12 +94,17 @@ private const val BLOOB_JS = """
         dpr: devicePixelRatio, sw: screen.width, sh: screen.height,
         dark: matchMedia('(prefers-color-scheme: dark)').matches, ua: navigator.userAgent
       }), true);
-      var els = document.querySelectorAll('[class*="power" i],[class*="lever" i],[class*="slider" i],[id*="power" i],[id*="lever" i]');
-      for (var i = 0; i < els.length && i < 12; i++) {
-        var e = els[i], r = e.getBoundingClientRect(), cs = getComputedStyle(e);
-        dbg('PROBE-EL', e.tagName + '.' + String(e.className).slice(0, 60) + ' at ' + Math.round(r.left) + ',' + Math.round(r.top) +
-          ' size ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' display=' + cs.display + ' vis=' + cs.visibility +
-          ' opacity=' + cs.opacity + ' bg=' + cs.backgroundColor, true);
+      var all = document.querySelectorAll('div, canvas, svg, input, button, span');
+      var shown = 0;
+      for (var i = 0; i < all.length && shown < 25; i++) {
+        var e = all[i], r = e.getBoundingClientRect();
+        if (r.width < 8 || r.height < 8 || r.left < innerWidth * 0.62 || r.left > innerWidth) continue;
+        if (r.width > innerWidth * 0.5 && r.height > innerHeight * 0.5) continue;
+        var cs = getComputedStyle(e);
+        shown++;
+        dbg('PROBE-EL', e.tagName + '.' + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className).slice(0, 70) +
+          ' at ' + Math.round(r.left) + ',' + Math.round(r.top) + ' size ' + Math.round(r.width) + 'x' + Math.round(r.height) +
+          ' display=' + cs.display + ' vis=' + cs.visibility + ' opacity=' + cs.opacity + ' bg=' + cs.backgroundColor + ' pos=' + cs.position, true);
       }
     } catch (e) {}
   }
@@ -130,10 +135,29 @@ private const val BLOOB_JS = """
   setInterval(sweepAds, 2000);
 
   // ---- Cutthroat Pool, read from the game server's own messages ----
-  var myId = null, names = {}, seats = {}, points = {}, eliminated = {}, stats = {}, disconnected = {};
-  var lastShooter = null, lastFinish = 0;
+  var myId = null, names = {}, seats = {}, points = {}, eliminated = {}, stats = {}, disconnected = {}, isBot = {};
+  var lastShooter = null, lastFinish = 0, lastBot = null;
 
-  function nameOf(id) { return id === myId ? 'You' : (names[id] || String(id)); }
+  function nameOf(id) {
+    if (id === myId) return 'You';
+    var n = names[id] || String(id);
+    return isBot[id] ? 'bot:' + n : n;
+  }
+  function noteSeat(id, seat) {
+    if (!seat) return;
+    if (seat.bot || seat.computer) isBot[id] = true;
+    if (seat.profile && seat.profile.name) names[id] = seat.profile.name;
+  }
+  // bots shoot without saying who they are: the shooter is the bot at the table
+  function botShooter() {
+    var bots = [];
+    for (var id in seats) if (isBot[id]) bots.push(id);
+    if (!bots.length) return lastShooter;
+    var i = bots.indexOf(lastBot);
+    lastBot = bots[(i + 1) % bots.length];
+    if (bots.length === 1) lastBot = bots[0];
+    return lastBot;
+  }
   function sendRoster() {
     var arr = [];
     for (var id in seats) arr.push({ id: id, name: nameOf(id) });
@@ -149,7 +173,7 @@ private const val BLOOB_JS = """
   function handleUser(u) {
     if (!u || u.id === undefined) return;
     var id = String(u.id);
-    if (u.action === 'ADD') { seats[id] = true; sendRoster(); return; }
+    if (u.action === 'ADD') { seats[id] = true; noteSeat(id, u.data); sendRoster(); return; }
     if (u.action === 'REMOVE') { delete seats[id]; sendRoster(); return; }
     if (u.action === 'INACTIVE') { disconnected[id] = true; return; }
     if (u.action !== 'UPDATE' || !u.data) return;
@@ -158,8 +182,11 @@ private const val BLOOB_JS = """
       var prev = points[id];
       points[id] = d.points;
       // fewer balls left for someone: the player who just shot potted them
-      if (!eliminated[id] && prev !== undefined && prev > 0 && d.points < prev && lastShooter) {
-        for (var k = 0; k < prev - d.points; k++) ev('Pot', lastShooter, id, id === lastShooter ? 'own ball' : '');
+      if (prev !== undefined && prev > 0 && d.points < prev && lastShooter && id !== lastShooter) {
+        var lastBall = d.points === 0 && !disconnected[id];
+        if (!eliminated[id] || lastBall) {
+          for (var k = 0; k < prev - d.points; k++) ev('Pot', lastShooter, id, '');
+        }
       }
     }
     if (d.eliminated === true && !eliminated[id]) {
@@ -217,7 +244,7 @@ private const val BLOOB_JS = """
       var so = p && p.data && p.data.seats;
       if (so) {
         seats = {};
-        for (var id in so) seats[id] = true;
+        for (var id in so) { seats[id] = true; noteSeat(id, so[id]); }
         resetFrame();
         sendRoster();
       }
@@ -226,7 +253,9 @@ private const val BLOOB_JS = """
     } else if (name === 'game_notification') {
       if (p && p.type === 'foul' && p.id) ev('Foul', String(p.id), '', humanize(p.reason));
     } else if (name === 'game_action') {
-      if (p && p.type === 'HIT_BALL' && p.data && p.data.id) lastShooter = String(p.data.id);
+      if (p && p.type === 'HIT_BALL') {
+        lastShooter = (p.data && p.data.id) ? String(p.data.id) : botShooter();
+      }
     } else if (name === 'game_update') {
       if (p && p.state === 'STARTING') resetFrame();
       else if (p && p.state === 'IN_PROGRESS') setTimeout(function() { probe('in game'); }, 1500);
@@ -389,6 +418,7 @@ fun BloobPoolScreen(
         val r = raw.trim()
         when {
             r.isEmpty() -> ""
+            r.startsWith("bot:") -> ""
             r.equals("you", ignoreCase = true) -> whoNow
             r in skipped -> ""
             else -> AliasStore.resolvePlayer(ctx, "bloob.io", r)
@@ -454,7 +484,7 @@ fun BloobPoolScreen(
                     if (rows.isNotEmpty()) {
                         val line = rows.joinToString(" · ") { o ->
                             val n = o.optString("name")
-                            val p = resolve(n)?.takeIf { it.isNotEmpty() } ?: n
+                            val p = if (n.startsWith("bot:")) n.removePrefix("bot:") + " (bot)" else resolve(n)?.takeIf { it.isNotEmpty() } ?: n
                             "#${o.optInt("place")} $p: ${o.optInt("shots")} shots, ${o.optInt("pocketed")} pots, ${o.optInt("fouls")} fouls"
                         }
                         frameNotes.add("Frame ${frameNotes.size + 1}: $line")
