@@ -1,11 +1,13 @@
 package app.taiga
 
 import android.annotation.SuppressLint
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -31,6 +33,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -43,33 +46,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import org.json.JSONArray
+
+private const val RESIZE_JS = "window.dispatchEvent(new Event('resize'));"
 
 private const val BLOOB_JS = """
 (function() {
   if (window.__taigaHooked) return;
   window.__taigaHooked = true;
-  var lastWinAt = 0;
+  var B = window.TaigaBridge;
+  function safe(f) { try { f(); } catch (e) {} }
 
-  function notifyWin(winner, detail) {
-    var now = Date.now();
-    if (now - lastWinAt < 8000) return;
-    lastWinAt = now;
-    try { window.TaigaBridge.onFrameWin(String(winner || ''), String(detail || '')); } catch (e) {}
-  }
-
-  var lastEv = {};
-  function notifyEvent(kind, who, note) {
-    var key = kind + '|' + who;
-    var t = Date.now();
-    if (lastEv[key] && t - lastEv[key] < 6000) return;
-    lastEv[key] = t;
-    try { window.TaigaBridge.onGameEvent(String(kind || ''), String(who || ''), String(note || '')); } catch (e) {}
-  }
-
+  // ---- debug capture: what the page says, never the login token ----
   var dbgLast = {};
   function hex(b) {
     try {
@@ -79,48 +72,187 @@ private const val BLOOB_JS = """
       return s;
     } catch (e) { return ''; }
   }
-  function dbg(tag, s) {
+  function dbg(tag, s, force) {
     try {
       var str = String(s);
+      if (/"token"|userSecret|sessionSecret|eyJ[A-Za-z0-9_\-]{20,}/.test(str)) str = '[redacted]';
       var key = tag + str.slice(0, 14);
       var t = Date.now();
-      var hot = /pot|foul|scratch|win|won|score|ball|turn|elimin|game|frame|result/i.test(str);
+      var hot = force || /pot|foul|scratch|win|won|score|ball|turn|elimin|game|frame|result/i.test(str);
       if (!hot && dbgLast[key] && t - dbgLast[key] < 700) return;
       dbgLast[key] = t;
-      window.TaigaBridge.onDebug(tag + ' ' + str.slice(0, 500));
+      B.onDebug(tag + ' ' + str.slice(0, 500));
     } catch (e) {}
   }
 
-  var STOP = /^(pocketed|pocket|player|players|winner|game|frame|match|round|pot|potted|ball|balls|last|nobody|opponent|opponents|the|a|and|has|have)$/i;
-  var NAME = '([A-Za-z0-9_.\\-]{2,24}(?: [A-Za-z0-9_.\\-]{1,24})?)';
-  var WIN_RE = new RegExp('^\\s*' + NAME + '\\s+(?:wins|won)(?:\\s+the\\s+(?:game|frame|match|round))?[.!\\s]*$', 'i');
-  var WINNER_RE = new RegExp('^\\s*winner\\s*[:\\-]\\s*' + NAME + '\\s*$', 'i');
+  // ---- layout probe: sizes and the shot-power control, for the debug log ----
+  function probe(why) {
+    try {
+      var v = window.visualViewport;
+      dbg('PROBE', JSON.stringify({
+        why: why, w: innerWidth, h: innerHeight, vw: v && v.width, vh: v && v.height,
+        dpr: devicePixelRatio, sw: screen.width, sh: screen.height,
+        dark: matchMedia('(prefers-color-scheme: dark)').matches, ua: navigator.userAgent
+      }), true);
+      var els = document.querySelectorAll('[class*="power" i],[class*="lever" i],[class*="slider" i],[id*="power" i],[id*="lever" i]');
+      for (var i = 0; i < els.length && i < 12; i++) {
+        var e = els[i], r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+        dbg('PROBE-EL', e.tagName + '.' + String(e.className).slice(0, 60) + ' at ' + Math.round(r.left) + ',' + Math.round(r.top) +
+          ' size ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' display=' + cs.display + ' vis=' + cs.visibility +
+          ' opacity=' + cs.opacity + ' bg=' + cs.backgroundColor, true);
+      }
+    } catch (e) {}
+  }
+  setTimeout(function() { probe('load+4s'); }, 4000);
+  setTimeout(function() { probe('load+25s'); }, 25000);
+  window.addEventListener('resize', function() {
+    clearTimeout(window.__taigaProbeT);
+    window.__taigaProbeT = setTimeout(function() { probe('resize'); }, 800);
+  });
 
-  function scanText(txt) {
-    if (!txt || txt.length > 260) return;
-    var t = txt.trim();
-    if (t.length < 160) dbg('DOM', t);
-    var m = t.match(WIN_RE) || t.match(WINNER_RE);
-    if (m && m[1] && !STOP.test(m[1].trim())) {
-      notifyWin(m[1].trim(), t);
-      return;
+  // ---- bottom banner ads that sit on top of the game's own buttons ----
+  function sweepAds() {
+    try {
+      var els = document.querySelectorAll('iframe, ins, [id^="google_ads"], [id^="aswift"], [id*="div-gpt-ad"]');
+      for (var i = 0; i < els.length; i++) {
+        var w = els[i], hops = 0;
+        while (w && w !== document.body && hops < 6) {
+          var cs = getComputedStyle(w);
+          if (cs.position === 'fixed' && parseFloat(cs.bottom) < 4) {
+            if (w.getBoundingClientRect().height < 160) w.style.setProperty('display', 'none', 'important');
+            break;
+          }
+          w = w.parentElement; hops++;
+        }
+      }
+    } catch (e) {}
+  }
+  setInterval(sweepAds, 2000);
+
+  // ---- Cutthroat Pool, read from the game server's own messages ----
+  var myId = null, names = {}, seats = {}, points = {}, eliminated = {}, stats = {}, disconnected = {};
+  var lastShooter = null, lastFinish = 0;
+
+  function nameOf(id) { return id === myId ? 'You' : (names[id] || String(id)); }
+  function sendRoster() {
+    var arr = [];
+    for (var id in seats) arr.push({ id: id, name: nameOf(id) });
+    safe(function() { B.onRoster(JSON.stringify(arr)); });
+  }
+  function ev(kind, whoId, targetId, note) {
+    safe(function() { B.onPoolEvent(kind, nameOf(whoId), targetId ? nameOf(targetId) : '', note || ''); });
+  }
+  function resetFrame() {
+    points = {}; eliminated = {}; stats = {}; disconnected = {}; lastShooter = null;
+  }
+
+  function handleUser(u) {
+    if (!u || u.id === undefined) return;
+    var id = String(u.id);
+    if (u.action === 'ADD') { seats[id] = true; sendRoster(); return; }
+    if (u.action === 'REMOVE') { delete seats[id]; sendRoster(); return; }
+    if (u.action === 'INACTIVE') { disconnected[id] = true; return; }
+    if (u.action !== 'UPDATE' || !u.data) return;
+    var d = u.data;
+    if (d.points !== undefined) {
+      var prev = points[id];
+      points[id] = d.points;
+      // fewer balls left for someone: the player who just shot potted them
+      if (!eliminated[id] && prev !== undefined && prev > 0 && d.points < prev && lastShooter) {
+        for (var k = 0; k < prev - d.points; k++) ev('Pot', lastShooter, id, id === lastShooter ? 'own ball' : '');
+      }
     }
-    if (t.length < 120 && /\b(foul|scratch(ed)?)\b/i.test(t)) {
-      notifyEvent('Foul', '', t);
+    if (d.eliminated === true && !eliminated[id]) {
+      eliminated[id] = true;
+      ev('Elimination', id, '', disconnected[id] ? 'disconnected' : '');
+    } else if (d.eliminated === false && eliminated[id]) {
+      eliminated[id] = false;
+      ev('Comeback', id, '', '');
+    }
+    if (d.place !== undefined || d.shots !== undefined || d.pocketed !== undefined || d.fouls !== undefined) {
+      var s = stats[id] || (stats[id] = {});
+      if (d.place !== undefined) s.place = d.place;
+      if (d.shots !== undefined) s.shots = d.shots;
+      if (d.pocketed !== undefined) s.pocketed = d.pocketed;
+      if (d.fouls !== undefined) s.fouls = d.fouls;
     }
   }
 
+  function finish(p) {
+    var end = (p.timestamps && p.timestamps.end) || 0;
+    if (end && end === lastFinish) return;
+    lastFinish = end;
+    var win = p.current && p.current.win;
+    var ids = (win && win.userIds) || [];
+    var summary = [];
+    for (var id in stats) {
+      var s = stats[id];
+      summary.push({ name: nameOf(id), place: s.place || 0, shots: s.shots || 0, pocketed: s.pocketed || 0, fouls: s.fouls || 0 });
+    }
+    safe(function() {
+      B.onFrameEnd(JSON.stringify(ids.map(function(i) { return nameOf(String(i)); })), JSON.stringify(summary), String((win && win.type) || ''));
+    });
+    resetFrame();
+  }
+
+  function humanize(r) { return String(r || '').toLowerCase().replace(/_/g, ' '); }
+
+  function onServer(s) {
+    var m = /^42\d*(\[[\s\S]*\])$/.exec(s);
+    if (!m) return;
+    var arr;
+    try { arr = JSON.parse(m[1]); } catch (e) { return; }
+    var name = arr[0], p = arr[1];
+    if (name === 'token') {
+      safe(function() {
+        var seg = String(p).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        myId = String(JSON.parse(atob(seg)).userId);
+      });
+    } else if (name === 'user_data') {
+      (p || []).forEach(function(u) {
+        if (u && u.id && u.data && u.data.profile && u.data.profile.name) names[String(u.id)] = u.data.profile.name;
+      });
+      sendRoster();
+    } else if (name === 'game_create' || name === 'game_join') {
+      var so = p && p.data && p.data.seats;
+      if (so) {
+        seats = {};
+        for (var id in so) seats[id] = true;
+        resetFrame();
+        sendRoster();
+      }
+    } else if (name === 'game_user') {
+      (p || []).forEach(handleUser);
+    } else if (name === 'game_notification') {
+      if (p && p.type === 'foul' && p.id) ev('Foul', String(p.id), '', humanize(p.reason));
+    } else if (name === 'game_action') {
+      if (p && p.type === 'HIT_BALL' && p.data && p.data.id) lastShooter = String(p.data.id);
+    } else if (name === 'game_update') {
+      if (p && p.state === 'STARTING') resetFrame();
+      else if (p && p.state === 'IN_PROGRESS') setTimeout(function() { probe('in game'); }, 1500);
+      else if (p && p.state === 'FINISH') finish(p);
+    }
+  }
+  var WANT = ['"token"', '"user_data"', '"game_create"', '"game_join"', '"game_user"', '"game_notification"', 'HIT_BALL', '"STARTING"', '"IN_PROGRESS"', '"FINISH"'];
+  function maybeServer(d) {
+    for (var i = 0; i < WANT.length; i++) {
+      if (d.indexOf(WANT[i]) !== -1) { safe(function() { onServer(d); }); return; }
+    }
+  }
+
+  // ---- page text, for the debug log only ----
   var obs = new MutationObserver(function(muts) {
     for (var i = 0; i < muts.length; i++) {
       var m = muts[i];
       if (m.type === 'characterData' && m.target && m.target.nodeValue) {
-        scanText(m.target.nodeValue);
+        var t0 = m.target.nodeValue.trim();
+        if (t0 && t0.length < 160) dbg('DOM', t0);
       }
       if (m.addedNodes) {
         for (var j = 0; j < m.addedNodes.length; j++) {
           var n = m.addedNodes[j];
-          if (n && n.innerText) scanText(n.innerText);
-          else if (n && n.nodeValue) scanText(n.nodeValue);
+          var t1 = ((n && (n.innerText || n.nodeValue)) || '').trim();
+          if (t1 && t1.length < 160) dbg('DOM', t1);
         }
       }
     }
@@ -134,12 +266,12 @@ private const val BLOOB_JS = """
   if (OrigWS) {
     window.WebSocket = function(url, protocols) {
       var ws = protocols ? new OrigWS(url, protocols) : new OrigWS(url);
-      dbg('WS-OPEN', url);
-      ws.addEventListener('message', function(ev) {
-        var d = ev.data;
+      dbg('WS-OPEN', url, true);
+      ws.addEventListener('message', function(ev2) {
+        var d = ev2.data;
         if (typeof d === 'string') {
           dbg('WS<', d);
-          if (d.length < 2000 && /winner|gameOver|game_over|frameWin|matchEnd/i.test(d)) scanText(d);
+          maybeServer(d);
         } else if (d && d.byteLength !== undefined) {
           dbg('WS<bin', 'len=' + d.byteLength + ' ' + hex(d));
         } else if (d && d.size !== undefined) {
@@ -180,21 +312,29 @@ private class DebugRing(private val cap: Int = 6000) {
     fun size(): Int = q.size
 }
 
+private data class PoolRaw(val kind: String, val who: String, val target: String, val note: String)
+
 private class TaigaBloobBridge(
-    private val onWin: (winner: String, detail: String) -> Unit,
-    private val onEv: (kind: String, who: String, note: String) -> Unit,
+    private val onRoster: (json: String) -> Unit,
+    private val onPool: (kind: String, who: String, target: String, note: String) -> Unit,
+    private val onEnd: (winnersJson: String, summaryJson: String, type: String) -> Unit,
     private val onDbg: (String) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
 
     @JavascriptInterface
-    fun onFrameWin(winner: String, detail: String) {
-        main.post { onWin(winner, detail) }
+    fun onRoster(json: String) {
+        main.post { onRoster(json) }
     }
 
     @JavascriptInterface
-    fun onGameEvent(kind: String, who: String, note: String) {
-        main.post { onEv(kind, who, note) }
+    fun onPoolEvent(kind: String, who: String, target: String, note: String) {
+        main.post { onPool(kind, who, target, note) }
+    }
+
+    @JavascriptInterface
+    fun onFrameEnd(winnersJson: String, summaryJson: String, type: String) {
+        main.post { onEnd(winnersJson, summaryJson, type) }
     }
 
     @JavascriptInterface
@@ -216,8 +356,13 @@ fun BloobPoolScreen(
     val frames = remember { mutableStateMapOf<String, Int>().apply { ORDER.forEach { put(it, 0) } } }
     val events = remember { mutableStateListOf<MatchEvent>() }
     var status by remember { mutableStateOf("WATCHING BLOOB.IO") }
-    var pendingUnknownWinner by remember { mutableStateOf<String?>(null) }
-    var pendingEvent by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // handles on the table that no TAIGA player is mapped to yet, and what is waiting on them
+    val roster = remember { mutableStateListOf<String>() }
+    val skipped = remember { mutableStateListOf<String>() }
+    val rawEvents = remember { mutableStateListOf<PoolRaw>() }
+    val rawWins = remember { mutableStateListOf<String>() }
+    val frameNotes = remember { mutableStateListOf<String>() }
+    val lastRoster = remember { mutableListOf<String>() }
     val webHolder = remember { arrayOfNulls<WebView>(1) }
     val whoNow by rememberUpdatedState(who)
     val debugRing = remember { DebugRing() }
@@ -239,38 +384,84 @@ fun BloobPoolScreen(
         }
     }
 
+    // "" means "not a TAIGA player" (a stranger, or a handle you skipped), null means "not known yet"
+    val resolve: (String) -> String? = { raw ->
+        val r = raw.trim()
+        when {
+            r.isEmpty() -> ""
+            r.equals("you", ignoreCase = true) -> whoNow
+            r in skipped -> ""
+            else -> AliasStore.resolvePlayer(ctx, "bloob.io", r)
+        }
+    }
+    fun handlePool(raw: PoolRaw): Boolean {
+        val w = resolve(raw.who)
+        val t = if (raw.target.isBlank()) "" else resolve(raw.target)
+        if (w == null || t == null) return false
+        if (w.isNotEmpty()) {
+            events.add(MatchEvent("${System.currentTimeMillis()}_${events.size}", raw.kind, w, t, raw.note.take(80)))
+        }
+        return true
+    }
+    fun handleWin(name: String): Boolean {
+        val w = resolve(name) ?: return false
+        if (w.isNotEmpty()) frames[w] = (frames[w] ?: 0) + 1
+        return true
+    }
+    fun refreshRoster(all: List<String>) {
+        lastRoster.clear()
+        lastRoster.addAll(all)
+        roster.clear()
+        all.filter { it.isNotBlank() && !it.equals("you", ignoreCase = true) && resolve(it) == null }
+            .distinct()
+            .forEach { roster.add(it) }
+    }
+    fun flush() {
+        rawEvents.toList().forEach { if (handlePool(it)) rawEvents.remove(it) }
+        rawWins.toList().forEach { if (handleWin(it)) rawWins.remove(it) }
+        refreshRoster(lastRoster.toList())
+    }
+    LaunchedEffect(whoNow) { flush() }
+
     val bridge = remember {
         TaigaBloobBridge(
-            onWin = { rawWinner, _ ->
-                val raw = rawWinner.trim()
-                val isYou = raw.equals("you", ignoreCase = true)
-                val resolved = if (isYou) whoNow else AliasStore.resolvePlayer(ctx, "bloob.io", raw)
-                if (resolved != null) {
-                    frames[resolved] = (frames[resolved] ?: 0) + 1
-                    status = "AUTO-LOGGED: $resolved +1"
-                    pendingUnknownWinner = null
-                } else if (isYou) {
-                    status = "YOU WON: CLAIM YOUR NAME IN TAIGA FIRST"
+            onRoster = { json ->
+                val names = try {
+                    val a = JSONArray(json)
+                    (0 until a.length()).map { a.getJSONObject(it).optString("name") }
+                } catch (e: Exception) {
+                    emptyList()
+                }
+                refreshRoster(names)
+            },
+            onPool = { kind, who, target, note ->
+                val raw = PoolRaw(kind, who, target, note)
+                if (handlePool(raw)) {
+                    status = "${kind.uppercase()} LOGGED"
                 } else {
-                    status = "FRAME END: \"$rawWinner\""
-                    pendingUnknownWinner = rawWinner
+                    rawEvents.add(raw)
+                    status = "${kind.uppercase()}: MAP THE HANDLE ABOVE"
                 }
             },
-            onEv = { kind, rawWho, note ->
-                val resolved = AliasStore.resolvePlayer(ctx, "bloob.io", rawWho) ?: ""
-                if (resolved.isBlank()) {
-                    pendingEvent = kind to note.take(80)
-                    status = "${kind.uppercase()}: WHO?"
-                } else {
-                    events.add(
-                        MatchEvent(
-                            id = "${System.currentTimeMillis()}_${events.size}",
-                            kind = kind,
-                            who = resolved,
-                            note = note.take(80),
-                        ),
-                    )
-                    status = "${kind.uppercase()}: $resolved"
+            onEnd = { winnersJson, summaryJson, type ->
+                try {
+                    val w = JSONArray(winnersJson)
+                    (0 until w.length()).map { w.getString(it) }.forEach { n ->
+                        if (!handleWin(n)) rawWins.add(n)
+                    }
+                    val a = JSONArray(summaryJson)
+                    val rows = (0 until a.length()).map { a.getJSONObject(it) }.sortedBy { it.optInt("place", 99) }
+                    if (rows.isNotEmpty()) {
+                        val line = rows.joinToString(" · ") { o ->
+                            val n = o.optString("name")
+                            val p = resolve(n)?.takeIf { it.isNotEmpty() } ?: n
+                            "#${o.optInt("place")} $p: ${o.optInt("shots")} shots, ${o.optInt("pocketed")} pots, ${o.optInt("fouls")} fouls"
+                        }
+                        frameNotes.add("Frame ${frameNotes.size + 1}: $line")
+                    }
+                    status = "FRAME OVER" + if (type.isNotBlank()) " (${type.lowercase()})" else ""
+                } catch (e: Exception) {
+                    status = "FRAME OVER"
                 }
             },
             onDbg = { debugRing.add(it) },
@@ -321,7 +512,7 @@ fun BloobPoolScreen(
                                 onNeedWho()
                                 return@detectTapGestures
                             }
-                            if (frames.values.all { it == 0 } && events.isEmpty()) {
+                            if (frames.values.all { it == 0 } && events.isEmpty() && frameNotes.isEmpty()) {
                                 status = "NO FRAMES TO SAVE YET"
                                 return@detectTapGestures
                             }
@@ -337,12 +528,16 @@ fun BloobPoolScreen(
                                     scores = sc,
                                     winner = top,
                                     events = events.toList(),
+                                    notes = frameNotes.joinToString("\n"),
                                     source = "bloob.io",
                                     by = who ?: "",
                                 ),
                             )
                             ORDER.forEach { frames[it] = 0 }
                             events.clear()
+                            frameNotes.clear()
+                            rawEvents.clear()
+                            rawWins.clear()
                             status = "SESSION SAVED TO TAIGA"
                         }
                     }
@@ -382,8 +577,8 @@ fun BloobPoolScreen(
             }
         }
 
-        // Unknown winner quick-assign bar
-        pendingUnknownWinner?.let { raw ->
+        // A handle on the table that is not mapped to a TAIGA player yet
+        roster.firstOrNull { it !in skipped }?.let { handle ->
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -392,18 +587,20 @@ fun BloobPoolScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                BasicText("WHO IS \"$raw\"?", Modifier.weight(1f), style = sans(800, 10.sp, Black), maxLines = 1)
+                BasicText("WHO IS \"$handle\"?", Modifier.weight(1f), style = sans(800, 10.sp, Black), maxLines = 1)
                 ORDER.forEach { p ->
                     Box(
                         Modifier
                             .background(Black)
-                            .pointerInput(p, raw) {
+                            .pointerInput(p, handle) {
                                 detectTapGestures {
-                                    aliases[p] = raw
-                                    AliasStore.saveAliases(ctx, "bloob.io", aliases)
-                                    frames[p] = (frames[p] ?: 0) + 1
-                                    pendingUnknownWinner = null
-                                    status = "MAPPED & LOGGED: $p"
+                                    // one handle belongs to one player
+                                    aliases.keys.toList().filter { k -> k != p && aliases[k].equals(handle, ignoreCase = true) }
+                                        .forEach { k -> aliases[k] = k }
+                                    aliases[p] = handle
+                                    AliasStore.saveAliases(ctx, "bloob.io", aliases.toMap())
+                                    status = "MAPPED $handle TO $p"
+                                    flush()
                                 }
                             }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -413,42 +610,7 @@ fun BloobPoolScreen(
                 }
                 BasicText(
                     "SKIP",
-                    Modifier.pointerInput(Unit) { detectTapGestures { pendingUnknownWinner = null } }.padding(horizontal = 6.dp, vertical = 4.dp),
-                    style = sans(800, 10.sp, Black),
-                )
-            }
-        }
-
-        // Unassigned event quick-assign bar
-        pendingEvent?.let { (kind, note) ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Orange)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                BasicText("${kind.uppercase()} · WHO?", Modifier.weight(1f), style = sans(800, 10.sp, Black), maxLines = 1)
-                ORDER.forEach { p ->
-                    Box(
-                        Modifier
-                            .background(Black)
-                            .pointerInput(p, kind) {
-                                detectTapGestures {
-                                    events.add(MatchEvent("${System.currentTimeMillis()}_${events.size}", kind, p, note = note))
-                                    pendingEvent = null
-                                    status = "${kind.uppercase()}: $p"
-                                }
-                            }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        BasicText(p, style = sans(800, 10.sp, Paper))
-                    }
-                }
-                BasicText(
-                    "SKIP",
-                    Modifier.pointerInput(Unit) { detectTapGestures { pendingEvent = null } }.padding(horizontal = 6.dp, vertical = 4.dp),
+                    Modifier.pointerInput(handle) { detectTapGestures { skipped.add(handle); flush() } }.padding(horizontal = 6.dp, vertical = 4.dp),
                     style = sans(800, 10.sp, Black),
                 )
             }
@@ -488,13 +650,30 @@ fun BloobPoolScreen(
 
         // bloob.io WebView
         AndroidView(
-            modifier = Modifier.fillMaxSize().weight(1f),
+            modifier = Modifier
+                .fillMaxSize()
+                .weight(1f)
+                .onSizeChanged {
+                    // tell the page its window changed so it lays itself out again
+                    val web = webHolder[0]
+                    web?.evaluateJavascript(RESIZE_JS, null)
+                    web?.postDelayed({ web?.evaluateJavascript(RESIZE_JS, null) }, 600L)
+                },
             factory = { context ->
                 WebView(context).apply {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.useWideViewPort = true
-                    settings.loadWithOverviewMode = true
+                    settings.loadWithOverviewMode = false
+                    // look like Chrome, not an embedded browser, to the site and its ads
+                    settings.userAgentString = settings.userAgentString.replace("; wv", "").replace(Regex("Version/\\d+\\.\\d+ "), "")
+                    // follow the phone's dark mode the way Chrome does
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        settings.isAlgorithmicDarkeningAllowed = true
+                    } else {
+                        @Suppress("DEPRECATION")
+                        settings.forceDark = WebSettings.FORCE_DARK_AUTO
+                    }
                     addJavascriptInterface(bridge, "TaigaBridge")
                     webChromeClient = WebChromeClient()
                     webViewClient = object : WebViewClient() {

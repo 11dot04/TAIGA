@@ -52,7 +52,7 @@ data class GameMeta(
 
 val GAME_META = listOf(
     GameMeta("ludo", "Ludo", "Matchday", ScoreMode.RANKED_4, listOf("Capture", "Token Home", "Three Sixes"), STAND, "Optional note, e.g. squares lost"),
-    GameMeta("pool", "Cutthroat Pool", "Frames", ScoreMode.PLAYER_TALLY, listOf("Pot", "Foul"), noteHint = "Optional note, e.g. potted two in one visit"),
+    GameMeta("pool", "Cutthroat Pool", "Frames", ScoreMode.PLAYER_TALLY, listOf("Pot", "Foul", "Elimination", "Comeback"), noteHint = "Optional note, e.g. potted two in one visit"),
     GameMeta("bingo", "Bingo", "Rounds won", ScoreMode.PLAYER_TALLY, listOf("Line", "Full House", "Missed Call"), listOf("ARYR", "ARYK", "NIKK")),
     GameMeta("rps", "Rock Paper Scissors", "Wins", ScoreMode.PLAYER_TALLY, listOf("Rock", "Paper", "Scissors", "Streak"), listOf("ARYR", "ARYK", "NIKK")),
     GameMeta("cricket", "Real Cricket", "Match", ScoreMode.HEAD_TO_HEAD, emptyList(), listOf("ARYR", "ARYK", "NIKK")),
