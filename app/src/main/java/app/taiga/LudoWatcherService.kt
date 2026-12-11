@@ -109,15 +109,18 @@ class LudoWatcherService : Service() {
         }
 
         isRunning = true
-        setupProjection(resultCode, data)
+        if (!setupProjection(resultCode, data)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         showOverlay()
         handler.postDelayed(scanLoop, 1500L)
         return START_NOT_STICKY
     }
 
-    private fun setupProjection(resultCode: Int, data: Intent) {
+    private fun setupProjection(resultCode: Int, data: Intent): Boolean {
         val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val mp = mgr.getMediaProjection(resultCode, data)
+        val mp = mgr.getMediaProjection(resultCode, data) ?: return false
         projection = mp
 
         mp.registerCallback(
@@ -148,6 +151,7 @@ class LudoWatcherService : Service() {
             null,
             handler,
         )
+        return virtualDisplay != null
     }
 
     @SuppressLint("ClickableViewAccessibility")
