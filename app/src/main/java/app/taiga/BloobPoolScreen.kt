@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -55,7 +58,12 @@ private const val BLOOB_JS = """
     try { window.TaigaBridge.onFrameWin(String(winner || ''), String(detail || '')); } catch (e) {}
   }
 
+  var lastEv = {};
   function notifyEvent(kind, who, note) {
+    var key = kind + '|' + who;
+    var t = Date.now();
+    if (lastEv[key] && t - lastEv[key] < 6000) return;
+    lastEv[key] = t;
     try { window.TaigaBridge.onGameEvent(String(kind || ''), String(who || ''), String(note || '')); } catch (e) {}
   }
 
@@ -95,9 +103,10 @@ private const val BLOOB_JS = """
       }
     }
   });
-  if (document.body) {
-    obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  function attach() {
+    if (document.body) obs.observe(document.body, { childList: true, subtree: true, characterData: true });
   }
+  if (document.body) attach(); else document.addEventListener('DOMContentLoaded', attach);
 
   var OrigWS = window.WebSocket;
   if (OrigWS) {
@@ -113,6 +122,7 @@ private const val BLOOB_JS = """
       return ws;
     };
     window.WebSocket.prototype = OrigWS.prototype;
+    ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(function(k) { window.WebSocket[k] = OrigWS[k]; });
   }
 })();
 """
@@ -148,6 +158,9 @@ fun BloobPoolScreen(
     val events = remember { mutableStateListOf<MatchEvent>() }
     var status by remember { mutableStateOf("WATCHING BLOOB.IO") }
     var pendingUnknownWinner by remember { mutableStateOf<String?>(null) }
+    var pendingEvent by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val webHolder = remember { arrayOfNulls<WebView>(1) }
+    DisposableEffect(Unit) { onDispose { webHolder[0]?.destroy(); webHolder[0] = null } }
     var editingAliases by remember { mutableStateOf(false) }
     val aliases = remember {
         mutableStateMapOf<String, String>().apply {
@@ -177,8 +190,11 @@ fun BloobPoolScreen(
                 }
             },
             onEv = { kind, rawWho, note ->
-                val resolved = AliasStore.resolvePlayer(ctx, "bloob.io", rawWho) ?: (who ?: "")
-                if (resolved.isNotBlank()) {
+                val resolved = AliasStore.resolvePlayer(ctx, "bloob.io", rawWho) ?: ""
+                if (resolved.isBlank()) {
+                    pendingEvent = kind to note.take(80)
+                    status = "${kind.uppercase()}: WHO?"
+                } else {
                     events.add(
                         MatchEvent(
                             id = "${System.currentTimeMillis()}_${events.size}",
@@ -198,7 +214,8 @@ fun BloobPoolScreen(
             .fillMaxSize()
             .background(Black)
             .statusBarsPadding()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .imePadding(),
     ) {
         // Top TAIGA header bar
         Row(
@@ -222,19 +239,19 @@ fun BloobPoolScreen(
             Box(
                 Modifier
                     .background(Orange)
-                    .pointerInput(repo) {
+                    .pointerInput(repo, who) {
                         detectTapGestures {
                             if (repo == null) {
                                 onNeedWho()
                                 return@detectTapGestures
                             }
-                            val nonZero = frames.filterValues { it > 0 }
-                            if (nonZero.isEmpty() && events.isEmpty()) {
+                            if (frames.values.all { it == 0 } && events.isEmpty()) {
                                 status = "NO FRAMES TO SAVE YET"
                                 return@detectTapGestures
                             }
-                            val sc = nonZero.ifEmpty { mapOf((who ?: "ARYR") to 0) }
-                            val top = sc.maxByOrNull { it.value }?.key ?: ""
+                            val sc = frames.filter { (p, n) -> n > 0 || events.any { it.who == p } }
+                                .ifEmpty { mapOf((who ?: "ARYR") to 0) }
+                            val top = sc.filterValues { it > 0 }.maxByOrNull { it.value }?.key ?: ""
                             val now = System.currentTimeMillis()
                             repo.add(
                                 LoggedMatch(
@@ -275,8 +292,8 @@ fun BloobPoolScreen(
                         .border(1.dp, if (count > 0) Orange else Paper.copy(alpha = 0.2f))
                         .pointerInput(p) {
                             detectTapGestures(
-                                onTap = { frames[p] = count + 1; status = "$p +1 FRAME" },
-                                onLongPress = { if (count > 0) frames[p] = count - 1 },
+                                onTap = { frames[p] = (frames[p] ?: 0) + 1; status = "$p +1 FRAME" },
+                                onLongPress = { val c = frames[p] ?: 0; if (c > 0) frames[p] = c - 1 },
                             )
                         }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -319,6 +336,41 @@ fun BloobPoolScreen(
                         BasicText(p, style = sans(800, 10.sp, Paper))
                     }
                 }
+            }
+        }
+
+        // Unassigned event quick-assign bar
+        pendingEvent?.let { (kind, note) ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Orange)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                BasicText("${kind.uppercase()} · WHO?", Modifier.weight(1f), style = sans(800, 10.sp, Black), maxLines = 1)
+                ORDER.forEach { p ->
+                    Box(
+                        Modifier
+                            .background(Black)
+                            .pointerInput(p, kind) {
+                                detectTapGestures {
+                                    events.add(MatchEvent("${System.currentTimeMillis()}_${events.size}", kind, p, note = note))
+                                    pendingEvent = null
+                                    status = "${kind.uppercase()}: $p"
+                                }
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        BasicText(p, style = sans(800, 10.sp, Paper))
+                    }
+                }
+                BasicText(
+                    "SKIP",
+                    Modifier.pointerInput(Unit) { detectTapGestures { pendingEvent = null } }.padding(horizontal = 6.dp, vertical = 4.dp),
+                    style = sans(800, 10.sp, Black),
+                )
             }
         }
 
@@ -366,11 +418,22 @@ fun BloobPoolScreen(
                     addJavascriptInterface(bridge, "TaigaBridge")
                     webChromeClient = WebChromeClient()
                     webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                            val host = request?.url?.host ?: return true
+                            return !(host == "bloob.io" || host.endsWith(".bloob.io"))
+                        }
+
+                        override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                            super.onPageStarted(view, url, favicon)
+                            view?.evaluateJavascript(BLOOB_JS, null)
+                        }
+
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
                             view?.evaluateJavascript(BLOOB_JS, null)
                         }
                     }
+                    webHolder[0] = this
                     loadUrl("https://bloob.io")
                 }
             },

@@ -280,7 +280,7 @@ fun LudoView(who: String?, matches: List<LoggedMatch> = emptyList()) {
     }
 
     Sec(Paper) {
-        Head("Fifteen", "days", Black, 1)
+        Head(numWord(ludo.md.size), "days", Black, 1)
         Spacer(Modifier.height(14.dp))
         var open by remember { mutableStateOf<Int?>(null) }
         ludo.md.indices.reversed().forEach { i ->
@@ -744,6 +744,9 @@ private val DUEL = listOf(
     Fx("5", "29 Aug 2024", "Killhouse", "ARYR", "3–0", "5–0 · 5–2 · 5–0", "SMG and shotgun rounds"),
 )
 
+private val NUMW = listOf("Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen", "Twenty")
+private fun numWord(n: Int) = NUMW.getOrNull(n) ?: n.toString()
+
 @Composable
 fun DuelView(matches: List<LoggedMatch> = emptyList()) {
     val allDuel = remember(matches) {
@@ -753,7 +756,9 @@ fun DuelView(matches: List<LoggedMatch> = emptyList()) {
         DUEL + extra
     }
     Sec(Orange) {
-        Head("Seven", "to four", Black)
+        val aryrWins = allDuel.count { it.win == "ARYR" }
+        val arykWins = allDuel.count { it.win == "ARYK" }
+        Head(numWord(aryrWins), "to ${numWord(arykWins).lowercase()}", Black)
         Spacer(Modifier.height(12.dp))
         Body("Call of Duty Mobile, one against one: ARYR against ARYK, five matchdays of Stage 1 in August 2024, on Killhouse and Shipment. Eleven fixtures survive in the record, and ARYR won seven of them.", Black)
         Spacer(Modifier.height(12.dp))

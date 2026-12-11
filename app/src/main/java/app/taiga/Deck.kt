@@ -122,7 +122,7 @@ fun BrowseStrip(count: Int, height: androidx.compose.ui.unit.Dp, modifier: Modif
  * scaled down, so they stay faithful.
  */
 @Composable
-fun GameDeck(start: String, who: String?, onOpen: (String) -> Unit, onClose: () -> Unit) {
+fun GameDeck(start: String, who: String?, matches: List<LoggedMatch> = emptyList(), onOpen: (String) -> Unit, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
     StatusIcons(dark = false)
     val keys = remember { GAMES.map { it.key } }
@@ -178,7 +178,7 @@ fun GameDeck(start: String, who: String?, onOpen: (String) -> Unit, onClose: () 
                     .border(1.dp, Paper.copy(alpha = 0.22f * (1f - expand.value)), shape).background(Black),
             ) {
                 Box(Modifier.requiredSize(sw, sh).graphicsLayer { scaleX = k; scaleY = k }) {
-                    GameBody(keys[page], who, scrollable = false)
+                    GameBody(keys[page], who, scrollable = false, matches = matches)
                 }
                 // the cards are for looking at: this layer takes the touches and turns a tap into "open"
                 Box(Modifier.matchParentSize().pointerInput(page) { detectTapGestures { if (opening == null) opening = keys[page] } })

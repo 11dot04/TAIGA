@@ -222,12 +222,14 @@ class LocalMatchRepo(ctx: Context, private val who: String) : MatchRepo {
     }
 
     override fun add(match: LoggedMatch) {
+        list = store.load()
         val m = if (match.by.isBlank()) match.copy(by = who) else match
         list = listOf(m) + list.filterNot { it.id == m.id }
         push()
     }
 
     override fun appendEvent(matchId: Long, event: MatchEvent) {
+        list = store.load()
         list = list.map { m ->
             if (m.id == matchId) m.copy(events = m.events + event) else m
         }
@@ -235,6 +237,7 @@ class LocalMatchRepo(ctx: Context, private val who: String) : MatchRepo {
     }
 
     override fun remove(matchId: Long) {
+        list = store.load()
         list = list.filterNot { it.id == matchId }
         push()
     }
@@ -290,6 +293,9 @@ fun liveGames(logged: List<LoggedMatch>): List<GameDef> {
     return GAMES.map { g ->
         val extra = byGame[g.key].orEmpty()
         if (extra.isEmpty()) return@map g
+        // pen fight, hand cricket and digit war are counted in titles and tourneys, which a single
+        // logged match is not: those stay in the match log only
+        if (g.key in setOf("pfl", "handc", "digit")) return@map g
         val merged = g.v.toMutableMap()
         var deltaTotal = 0
         when (g.key) {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -27,6 +28,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,31 +55,31 @@ fun MatchHistorySection(
 ) {
     val gameMatches = matches.filter { it.game == gameKey }.sortedByDescending { it.at }
     var addingEventTo by remember { mutableStateOf<Long?>(null) }
+    var confirmDelete by remember { mutableStateOf<Long?>(null) }
 
     Sec(Black) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-            Head("Match", "log", Paper, 1)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (onAutoLaunch != null) {
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .border(1.5.dp, Orange, RoundedCornerShape(50))
-                            .pointerInput(gameKey) { detectTapGestures { onAutoLaunch() } }
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                    ) {
-                        BasicText(autoLabel, style = sans(800, 11.sp, Orange, tracking = 1.sp))
-                    }
-                }
+        Head("Match", "log", Paper, 1)
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onAutoLaunch != null) {
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Orange)
-                        .pointerInput(gameKey) { detectTapGestures { onLogNew() } }
+                        .border(1.5.dp, Orange, RoundedCornerShape(50))
+                        .pointerInput(gameKey) { detectTapGestures { onAutoLaunch() } }
                         .padding(horizontal = 14.dp, vertical = 9.dp),
                 ) {
-                    BasicText("+ LOG", style = sans(800, 11.sp, Black, tracking = 1.sp))
+                    BasicText(autoLabel, style = sans(800, 11.sp, Orange, tracking = 1.sp), maxLines = 1, softWrap = false)
                 }
+            }
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Orange)
+                    .pointerInput(gameKey) { detectTapGestures { onLogNew() } }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+            ) {
+                BasicText("+ LOG", style = sans(800, 11.sp, Black, tracking = 1.sp), maxLines = 1, softWrap = false)
             }
         }
 
@@ -120,11 +122,18 @@ fun MatchHistorySection(
                                 style = sans(700, 10.sp, Paper.copy(alpha = 0.75f), tracking = 0.8.sp),
                             )
                             BasicText(
-                                "✕",
+                                if (confirmDelete == m.id) "DELETE?" else "✕",
                                 Modifier
-                                    .pointerInput(m.id) { detectTapGestures { repo.remove(m.id) } }
+                                    .pointerInput(m.id) {
+                                        detectTapGestures {
+                                            if (confirmDelete == m.id) {
+                                                confirmDelete = null
+                                                repo.remove(m.id)
+                                            } else confirmDelete = m.id
+                                        }
+                                    }
                                     .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
-                                style = sans(700, 12.sp, Paper.copy(alpha = 0.45f)),
+                                style = if (confirmDelete == m.id) sans(800, 10.sp, Orange, tracking = 0.8.sp) else sans(700, 12.sp, Paper.copy(alpha = 0.45f)),
                             )
                         }
                     }
@@ -203,7 +212,7 @@ private fun InlineEventAdder(gameKey: String, onAdd: (MatchEvent) -> Unit) {
         Spacer(Modifier.height(10.dp))
         Label("Player", Paper.copy(alpha = 0.6f))
         Spacer(Modifier.height(6.dp))
-        ChipGrid(ORDER, who) { who = it }
+        ChipGrid(meta.players, who) { who = it }
         Spacer(Modifier.height(10.dp))
         TaigaInput(note, { note = it }, "Optional note (e.g. 6+1 snipe, clutch)")
         Spacer(Modifier.height(10.dp))
@@ -270,7 +279,7 @@ fun MatchLogDialog(
     // Draft events
     val draftEvents = remember { mutableStateListOf<MatchEvent>() }
     var evKind by remember { mutableStateOf(meta.eventKinds.first()) }
-    var evWho by remember { mutableStateOf(who ?: ORDER.first()) }
+    var evWho by remember { mutableStateOf(who?.takeIf { it in meta.players } ?: meta.players.first()) }
     var evTarget by remember { mutableStateOf("") }
     var evNote by remember { mutableStateOf("") }
 
@@ -284,6 +293,7 @@ fun MatchLogDialog(
                 .background(Black)
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp, vertical = 20.dp),
         ) {
@@ -311,9 +321,12 @@ fun MatchLogDialog(
                         .padding(14.dp),
                 ) {
                     Column {
-                        BasicText(
-                            if (gameKey == "pool") "AUTO-LOG ON BLOOB.IO →" else "WATCH LUDO KING (OVERLAY + OCR) →",
-                            style = sans(800, 13.sp, Orange, tracking = 0.8.sp),
+                        ArrowLabel(
+                            if (gameKey == "pool") "AUTO-LOG ON BLOOB.IO" else "WATCH LUDO KING",
+                            Dir.NE,
+                            sans(800, 13.sp, Orange, tracking = 0.8.sp),
+                            Orange,
+                            20.dp,
                         )
                         Spacer(Modifier.height(4.dp))
                         BasicText(
@@ -356,7 +369,7 @@ fun MatchLogDialog(
                                     .pointerInput(p) {
                                         detectTapGestures {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            if (sel) ranked.remove(p) else ranked.add(p)
+                                            if (p in ranked) ranked.remove(p) else ranked.add(p)
                                         }
                                     }
                                     .padding(vertical = 14.dp),
@@ -364,7 +377,7 @@ fun MatchLogDialog(
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     BasicText(
-                                        if (sel) "#${pos + 1}" else "—",
+                                        if (sel) "#${pos + 1}" else if (ranked.size == STAND.size - 1) "#${STAND.size}" else "—",
                                         style = sans(800, 18.sp, if (sel) Black else Paper.copy(alpha = 0.5f)),
                                     )
                                     BasicText(p, style = sans(700, 11.sp, if (sel) Black else Paper, tracking = 0.6.sp))
@@ -392,7 +405,7 @@ fun MatchLogDialog(
                                 Modifier
                                     .weight(1f)
                                     .pointerInput(p) {
-                                        detectTapGestures { activePlayers[p] = !on }
+                                        detectTapGestures { activePlayers[p] = activePlayers[p] != true }
                                     },
                             ) {
                                 BasicText(p, style = sans(800, 16.sp, if (on) Paper else Paper.copy(alpha = 0.35f)))
@@ -402,13 +415,13 @@ fun MatchLogDialog(
                                 )
                             }
                             if (on) {
-                                StepBtn("−") { if (v > 0) counts[p] = v - 1 }
+                                StepBtn("−") { val c = counts[p] ?: 0; if (c > 0) counts[p] = c - 1 }
                                 BasicText(
                                     "$v",
                                     Modifier.width(46.dp),
                                     style = sans(300, 28.sp, Paper, tracking = (-1).sp).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
                                 )
-                                StepBtn("+") { counts[p] = v + 1 }
+                                StepBtn("+") { counts[p] = (counts[p] ?: 0) + 1 }
                             }
                         }
                     }
@@ -421,9 +434,9 @@ fun MatchLogDialog(
                         Column(Modifier.weight(1f)) {
                             BasicText("PLAYER A", style = sans(700, 10.sp, Paper.copy(alpha = 0.6f)))
                             Spacer(Modifier.height(6.dp))
-                            ChipGrid(ORDER, playerA) {
+                            ChipGrid(meta.players, playerA) {
                                 playerA = it
-                                if (playerB == it) playerB = ORDER.first { n -> n != it }
+                                if (playerB == it) playerB = meta.players.first { n -> n != it }
                                 h2hWinner = playerA
                             }
                         }
@@ -431,7 +444,7 @@ fun MatchLogDialog(
                     Spacer(Modifier.height(10.dp))
                     BasicText("PLAYER B", style = sans(700, 10.sp, Paper.copy(alpha = 0.6f)))
                     Spacer(Modifier.height(6.dp))
-                    ChipGrid(ORDER.filter { it != playerA }, playerB) {
+                    ChipGrid(meta.players.filter { it != playerA }, playerB) {
                         playerB = it
                         if (h2hWinner != playerA && h2hWinner != "DRAW") h2hWinner = playerB
                     }
@@ -458,7 +471,7 @@ fun MatchLogDialog(
                                     .background(if (sel) Orange else Color.Transparent)
                                     .pointerInput(p) {
                                         detectTapGestures {
-                                            if (sel && winners.size > 1) winners.remove(p) else if (!sel) winners.add(p)
+                                            if (p in winners) { if (winners.size > 1) winners.remove(p) } else winners.add(p)
                                         }
                                     }
                                     .padding(vertical = 12.dp),
@@ -482,11 +495,11 @@ fun MatchLogDialog(
             Spacer(Modifier.height(8.dp))
             BasicText("WHO", style = sans(700, 10.sp, Paper.copy(alpha = 0.6f), tracking = 0.8.sp))
             Spacer(Modifier.height(6.dp))
-            ChipGrid(ORDER, evWho) { evWho = it }
+            ChipGrid(meta.players, evWho) { evWho = it }
             Spacer(Modifier.height(8.dp))
             BasicText("TARGET (OPTIONAL)", style = sans(700, 10.sp, Paper.copy(alpha = 0.6f), tracking = 0.8.sp))
             Spacer(Modifier.height(6.dp))
-            ChipGrid(listOf("NONE") + ORDER.filter { it != evWho }, evTarget.ifBlank { "NONE" }) {
+            ChipGrid(listOf("NONE") + meta.players.filter { it != evWho }, evTarget.ifBlank { "NONE" }) {
                 evTarget = if (it == "NONE") "" else it
             }
             Spacer(Modifier.height(8.dp))
@@ -539,7 +552,7 @@ fun MatchLogDialog(
 
             Spacer(Modifier.height(24.dp))
             val canSave = when (meta.mode) {
-                ScoreMode.RANKED_4 -> ranked.size >= 2
+                ScoreMode.RANKED_4 -> ranked.size >= STAND.size - 1
                 ScoreMode.PLAYER_TALLY -> activePlayers.values.any { it } && (counts.values.sum() > 0 || draftEvents.isNotEmpty())
                 ScoreMode.HEAD_TO_HEAD -> true
                 ScoreMode.WINNER_ONLY -> winners.isNotEmpty()
@@ -637,12 +650,13 @@ fun MatchLogDialog(
 
 @Composable
 private fun StepBtn(label: String, onClick: () -> Unit) {
+    val latest by rememberUpdatedState(onClick)
     Box(
         Modifier
             .width(36.dp)
             .height(36.dp)
             .border(1.dp, Paper.copy(alpha = 0.4f))
-            .pointerInput(label) { detectTapGestures { onClick() } },
+            .pointerInput(label) { detectTapGestures { latest() } },
         contentAlignment = Alignment.Center,
     ) {
         BasicText(label, style = sans(700, 18.sp, Paper))
@@ -651,6 +665,7 @@ private fun StepBtn(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun ChipGrid(items: List<String>, selected: String, onSelect: (String) -> Unit) {
+    val latest by rememberUpdatedState(onSelect)
     val rows = items.chunked(3)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rows.forEach { row ->
@@ -662,7 +677,7 @@ private fun ChipGrid(items: List<String>, selected: String, onSelect: (String) -
                             .weight(1f)
                             .border(1.dp, if (on) Orange else Paper.copy(alpha = 0.35f))
                             .background(if (on) Orange else Color.Transparent)
-                            .pointerInput(item) { detectTapGestures { onSelect(item) } }
+                            .pointerInput(item) { detectTapGestures { latest(item) } }
                             .padding(vertical = 9.dp, horizontal = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {

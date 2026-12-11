@@ -47,7 +47,7 @@ class LudoWatcherService : Service() {
         private const val CHANNEL_ID = "taiga_ludo_watcher"
         private const val NOTIF_ID = 4102
         private const val SCAN_INTERVAL_MS = 3000L
-        private const val LOG_COOLDOWN_MS = 30_000L
+        private const val MISSES_TO_REARM = 2
 
         @Volatile
         var isRunning: Boolean = false
@@ -67,8 +67,11 @@ class LudoWatcherService : Service() {
     private var who: String = "ARYR"
     private var capW = 720
     private var capH = 1280
-    private var lastLoggedAt = 0L
     private var scanning = false
+
+    // One results screen is logged once. The watcher re-arms only after the screen has gone.
+    private var armed = true
+    private var misses = 0
 
     private val scanLoop = object : Runnable {
         override fun run() {
@@ -257,8 +260,12 @@ class LudoWatcherService : Service() {
     private fun captureAndOcr(force: Boolean = false) {
         if (scanning) return
         val reader = imageReader ?: return
-        val now = System.currentTimeMillis()
-        if (!force && now - lastLoggedAt < LOG_COOLDOWN_MS) return
+        // TAIGA's own pages carry names and ranks too: never read them
+        if (AppVisibility.visible) {
+            if (force) statusLabel?.text = "OPEN LUDO KING FIRST"
+            if (force) handler.postDelayed({ statusLabel?.text = "TAIGA · LUDO" }, 2000L)
+            return
+        }
 
         val image = reader.acquireLatestImage() ?: return
         scanning = true
@@ -290,13 +297,13 @@ class LudoWatcherService : Service() {
             .addOnSuccessListener { visionText ->
                 val res = LudoOcrParser.parse(applicationContext, visionText)
                 if (res != null) {
+                    misses = 0
                     val ts = System.currentTimeMillis()
-                    if (force || ts - lastLoggedAt >= LOG_COOLDOWN_MS) {
-                        lastLoggedAt = ts
+                    if (armed) {
+                        armed = false
                         val match = LoggedMatch(
                             id = ts,
                             game = "ludo",
-                            title = "Ludo King",
                             scores = ludoPointsForOrder(res.order),
                             order = res.order,
                             winner = res.order.first(),
@@ -307,10 +314,19 @@ class LudoWatcherService : Service() {
                         )
                         QuickMatchLogger.log(applicationContext, who, match)
                         statusLabel?.text = "LOGGED ${res.order.first()}"
+                    } else if (force) {
+                        statusLabel?.text = "ALREADY LOGGED"
+                        handler.postDelayed({ statusLabel?.text = "TAIGA · LUDO" }, 2000L)
                     }
-                } else if (force) {
-                    statusLabel?.text = "NO RESULT SCREEN"
-                    handler.postDelayed({ statusLabel?.text = "TAIGA · LUDO" }, 2000L)
+                } else {
+                    if (++misses >= MISSES_TO_REARM) {
+                        armed = true
+                        if (statusLabel?.text?.startsWith("LOGGED") == true) statusLabel?.text = "TAIGA · LUDO"
+                    }
+                    if (force) {
+                        statusLabel?.text = "NO RESULT SCREEN"
+                        handler.postDelayed({ statusLabel?.text = "TAIGA · LUDO" }, 2000L)
+                    }
                 }
             }
             .addOnCompleteListener {

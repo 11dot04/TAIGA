@@ -149,7 +149,7 @@ fun App(sil: Sil, art: Art) {
         if (room == "covers") CoversRoom(onBack = { room = null }, onGame = { game = it })
         if (room == "shelf") ShelfRoom(onBack = { room = null }, onGame = { game = it }, onForReal = { forReal = true })
         story?.let { id -> StoryViewer(STORIES.first { it.id == id }) { story = null } }
-        deck?.let { k -> GameDeck(k, who, onOpen = { g -> deck = null; wipe = false; game = g }, onClose = { deck = null }) }
+        deck?.let { k -> GameDeck(k, who, matches = matches, onOpen = { g -> deck = null; wipe = false; game = g }, onClose = { deck = null }) }
         game?.let { k ->
             GameDetail(
                 key = k,

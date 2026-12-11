@@ -11,7 +11,7 @@ data class LudoScanResult(
 
 object LudoOcrParser {
     private val RESULT_KEYWORDS = listOf(
-        "winner", "congratulations", "play again", "1st", "2nd", "3rd", "4th", "rank", "home",
+        "winner", "congratulations", "play again", "1st", "2nd", "3rd", "4th",
     )
 
     fun parse(ctx: Context, visionText: Text): LudoScanResult? {
@@ -34,7 +34,8 @@ object LudoOcrParser {
             }
         }
 
-        if (ordered.size < 2) return null
+        // three finishers fix the fourth; fewer than that and the order would be guesswork
+        if (ordered.size < STAND.size - 1) return null
 
         val fullOrder = ordered + STAND.filter { it !in ordered }
         val events = mutableListOf(

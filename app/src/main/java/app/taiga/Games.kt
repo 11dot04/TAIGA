@@ -116,14 +116,6 @@ fun GamesScreen(
             ) {
                 BasicText("LUDO WATCHER", style = sans(800, 10.sp, Paper, tracking = 0.8.sp), maxLines = 1)
             }
-            Box(
-                Modifier.weight(0.8f).clip(RoundedCornerShape(12.dp)).background(Stone)
-                    .pointerInput(Unit) { detectTapGestures { onLog("pool") } }
-                    .padding(vertical = 11.dp, horizontal = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText("+ LOG", style = sans(800, 10.sp, Black, tracking = 0.8.sp), maxLines = 1)
-            }
         }
 
         // Your record, up front
