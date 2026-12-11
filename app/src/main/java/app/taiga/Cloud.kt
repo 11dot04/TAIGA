@@ -4,6 +4,7 @@ import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 
@@ -86,5 +87,86 @@ object Cloud {
 
     fun setFree(name: String, days: Set<String>) {
         db.collection("free").document(name).set(mapOf("days" to days.sorted()))
+    }
+
+    /** Live logged matches, newest first. Returns a function that stops listening. */
+    fun listenMatches(onChange: (List<LoggedMatch>) -> Unit): () -> Unit {
+        val r = db.collection("matches").orderBy("at", Query.Direction.DESCENDING).addSnapshotListener { s, _ ->
+            if (s != null) onChange(
+                s.documents.mapNotNull { d ->
+                    val id = d.id.toLongOrNull() ?: return@mapNotNull null
+                    val scores = (d.get("scores") as? Map<*, *>)?.entries?.associate {
+                        it.key.toString() to ((it.value as? Number)?.toInt() ?: 0)
+                    } ?: emptyMap()
+                    val order = (d.get("order") as? List<*>)?.map { it.toString() } ?: emptyList()
+                    val events = (d.get("events") as? List<*>)?.mapNotNull { raw ->
+                        val m = raw as? Map<*, *> ?: return@mapNotNull null
+                        MatchEvent(
+                            id = m["id"]?.toString() ?: "",
+                            kind = m["kind"]?.toString() ?: "",
+                            who = m["who"]?.toString() ?: "",
+                            target = m["target"]?.toString() ?: "",
+                            note = m["note"]?.toString() ?: "",
+                            at = (m["at"] as? Number)?.toLong() ?: id,
+                        )
+                    } ?: emptyList()
+                    LoggedMatch(
+                        id = id,
+                        game = d.getString("game") ?: "",
+                        title = d.getString("title") ?: "",
+                        date = d.getString("date") ?: "",
+                        whenLabel = d.getString("whenLabel") ?: "",
+                        scores = scores,
+                        order = order,
+                        winner = d.getString("winner") ?: "",
+                        margin = d.getString("margin") ?: "",
+                        notes = d.getString("notes") ?: "",
+                        events = events,
+                        source = d.getString("source") ?: "manual",
+                        by = d.getString("by") ?: "",
+                        at = d.getLong("at") ?: id,
+                    )
+                },
+            )
+        }
+        return { r.remove() }
+    }
+
+    private fun eventMap(e: MatchEvent) = mapOf(
+        "id" to e.id,
+        "kind" to e.kind,
+        "who" to e.who,
+        "target" to e.target,
+        "note" to e.note,
+        "at" to e.at,
+    )
+
+    fun addMatch(m: LoggedMatch) {
+        db.collection("matches").document(m.id.toString()).set(
+            mapOf(
+                "game" to m.game,
+                "title" to m.title,
+                "date" to m.date,
+                "whenLabel" to m.whenLabel,
+                "scores" to m.scores,
+                "order" to m.order,
+                "winner" to m.winner,
+                "margin" to m.margin,
+                "notes" to m.notes,
+                "events" to m.events.map(::eventMap),
+                "source" to m.source,
+                "by" to m.by,
+                "at" to m.at,
+            ),
+        )
+    }
+
+    fun appendMatchEvent(matchId: Long, event: MatchEvent) {
+        db.collection("matches").document(matchId.toString())
+            .update("events", FieldValue.arrayUnion(eventMap(event)))
+    }
+
+    fun removeMatch(id: Long) {
+        db.collection("matches").document(id.toString()).delete()
     }
 }

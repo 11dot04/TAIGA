@@ -1,0 +1,366 @@
+package app.taiga
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class MatchEvent(
+    val id: String,
+    val kind: String,
+    val who: String,
+    val target: String = "",
+    val note: String = "",
+    val at: Long = System.currentTimeMillis(),
+)
+
+data class LoggedMatch(
+    val id: Long,
+    val game: String,
+    val title: String = "",
+    val date: String = todayIso(),
+    val whenLabel: String = nowLabel(),
+    val scores: Map<String, Int> = emptyMap(),
+    val order: List<String> = emptyList(),
+    val winner: String = "",
+    val margin: String = "",
+    val notes: String = "",
+    val events: List<MatchEvent> = emptyList(),
+    val source: String = "manual",
+    val by: String = "",
+    val at: Long = id,
+)
+
+enum class ScoreMode {
+    RANKED_4,     // 4-way finishing order (Ludo: 1st=4, 2nd=2, 3rd=1, 4th=0)
+    PLAYER_TALLY, // Per-player integer tally (Pool frames, Bingo rounds, RPS wins, F1 races, Among Us impostor wins)
+    HEAD_TO_HEAD, // Two players + winner + optional margin/score (Cricket, PFL, Duel)
+    WINNER_ONLY,  // Pick winner(s) + optional season/tourney note (Hand cricket, Digit war)
+}
+
+data class GameMeta(
+    val key: String,
+    val name: String,
+    val unitLabel: String,
+    val mode: ScoreMode,
+    val eventKinds: List<String>,
+    val players: List<String> = ORDER,
+)
+
+val GAME_META = listOf(
+    GameMeta("ludo", "Ludo", "Matchday", ScoreMode.RANKED_4, listOf("Capture", "Snipe 6+1", "Home Run", "Base Lock", "Win"), STAND),
+    GameMeta("pool", "Cutthroat Pool", "Frames", ScoreMode.PLAYER_TALLY, listOf("Frame Win", "8-Ball Pot", "Clearance", "Scratch", "Foul")),
+    GameMeta("bingo", "Bingo", "Rounds won", ScoreMode.PLAYER_TALLY, listOf("Line", "Full House", "Missed Call"), listOf("ARYR", "ARYK", "NIKK")),
+    GameMeta("rps", "Rock Paper Scissors", "Wins", ScoreMode.PLAYER_TALLY, listOf("Rock", "Paper", "Scissors", "Streak"), listOf("ARYR", "ARYK", "NIKK")),
+    GameMeta("cricket", "Real Cricket", "Match", ScoreMode.HEAD_TO_HEAD, listOf("Wicket", "Six", "Fifty", "Win"), listOf("ARYR", "ARYK", "NIKK")),
+    GameMeta("race1", "F1", "Races won", ScoreMode.PLAYER_TALLY, listOf("P1", "Pole", "Fastest Lap", "Overtake", "DNF"), listOf("ARYR", "ARYK", "NIKK")),
+    GameMeta("among", "Among Us", "Impostor wins", ScoreMode.PLAYER_TALLY, listOf("Impostor Win", "Crew Win", "Wrong Eject", "Clutch")),
+    GameMeta("pfl", "Pen fight", "Match / Title", ScoreMode.HEAD_TO_HEAD, listOf("Knockout", "Ring Out", "Leg Win", "Draw")),
+    GameMeta("handc", "Hand cricket", "Tourney / Win", ScoreMode.WINNER_ONLY, listOf("Six", "Out", "Fifty", "Win")),
+    GameMeta("duel", "Duel series", "Fixture", ScoreMode.HEAD_TO_HEAD, listOf("Pistol Round", "Sniper Round", "Clutch", "Fixture Win"), listOf("ARYR", "ARYK")),
+    GameMeta("digit", "Digit war", "Title / Bout", ScoreMode.WINNER_ONLY, listOf("Pin", "Win")),
+).associateBy { it.key }
+
+fun todayIso(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+fun nowLabel(): String = SimpleDateFormat("d MMM, HH:mm", Locale.US).format(Date())
+
+fun ludoPointsForOrder(order: List<String>): Map<String, Int> {
+    val pts = listOf(4, 2, 1, 0)
+    return order.mapIndexed { idx, p -> p to (pts.getOrElse(idx) { 0 }) }.toMap()
+}
+
+// ───────── Player aliases for auto-loggers ─────────
+
+object AliasStore {
+    private const val PREF = "taiga_aliases"
+
+    fun getAliases(ctx: Context, source: String): Map<String, String> {
+        val p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val raw = p.getString(source, null)
+        if (raw != null) {
+            val out = mutableMapOf<String, String>()
+            runCatching {
+                val o = JSONObject(raw)
+                o.keys().forEach { k -> out[k] = o.getString(k) }
+            }
+            if (out.isNotEmpty()) return out
+        }
+        return ORDER.associateWith { it }
+    }
+
+    fun saveAliases(ctx: Context, source: String, map: Map<String, String>) {
+        val o = JSONObject()
+        map.forEach { (player, alias) -> o.put(player, alias.trim().ifBlank { player }) }
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString(source, o.toString()).apply()
+    }
+
+    /** Maps an observed in-game name back to one of the 4 TAIGA players, or null. */
+    fun resolvePlayer(ctx: Context, source: String, observed: String): String? {
+        val clean = observed.trim().lowercase()
+        if (clean.isBlank()) return null
+        val aliases = getAliases(ctx, source)
+        aliases.entries.firstOrNull { (player, alias) ->
+            val a = alias.trim().lowercase()
+            clean == player.lowercase() || clean == a || (a.length >= 3 && clean.contains(a))
+        }?.let { return it.key }
+        return ORDER.firstOrNull { clean.contains(it.lowercase()) }
+    }
+}
+
+// ───────── Local JSON store + Repo abstraction ─────────
+
+class MatchStore(ctx: Context) {
+    private val p = ctx.getSharedPreferences("taiga_matches", Context.MODE_PRIVATE)
+
+    fun load(): List<LoggedMatch> {
+        val raw = p.getString("list", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i -> decodeMatch(arr.optJSONObject(i)) }
+        }.getOrDefault(emptyList())
+    }
+
+    fun save(list: List<LoggedMatch>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(encodeMatch(it)) }
+        p.edit().putString("list", arr.toString()).apply()
+    }
+
+    private fun encodeMatch(m: LoggedMatch): JSONObject = JSONObject().apply {
+        put("id", m.id)
+        put("game", m.game)
+        put("title", m.title)
+        put("date", m.date)
+        put("whenLabel", m.whenLabel)
+        put("scores", JSONObject().apply { m.scores.forEach { (k, v) -> put(k, v) } })
+        put("order", JSONArray().apply { m.order.forEach { put(it) } })
+        put("winner", m.winner)
+        put("margin", m.margin)
+        put("notes", m.notes)
+        put("events", JSONArray().apply {
+            m.events.forEach { e ->
+                put(JSONObject().apply {
+                    put("id", e.id)
+                    put("kind", e.kind)
+                    put("who", e.who)
+                    put("target", e.target)
+                    put("note", e.note)
+                    put("at", e.at)
+                })
+            }
+        })
+        put("source", m.source)
+        put("by", m.by)
+        put("at", m.at)
+    }
+
+    private fun decodeMatch(o: JSONObject?): LoggedMatch? {
+        if (o == null) return null
+        val id = o.optLong("id", 0L)
+        if (id == 0L) return null
+        val scoresObj = o.optJSONObject("scores")
+        val scores = mutableMapOf<String, Int>()
+        scoresObj?.keys()?.forEach { k -> scores[k] = scoresObj.optInt(k, 0) }
+        val orderArr = o.optJSONArray("order")
+        val order = if (orderArr != null) (0 until orderArr.length()).map { orderArr.getString(it) } else emptyList()
+        val evArr = o.optJSONArray("events")
+        val events = if (evArr != null) {
+            (0 until evArr.length()).mapNotNull { i ->
+                val e = evArr.optJSONObject(i) ?: return@mapNotNull null
+                MatchEvent(
+                    id = e.optString("id", "${id}_$i"),
+                    kind = e.optString("kind", ""),
+                    who = e.optString("who", ""),
+                    target = e.optString("target", ""),
+                    note = e.optString("note", ""),
+                    at = e.optLong("at", id),
+                )
+            }
+        } else emptyList()
+        return LoggedMatch(
+            id = id,
+            game = o.optString("game", ""),
+            title = o.optString("title", ""),
+            date = o.optString("date", todayIso()),
+            whenLabel = o.optString("whenLabel", ""),
+            scores = scores,
+            order = order,
+            winner = o.optString("winner", ""),
+            margin = o.optString("margin", ""),
+            notes = o.optString("notes", ""),
+            events = events,
+            source = o.optString("source", "manual"),
+            by = o.optString("by", ""),
+            at = o.optLong("at", id),
+        )
+    }
+}
+
+interface MatchRepo {
+    fun listen(onChange: (List<LoggedMatch>) -> Unit): () -> Unit
+    fun add(match: LoggedMatch)
+    fun appendEvent(matchId: Long, event: MatchEvent)
+    fun remove(matchId: Long)
+}
+
+class LocalMatchRepo(ctx: Context, private val who: String) : MatchRepo {
+    private val store = MatchStore(ctx)
+    private var list = store.load()
+    private var cb: (List<LoggedMatch>) -> Unit = {}
+
+    private fun push() {
+        store.save(list)
+        cb(list)
+    }
+
+    override fun listen(onChange: (List<LoggedMatch>) -> Unit): () -> Unit {
+        cb = onChange
+        onChange(list)
+        return { cb = {} }
+    }
+
+    override fun add(match: LoggedMatch) {
+        val m = if (match.by.isBlank()) match.copy(by = who) else match
+        list = listOf(m) + list.filterNot { it.id == m.id }
+        push()
+    }
+
+    override fun appendEvent(matchId: Long, event: MatchEvent) {
+        list = list.map { m ->
+            if (m.id == matchId) m.copy(events = m.events + event) else m
+        }
+        push()
+    }
+
+    override fun remove(matchId: Long) {
+        list = list.filterNot { it.id == matchId }
+        push()
+    }
+}
+
+class CloudMatchRepo(private val ctx: Context, private val who: String) : MatchRepo {
+    private val store = MatchStore(ctx)
+
+    override fun listen(onChange: (List<LoggedMatch>) -> Unit): () -> Unit {
+        // Emit cached local matches immediately while Firestore connects.
+        onChange(store.load())
+        return Cloud.listenMatches { remote ->
+            store.save(remote)
+            onChange(remote)
+        }
+    }
+
+    override fun add(match: LoggedMatch) {
+        val m = if (match.by.isBlank()) match.copy(by = who) else match
+        Cloud.addMatch(m)
+    }
+
+    override fun appendEvent(matchId: Long, event: MatchEvent) {
+        Cloud.appendMatchEvent(matchId, event)
+    }
+
+    override fun remove(matchId: Long) {
+        Cloud.removeMatch(matchId)
+    }
+}
+
+/**
+ * Helper for background services (like LudoWatcherService) to log a match directly
+ * to Firestore (if verified/signed in) and local cache.
+ */
+object QuickMatchLogger {
+    fun log(ctx: Context, who: String, match: LoggedMatch) {
+        val store = MatchStore(ctx)
+        val current = store.load()
+        val m = if (match.by.isBlank()) match.copy(by = who) else match
+        store.save(listOf(m) + current.filterNot { it.id == m.id })
+        if (Cloud.available(ctx)) {
+            Cloud.addMatch(m)
+        }
+    }
+}
+
+// ───────── Live aggregation into GAMES, POOL, Ludo ─────────
+
+fun liveGames(logged: List<LoggedMatch>): List<GameDef> {
+    if (logged.isEmpty()) return GAMES
+    val byGame = logged.groupBy { it.game }
+    return GAMES.map { g ->
+        val extra = byGame[g.key].orEmpty()
+        if (extra.isEmpty()) return@map g
+        val merged = g.v.toMutableMap()
+        var deltaTotal = 0
+        when (g.key) {
+            "ludo" -> {
+                extra.forEach { m ->
+                    val pts = if (m.order.isNotEmpty()) ludoPointsForOrder(m.order) else m.scores
+                    pts.forEach { (p, s) -> merged[p] = (merged[p] ?: 0) + s }
+                    deltaTotal += 1
+                }
+            }
+            "pool" -> {
+                extra.forEach { m ->
+                    m.scores.forEach { (p, s) ->
+                        merged[p] = (merged[p] ?: 0) + s
+                        deltaTotal += s
+                    }
+                }
+            }
+            else -> {
+                extra.forEach { m ->
+                    if (m.scores.isNotEmpty()) {
+                        m.scores.forEach { (p, s) ->
+                            merged[p] = (merged[p] ?: 0) + s
+                            deltaTotal += s
+                        }
+                    } else if (m.winner.isNotBlank()) {
+                        val winners = m.winner.split("&", ",").map { it.trim() }.filter { it in ORDER }
+                        winners.forEach { w -> merged[w] = (merged[w] ?: 0) + 1 }
+                        deltaTotal += 1
+                    }
+                }
+            }
+        }
+        GameDef(g.key, g.name, g.unit, g.total + deltaTotal, g.noun, g.cup, g.slot, merged, g.school)
+    }
+}
+
+fun livePool(logged: List<LoggedMatch>): List<Sess> {
+    val extra = logged.filter { it.game == "pool" }.sortedBy { it.at }
+    if (extra.isEmpty()) return POOL
+    return POOL + extra.map { m ->
+        Sess(m.date, ORDER.map { p -> m.scores[p] })
+    }
+}
+
+fun liveLudo(base: Ludo, logged: List<LoggedMatch>): Ludo {
+    val extra = logged.filter { it.game == "ludo" && it.order.size >= 2 }.sortedBy { it.at }
+    if (extra.isEmpty()) return base
+    val md = base.md.toMutableList()
+    val res = base.res.mapValues { it.value.toMutableList() }.toMutableMap()
+    val cum = base.cum.mapValues { it.value.toMutableList() }.toMutableMap()
+
+    extra.forEachIndexed { idx, m ->
+        val pts = ludoPointsForOrder(m.order)
+        val totals = STAND.associateWith { p -> (cum[p]?.lastOrNull() ?: 0) + (pts[p] ?: 0) }
+        val overall = STAND.sortedByDescending { totals[it] ?: 0 }
+        STAND.forEach { p ->
+            val rank = m.order.indexOf(p).let { if (it >= 0) it + 1 else 4 }
+            res.getOrPut(p) { mutableListOf() }.add(rank)
+            cum.getOrPut(p) { mutableListOf() }.add(totals[p] ?: 0)
+        }
+        val num = base.md.size + idx + 1
+        md.add(
+            Md(
+                t = m.title.ifBlank { "Matchday $num" },
+                x = m.notes.ifBlank { "Logged via ${m.source}." },
+                whenS = m.whenLabel.ifBlank { m.date },
+                order = m.order,
+                overall = overall,
+            ),
+        )
+    }
+    return Ludo(md, res, cum)
+}

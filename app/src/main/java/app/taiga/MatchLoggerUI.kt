@@ -1,0 +1,701 @@
+package app.taiga
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+@Composable
+fun MatchHistorySection(
+    gameKey: String,
+    matches: List<LoggedMatch>,
+    repo: MatchRepo?,
+    onLogNew: () -> Unit,
+    onAutoLaunch: (() -> Unit)? = null,
+    autoLabel: String = "AUTO-LOG",
+) {
+    val gameMatches = matches.filter { it.game == gameKey }.sortedByDescending { it.at }
+    var addingEventTo by remember { mutableStateOf<Long?>(null) }
+
+    Sec(Black) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+            Head("Match", "log", Paper, 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onAutoLaunch != null) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .border(1.5.dp, Orange, RoundedCornerShape(50))
+                            .pointerInput(gameKey) { detectTapGestures { onAutoLaunch() } }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                    ) {
+                        BasicText(autoLabel, style = sans(800, 11.sp, Orange, tracking = 1.sp))
+                    }
+                }
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Orange)
+                        .pointerInput(gameKey) { detectTapGestures { onLogNew() } }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                ) {
+                    BasicText("+ LOG", style = sans(800, 11.sp, Black, tracking = 1.sp))
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        if (gameMatches.isEmpty()) {
+            BasicText(
+                "No live matches logged yet. Tap + LOG to record a score or match events.",
+                style = sans(400, 14.sp, Paper.copy(alpha = 0.6f), line = 20.sp),
+            )
+        } else {
+            gameMatches.forEach { m ->
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.22f)))
+                Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            val badge = when (m.source) {
+                                "bloob.io" -> " · BLOOB.IO"
+                                "ludo_king" -> " · LUDO KING"
+                                else -> ""
+                            }
+                            BasicText(
+                                (m.whenLabel.ifBlank { m.date } + badge).uppercase(),
+                                style = sans(700, 10.sp, Orange, tracking = 1.sp),
+                            )
+                            if (m.title.isNotBlank()) {
+                                Spacer(Modifier.height(3.dp))
+                                BasicText(m.title, style = sans(800, 18.sp, Paper, tracking = (-0.3).sp))
+                            }
+                        }
+                        if (repo != null) {
+                            BasicText(
+                                "+ EVENT",
+                                Modifier
+                                    .pointerInput(m.id) {
+                                        detectTapGestures {
+                                            addingEventTo = if (addingEventTo == m.id) null else m.id
+                                        }
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = sans(700, 10.sp, Paper.copy(alpha = 0.75f), tracking = 0.8.sp),
+                            )
+                            BasicText(
+                                "✕",
+                                Modifier
+                                    .pointerInput(m.id) { detectTapGestures { repo.remove(m.id) } }
+                                    .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+                                style = sans(700, 12.sp, Paper.copy(alpha = 0.45f)),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    if (m.order.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            m.order.forEachIndexed { idx, p ->
+                                Column(Modifier.weight(1f)) {
+                                    BasicText("${idx + 1}", style = sans(300, 26.sp, if (idx == 0) Orange else Paper, tracking = (-1).sp))
+                                    BasicText(p, style = sans(700, 11.sp, Paper.copy(alpha = 0.85f), tracking = 0.4.sp))
+                                }
+                            }
+                        }
+                    } else if (m.scores.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            m.scores.entries.forEach { (p, v) ->
+                                Column(Modifier.weight(1f)) {
+                                    BasicText("$v", style = sans(300, 28.sp, if (p == m.winner) Orange else Paper, tracking = (-1).sp))
+                                    BasicText(p, style = sans(700, 11.sp, Paper.copy(alpha = 0.85f), tracking = 0.4.sp))
+                                }
+                            }
+                        }
+                    } else if (m.winner.isNotBlank()) {
+                        BasicText(
+                            "${m.winner} WON" + if (m.margin.isNotBlank()) " · ${m.margin}" else "",
+                            style = sans(800, 18.sp, Paper, tracking = (-0.3).sp),
+                        )
+                    }
+
+                    if (m.notes.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        BasicText(m.notes, style = sans(400, 13.sp, Paper.copy(alpha = 0.72f), line = 18.sp))
+                    }
+
+                    if (m.events.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        m.events.forEach { ev ->
+                            val targetPart = if (ev.target.isNotBlank()) " → ${ev.target}" else ""
+                            val notePart = if (ev.note.isNotBlank()) " · ${ev.note}" else ""
+                            BasicText(
+                                "• ${ev.kind.uppercase()} · ${ev.who}$targetPart$notePart",
+                                style = sans(600, 11.sp, Paper.copy(alpha = 0.75f), tracking = 0.3.sp, line = 16.sp),
+                            )
+                        }
+                    }
+
+                    if (addingEventTo == m.id && repo != null) {
+                        Spacer(Modifier.height(10.dp))
+                        InlineEventAdder(gameKey) { ev ->
+                            repo.appendEvent(m.id, ev)
+                            addingEventTo = null
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InlineEventAdder(gameKey: String, onAdd: (MatchEvent) -> Unit) {
+    val meta = GAME_META[gameKey] ?: return
+    var kind by remember { mutableStateOf(meta.eventKinds.first()) }
+    var who by remember { mutableStateOf(meta.players.first()) }
+    var note by remember { mutableStateOf("") }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .border(1.dp, Paper.copy(alpha = 0.25f))
+            .padding(12.dp),
+    ) {
+        Label("Event type", Orange)
+        Spacer(Modifier.height(6.dp))
+        ChipGrid(meta.eventKinds, kind) { kind = it }
+        Spacer(Modifier.height(10.dp))
+        Label("Player", Paper.copy(alpha = 0.6f))
+        Spacer(Modifier.height(6.dp))
+        ChipGrid(ORDER, who) { who = it }
+        Spacer(Modifier.height(10.dp))
+        TaigaInput(note, { note = it }, "Optional note (e.g. 6+1 snipe, clutch)")
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(Orange)
+                .pointerInput(Unit) {
+                    detectTapGestures {
+                        onAdd(
+                            MatchEvent(
+                                id = System.currentTimeMillis().toString(),
+                                kind = kind,
+                                who = who,
+                                note = note.trim(),
+                            ),
+                        )
+                    }
+                }
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText("APPEND EVENT", style = sans(800, 11.sp, Black, tracking = 1.sp))
+        }
+    }
+}
+
+@Composable
+fun MatchLogDialog(
+    gameKey: String,
+    who: String?,
+    repo: MatchRepo?,
+    onNeedWho: () -> Unit,
+    onAutoPool: () -> Unit,
+    onAutoLudo: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val meta = GAME_META[gameKey] ?: return
+    val haptic = LocalHapticFeedback.current
+
+    var title by remember { mutableStateOf("") }
+    var margin by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+
+    // Ranked 4 state (Ludo)
+    val ranked = remember { mutableStateListOf<String>() }
+
+    // Tally state (Pool, Bingo, RPS, F1, Among Us)
+    val counts = remember { mutableStateMapOf<String, Int>().apply { ORDER.forEach { put(it, 0) } } }
+    val activePlayers = remember {
+        mutableStateMapOf<String, Boolean>().apply {
+            ORDER.forEach { p -> put(p, p in meta.players) }
+        }
+    }
+
+    // Head-to-head state
+    var playerA by remember { mutableStateOf(meta.players.getOrElse(0) { "ARYR" }) }
+    var playerB by remember { mutableStateOf(meta.players.getOrElse(1) { "ARYK" }) }
+    var h2hWinner by remember { mutableStateOf(playerA) }
+
+    // Winner-only state
+    val winners = remember { mutableStateListOf<String>().apply { add(who ?: "ARYR") } }
+
+    // Draft events
+    val draftEvents = remember { mutableStateListOf<MatchEvent>() }
+    var evKind by remember { mutableStateOf(meta.eventKinds.first()) }
+    var evWho by remember { mutableStateOf(who ?: ORDER.first()) }
+    var evTarget by remember { mutableStateOf("") }
+    var evNote by remember { mutableStateOf("") }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Black)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 20.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                BasicText("LOG · ${meta.name.uppercase()}", style = sans(700, 12.sp, Orange, tracking = 1.4.sp))
+                BasicText(
+                    "CLOSE ✕",
+                    Modifier.pointerInput(Unit) { detectTapGestures { onDismiss() } }.padding(start = 24.dp, bottom = 8.dp),
+                    style = sans(700, 12.sp, Paper.copy(alpha = 0.6f), tracking = 1.2.sp),
+                )
+            }
+
+            if (gameKey == "pool" || gameKey == "ludo") {
+                Spacer(Modifier.height(14.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .border(1.5.dp, Orange)
+                        .pointerInput(gameKey) {
+                            detectTapGestures {
+                                onDismiss()
+                                if (gameKey == "pool") onAutoPool() else onAutoLudo()
+                            }
+                        }
+                        .padding(14.dp),
+                ) {
+                    Column {
+                        BasicText(
+                            if (gameKey == "pool") "AUTO-LOG ON BLOOB.IO →" else "WATCH LUDO KING (OVERLAY + OCR) →",
+                            style = sans(800, 13.sp, Orange, tracking = 0.8.sp),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        BasicText(
+                            if (gameKey == "pool") "Opens bloob.io inside TAIGA and watches frames & pots automatically."
+                            else "Starts a floating pill over Ludo King and reads the results screen with on-device OCR.",
+                            style = sans(400, 12.sp, Paper.copy(alpha = 0.7f), line = 17.sp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(22.dp))
+            Label("Title (optional)", Paper.copy(alpha = 0.6f))
+            Spacer(Modifier.height(6.dp))
+            TaigaInput(title, { title = it }, "e.g. Matchday 16 or Session 9")
+
+            Spacer(Modifier.height(20.dp))
+            when (meta.mode) {
+                ScoreMode.RANKED_4 -> {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Label("Tap finishing order (1st → 4th)", Orange)
+                        if (ranked.isNotEmpty()) {
+                            BasicText(
+                                "RESET",
+                                Modifier.pointerInput(Unit) { detectTapGestures { ranked.clear() } },
+                                style = sans(700, 11.sp, Paper.copy(alpha = 0.6f), tracking = 0.8.sp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        STAND.forEach { p ->
+                            val pos = ranked.indexOf(p)
+                            val sel = pos >= 0
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .border(1.5.dp, if (sel) Orange else Paper.copy(alpha = 0.4f))
+                                    .background(if (sel) Orange else Color.Transparent)
+                                    .pointerInput(p) {
+                                        detectTapGestures {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            if (sel) ranked.remove(p) else ranked.add(p)
+                                        }
+                                    }
+                                    .padding(vertical = 14.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    BasicText(
+                                        if (sel) "#${pos + 1}" else "—",
+                                        style = sans(800, 18.sp, if (sel) Black else Paper.copy(alpha = 0.5f)),
+                                    )
+                                    BasicText(p, style = sans(700, 11.sp, if (sel) Black else Paper, tracking = 0.6.sp))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ScoreMode.PLAYER_TALLY -> {
+                    Label("${meta.unitLabel} per player", Orange)
+                    Spacer(Modifier.height(10.dp))
+                    ORDER.forEach { p ->
+                        val on = activePlayers[p] == true
+                        val v = counts[p] ?: 0
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp)
+                                .border(1.dp, Paper.copy(alpha = if (on) 0.35f else 0.12f))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .pointerInput(p) {
+                                        detectTapGestures { activePlayers[p] = !on }
+                                    },
+                            ) {
+                                BasicText(p, style = sans(800, 16.sp, if (on) Paper else Paper.copy(alpha = 0.35f)))
+                                BasicText(
+                                    if (on) "PLAYED" else "SAT OUT (TAP TO INCLUDE)",
+                                    style = sans(600, 9.sp, if (on) Orange else Paper.copy(alpha = 0.35f), tracking = 0.8.sp),
+                                )
+                            }
+                            if (on) {
+                                StepBtn("−") { if (v > 0) counts[p] = v - 1 }
+                                BasicText(
+                                    "$v",
+                                    Modifier.width(46.dp),
+                                    style = sans(300, 28.sp, Paper, tracking = (-1).sp).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                                )
+                                StepBtn("+") { counts[p] = v + 1 }
+                            }
+                        }
+                    }
+                }
+
+                ScoreMode.HEAD_TO_HEAD -> {
+                    Label("Matchup", Orange)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            BasicText("PLAYER A", style = sans(700, 10.sp, Paper.copy(alpha = 0.6f)))
+                            Spacer(Modifier.height(6.dp))
+                            ChipGrid(ORDER, playerA) {
+                                playerA = it
+                                if (playerB == it) playerB = ORDER.first { n -> n != it }
+                                h2hWinner = playerA
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    BasicText("PLAYER B", style = sans(700, 10.sp, Paper.copy(alpha = 0.6f)))
+                    Spacer(Modifier.height(6.dp))
+                    ChipGrid(ORDER.filter { it != playerA }, playerB) {
+                        playerB = it
+                        if (h2hWinner != playerA && h2hWinner != "DRAW") h2hWinner = playerB
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Label("Winner", Orange)
+                    Spacer(Modifier.height(6.dp))
+                    ChipGrid(listOf(playerA, playerB, "DRAW"), h2hWinner) { h2hWinner = it }
+                    Spacer(Modifier.height(12.dp))
+                    Label("Margin / score (optional)", Paper.copy(alpha = 0.6f))
+                    Spacer(Modifier.height(6.dp))
+                    TaigaInput(margin, { margin = it }, "e.g. 10 wickets, 3–2, 2–0")
+                }
+
+                ScoreMode.WINNER_ONLY -> {
+                    Label("Winner(s)", Orange)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ORDER.forEach { p ->
+                            val sel = p in winners
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .border(1.5.dp, if (sel) Orange else Paper.copy(alpha = 0.4f))
+                                    .background(if (sel) Orange else Color.Transparent)
+                                    .pointerInput(p) {
+                                        detectTapGestures {
+                                            if (sel && winners.size > 1) winners.remove(p) else if (!sel) winners.add(p)
+                                        }
+                                    }
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                BasicText(p, style = sans(800, 13.sp, if (sel) Black else Paper))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Label("Margin / detail (optional)", Paper.copy(alpha = 0.6f))
+                    Spacer(Modifier.height(6.dp))
+                    TaigaInput(margin, { margin = it }, "e.g. Season 3, Final 3–2")
+                }
+            }
+
+            Spacer(Modifier.height(22.dp))
+            Label("Match events (optional)", Orange)
+            Spacer(Modifier.height(8.dp))
+            ChipGrid(meta.eventKinds, evKind) { evKind = it }
+            Spacer(Modifier.height(8.dp))
+            BasicText("WHO", style = sans(700, 10.sp, Paper.copy(alpha = 0.6f), tracking = 0.8.sp))
+            Spacer(Modifier.height(6.dp))
+            ChipGrid(ORDER, evWho) { evWho = it }
+            Spacer(Modifier.height(8.dp))
+            BasicText("TARGET (OPTIONAL)", style = sans(700, 10.sp, Paper.copy(alpha = 0.6f), tracking = 0.8.sp))
+            Spacer(Modifier.height(6.dp))
+            ChipGrid(listOf("NONE") + ORDER.filter { it != evWho }, evTarget.ifBlank { "NONE" }) {
+                evTarget = if (it == "NONE") "" else it
+            }
+            Spacer(Modifier.height(8.dp))
+            TaigaInput(evNote, { evNote = it }, "Event note (e.g. 6+1 snipe, 8-ball clearance)")
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, Paper.copy(alpha = 0.45f))
+                    .pointerInput(Unit) {
+                        detectTapGestures {
+                            draftEvents.add(
+                                MatchEvent(
+                                    id = "${System.currentTimeMillis()}_${draftEvents.size}",
+                                    kind = evKind,
+                                    who = evWho,
+                                    target = evTarget,
+                                    note = evNote.trim(),
+                                ),
+                            )
+                            evNote = ""
+                        }
+                    }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText("+ ADD EVENT TO MATCH", style = sans(700, 11.sp, Paper, tracking = 1.sp))
+            }
+
+            if (draftEvents.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                draftEvents.forEachIndexed { i, ev ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val tgt = if (ev.target.isNotBlank()) " → ${ev.target}" else ""
+                        val nt = if (ev.note.isNotBlank()) " · ${ev.note}" else ""
+                        BasicText("• ${ev.kind} · ${ev.who}$tgt$nt", Modifier.weight(1f), style = sans(600, 12.sp, Paper.copy(alpha = 0.85f)))
+                        BasicText("✕", Modifier.pointerInput(i) { detectTapGestures { draftEvents.removeAt(i) } }.padding(start = 10.dp), style = sans(700, 12.sp, Orange))
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Label("Match notes (optional)", Paper.copy(alpha = 0.6f))
+            Spacer(Modifier.height(6.dp))
+            TaigaInput(notes, { notes = it }, "What happened?")
+
+            Spacer(Modifier.height(24.dp))
+            val canSave = when (meta.mode) {
+                ScoreMode.RANKED_4 -> ranked.size >= 2
+                ScoreMode.PLAYER_TALLY -> activePlayers.values.any { it } && (counts.values.sum() > 0 || draftEvents.isNotEmpty())
+                ScoreMode.HEAD_TO_HEAD -> true
+                ScoreMode.WINNER_ONLY -> winners.isNotEmpty()
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(if (canSave) Orange else Paper.copy(alpha = 0.15f))
+                    .pointerInput(canSave, repo) {
+                        detectTapGestures {
+                            if (!canSave) return@detectTapGestures
+                            if (repo == null) {
+                                onNeedWho()
+                                return@detectTapGestures
+                            }
+                            val now = System.currentTimeMillis()
+                            val match = when (meta.mode) {
+                                ScoreMode.RANKED_4 -> {
+                                    val fullOrder = ranked + STAND.filter { it !in ranked }
+                                    LoggedMatch(
+                                        id = now,
+                                        game = gameKey,
+                                        title = title.trim(),
+                                        scores = ludoPointsForOrder(fullOrder),
+                                        order = fullOrder,
+                                        winner = fullOrder.first(),
+                                        notes = notes.trim(),
+                                        events = draftEvents.toList(),
+                                        by = who ?: "",
+                                    )
+                                }
+                                ScoreMode.PLAYER_TALLY -> {
+                                    val sc = ORDER.filter { activePlayers[it] == true }.associateWith { counts[it] ?: 0 }
+                                    val top = sc.maxByOrNull { it.value }?.key ?: ""
+                                    LoggedMatch(
+                                        id = now,
+                                        game = gameKey,
+                                        title = title.trim(),
+                                        scores = sc,
+                                        winner = top,
+                                        notes = notes.trim(),
+                                        events = draftEvents.toList(),
+                                        by = who ?: "",
+                                    )
+                                }
+                                ScoreMode.HEAD_TO_HEAD -> {
+                                    val sc = when (h2hWinner) {
+                                        playerA -> mapOf(playerA to 1, playerB to 0)
+                                        playerB -> mapOf(playerA to 0, playerB to 1)
+                                        else -> mapOf(playerA to 0, playerB to 0)
+                                    }
+                                    LoggedMatch(
+                                        id = now,
+                                        game = gameKey,
+                                        title = title.trim().ifBlank { "$playerA vs $playerB" },
+                                        scores = sc,
+                                        winner = h2hWinner,
+                                        margin = margin.trim(),
+                                        notes = notes.trim(),
+                                        events = draftEvents.toList(),
+                                        by = who ?: "",
+                                    )
+                                }
+                                ScoreMode.WINNER_ONLY -> {
+                                    val wStr = winners.joinToString(" & ")
+                                    LoggedMatch(
+                                        id = now,
+                                        game = gameKey,
+                                        title = title.trim(),
+                                        scores = winners.associateWith { 1 },
+                                        winner = wStr,
+                                        margin = margin.trim(),
+                                        notes = notes.trim(),
+                                        events = draftEvents.toList(),
+                                        by = who ?: "",
+                                    )
+                                }
+                            }
+                            repo.add(match)
+                            onDismiss()
+                        }
+                    }
+                    .padding(vertical = 15.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    if (repo == null) "CLAIM YOUR NAME TO SAVE" else "SAVE MATCH",
+                    style = sans(800, 13.sp, if (canSave) Black else Paper.copy(alpha = 0.4f), tracking = 1.2.sp),
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun StepBtn(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .width(36.dp)
+            .height(36.dp)
+            .border(1.dp, Paper.copy(alpha = 0.4f))
+            .pointerInput(label) { detectTapGestures { onClick() } },
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(label, style = sans(700, 18.sp, Paper))
+    }
+}
+
+@Composable
+private fun ChipGrid(items: List<String>, selected: String, onSelect: (String) -> Unit) {
+    val rows = items.chunked(3)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { item ->
+                    val on = item == selected
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .border(1.dp, if (on) Orange else Paper.copy(alpha = 0.35f))
+                            .background(if (on) Orange else Color.Transparent)
+                            .pointerInput(item) { detectTapGestures { onSelect(item) } }
+                            .padding(vertical = 9.dp, horizontal = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText(
+                            item.uppercase(),
+                            style = sans(700, 10.sp, if (on) Black else Paper, tracking = 0.5.sp),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaigaInput(value: String, onChange: (String) -> Unit, hint: String) {
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            if (value.isEmpty()) {
+                BasicText(hint, style = sans(400, 14.sp, Paper.copy(alpha = 0.35f)))
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = sans(600, 15.sp, Paper),
+                cursorBrush = SolidColor(Orange),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.35f)))
+    }
+}

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -71,15 +72,58 @@ val GAMES = listOf(
 )
 
 @Composable
-fun GamesScreen(who: String?, art: Art, active: Boolean, onOpen: (String) -> Unit, onWho: () -> Unit, onHold: (String) -> Unit = {}) {
+fun GamesScreen(
+    who: String?,
+    art: Art,
+    active: Boolean,
+    matches: List<LoggedMatch> = emptyList(),
+    onOpen: (String) -> Unit,
+    onWho: () -> Unit,
+    onHold: (String) -> Unit = {},
+    onLog: (String) -> Unit = {},
+    onAutoPool: () -> Unit = {},
+    onAutoLudo: () -> Unit = {},
+) {
     StatusIcons(dark = active)
     val haptic = LocalHapticFeedback.current
+    val games = remember(matches) { liveGames(matches) }
     Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding().verticalScroll(rememberScrollState())) {
         // The poster
         Poster(listOf("WHO", "KEEPS—", "WINNING"), Black)
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 26.dp), verticalAlignment = Alignment.Bottom) {
             BasicText("ELEVEN GAMES ON FILE. TAP A ROW\nFOR THE WHOLE RECORD.", Modifier.weight(1f), style = sans(700, 15.sp, Black, tracking = (-0.3).sp, line = 19.sp))
             BasicText("TGA", style = sans(800, 15.sp, Black, tracking = (-0.3).sp))
+        }
+
+        // Quick auto-log & match log bar
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Orange)
+                    .pointerInput(Unit) { detectTapGestures { onAutoPool() } }
+                    .padding(vertical = 11.dp, horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText("BLOOB.IO POOL", style = sans(800, 10.sp, Black, tracking = 0.8.sp), maxLines = 1)
+            }
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Black)
+                    .pointerInput(Unit) { detectTapGestures { onAutoLudo() } }
+                    .padding(vertical = 11.dp, horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText("LUDO WATCHER", style = sans(800, 10.sp, Paper, tracking = 0.8.sp), maxLines = 1)
+            }
+            Box(
+                Modifier.weight(0.8f).clip(RoundedCornerShape(12.dp)).background(Stone)
+                    .pointerInput(Unit) { detectTapGestures { onLog("pool") } }
+                    .padding(vertical = 11.dp, horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText("+ LOG", style = sans(800, 10.sp, Black, tracking = 0.8.sp), maxLines = 1)
+            }
         }
 
         // Your record, up front
@@ -92,7 +136,7 @@ fun GamesScreen(who: String?, art: Art, active: Boolean, onOpen: (String) -> Uni
         } else {
             Label("Your record · $who", Orange, Modifier.padding(horizontal = 18.dp))
             Spacer(Modifier.height(10.dp))
-            val mine = GAMES.filter { it.v.containsKey(who) }.sortedByDescending { it.v[who] }
+            val mine = games.filter { it.v.containsKey(who) }.sortedByDescending { it.v[who] }
             BrowseStrip(mine.size, 96.dp, Modifier.padding(horizontal = 18.dp)) { i ->
                 val g = mine[i]
                 val x = g.v.getValue(who)
@@ -125,7 +169,7 @@ fun GamesScreen(who: String?, art: Art, active: Boolean, onOpen: (String) -> Uni
         Spacer(Modifier.height(10.dp))
 
         var school = false
-        GAMES.forEachIndexed { i, g ->
+        games.forEachIndexed { i, g ->
             if (g.school && !school) {
                 school = true
                 Row(Modifier.padding(start = 18.dp, top = 26.dp, bottom = 10.dp)) {
@@ -191,29 +235,62 @@ private fun CatalogueRow(idx: Int, g: GameDef, who: String?, art: Art, onOpen: (
 
 /** The page for one game, without the back button, so the deck can show it as a card. */
 @Composable
-fun GameBody(key: String, who: String?, scrollable: Boolean = true) {
+fun GameBody(
+    key: String,
+    who: String?,
+    scrollable: Boolean = true,
+    matches: List<LoggedMatch> = emptyList(),
+    repo: MatchRepo? = null,
+    onLog: (String) -> Unit = {},
+    onAutoPool: () -> Unit = {},
+    onAutoLudo: () -> Unit = {},
+) {
     Column(Modifier.fillMaxSize().background(Black).verticalScroll(rememberScrollState(), enabled = scrollable)) {
         Spacer(Modifier.statusBarsPadding())
         Spacer(Modifier.height(24.dp))
         when (key) {
-            "pool" -> PoolView()
-            "ludo" -> LudoView(who)
-            "race1" -> F1View()
-            "among" -> AmongView()
+            "pool" -> PoolView(matches)
+            "ludo" -> LudoView(who, matches)
+            "race1" -> F1View(matches)
+            "among" -> AmongView(matches)
             "rps" -> RpsView()
-            "bingo" -> BingoView()
-            "cricket" -> CricketView()
+            "bingo" -> BingoView(matches)
+            "cricket" -> CricketView(matches)
             "pfl" -> PflView()
             "handc" -> HandView()
             "digit" -> DigitView()
-            "duel" -> DuelView()
+            "duel" -> DuelView(matches)
         }
+        MatchHistorySection(
+            gameKey = key,
+            matches = matches,
+            repo = repo,
+            onLogNew = { onLog(key) },
+            onAutoLaunch = when (key) {
+                "pool" -> onAutoPool
+                "ludo" -> onAutoLudo
+                else -> null
+            },
+            autoLabel = if (key == "pool") "BLOOB.IO" else "WATCH LUDO",
+        )
         Spacer(Modifier.height(96.dp))
     }
 }
 
 @Composable
-fun GameDetail(key: String, who: String?, art: Art, wipe: Boolean = true, onHold: (String) -> Unit = {}, onBack: () -> Unit) {
+fun GameDetail(
+    key: String,
+    who: String?,
+    art: Art,
+    wipe: Boolean = true,
+    matches: List<LoggedMatch> = emptyList(),
+    repo: MatchRepo? = null,
+    onLog: (String) -> Unit = {},
+    onAutoPool: () -> Unit = {},
+    onAutoLudo: () -> Unit = {},
+    onHold: (String) -> Unit = {},
+    onBack: () -> Unit,
+) {
     BackHandler(onBack = onBack)
     val haptic = LocalHapticFeedback.current
     Box(
@@ -222,8 +299,20 @@ fun GameDetail(key: String, who: String?, art: Art, wipe: Boolean = true, onHold
             detectTapGestures(onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold(key) }) { }
         },
     ) {
-        GameBody(key, who)
+        GameBody(key, who, true, matches, repo, onLog, onAutoPool, onAutoLudo)
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 18.dp, bottom = 18.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Orange)
+                .pointerInput(key) { detectTapGestures { onLog(key) } }
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+        ) {
+            BasicText("+ LOG", style = sans(800, 12.sp, Black, tracking = 1.4.sp))
+        }
         if (wipe) WipeCurtain(GAMES.firstOrNull { it.key == key }?.name ?: key)
     }
 }

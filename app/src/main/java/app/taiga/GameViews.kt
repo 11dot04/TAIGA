@@ -77,15 +77,16 @@ private fun Entry(l1: String, l2: String, name: String, text: String, ink: Color
 // ───────── Cutthroat Pool ─────────
 
 @Composable
-fun PoolView() {
-    var at by remember { mutableStateOf<Int?>(null) }
+fun PoolView(matches: List<LoggedMatch> = emptyList()) {
+    val pool = remember(matches) { livePool(matches) }
+    var at by remember(pool.size) { mutableStateOf<Int?>(null) }
     var trace by remember { mutableStateOf<Int?>(null) }
     val series = ORDER.indices.map { i ->
         var t = 0f
-        listOf(0f) + POOL.map { t += (it.v[i] ?: 0); t }
+        listOf(0f) + pool.map { t += (it.v[i] ?: 0); t }
     }
-    val max = series.maxOf { it.last() }
-    val u = at ?: POOL.size
+    val max = maxOf(1f, series.maxOf { it.last() })
+    val u = (at ?: pool.size).coerceIn(0, pool.size)
     val now = ORDER.indices.map { series[it][u] }
     val top = now.max()
     val lead = ORDER.filterIndexed { i, _ -> now[i] == top }
@@ -96,7 +97,7 @@ fun PoolView() {
     Sec(Black) {
         Head("Cutthroat", "the race", Paper)
         Spacer(Modifier.height(12.dp))
-        Body("Cutthroat is the game for three, and the only one on this list where being ahead makes you the target. Seventy-nine frames between 8 and 30 November, and ARYR won thirty-nine of them.", Paper)
+        Body("Cutthroat is the game for three, and the only one on this list where being ahead makes you the target. ${series.sumOf { it.last().toInt() }} frames across ${pool.size} sessions.", Paper)
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth()) {
             ORDER.forEachIndexed { i, n ->
@@ -110,9 +111,9 @@ fun PoolView() {
         BasicText("Tap a name to trace its line.", style = sans(700, 12.sp, Dim))
         Spacer(Modifier.height(10.dp))
         LineChart(series, hi, u, { 1f - it / max }, ticks)
-        Scrubber(u, POOL.size) { at = it }
+        Scrubber(u, pool.size) { at = it }
         BasicText(
-            if (u == 0) "Before the first frame." else "After session $u, ${dayLabel(POOL[u - 1].d).lowercase()}: ${join(lead)} ${if (lead.size > 1) "share the lead." else "leads."}",
+            if (u == 0) "Before the first frame." else "After session $u, ${dayLabel(pool[u - 1].d).lowercase()}: ${join(lead)} ${if (lead.size > 1) "share the lead." else "leads."}",
             style = sans(400, 14.sp, Paper.copy(alpha = 0.8f), line = 20.sp),
         )
     }
@@ -121,12 +122,12 @@ fun PoolView() {
     }
 
     // Every session
-    val days = POOL.map { it.d }.distinct().reversed()
+    val days = pool.map { it.d }.distinct().reversed()
     Sec(Paper) {
         Head("Every", "session", Black, 1)
         Spacer(Modifier.height(18.dp))
         days.forEach { d ->
-            val list = POOL.filter { it.d == d }
+            val list = pool.filter { it.d == d }
             val tot = ORDER.indices.map { i -> list.sumOf { it.v[i] ?: 0 } }
             val win = ORDER.filterIndexed { i, _ -> tot[i] == tot.max() }
             Spacer(Modifier.fillMaxWidth().height(2.dp).background(Black))
@@ -137,12 +138,12 @@ fun PoolView() {
                 BasicText(win.joinToString(" & "), Modifier.weight(1f), style = sans(300, 44.sp, Black, tracking = 2.sp).copy(textAlign = TextAlign.End), maxLines = 1)
             }
             list.forEachIndexed { k, s ->
-                val best = s.v.filterNotNull().max()
+                val best = s.v.filterNotNull().maxOrNull() ?: 0
                 Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.2f)))
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicText("NO. ${k + 1}", Modifier.width(46.dp), style = sans(400, 12.sp, Black))
                     s.v.forEachIndexed { i, x ->
-                        val w = x != null && x == best
+                        val w = x != null && x == best && best > 0
                         Column(Modifier.weight(1f)) {
                             BasicText(x?.toString() ?: "–", style = sans(800, 26.sp, if (w) Orange else if (x == null) Black.copy(alpha = 0.35f) else Black, tracking = (-0.8).sp))
                             BasicText(ORDER[i], style = sans(800, 9.sp, if (w) Orange else Black.copy(alpha = if (x == null) 0.4f else 1f), tracking = 0.4.sp))
@@ -159,16 +160,16 @@ fun PoolView() {
         Head("By the", "numbers", Paper, 1)
         Spacer(Modifier.height(16.dp))
         val dayWins = ORDER.map { n -> days.count { d ->
-            val list = POOL.filter { it.d == d }
+            val list = pool.filter { it.d == d }
             val tot = ORDER.indices.map { i -> list.sumOf { it.v[i] ?: 0 } }
             tot[ORDER.indexOf(n)] == tot.max()
         } }
         val rows = listOf(
-            "Frames" to ORDER.indices.map { i -> POOL.sumOf { it.v[i] ?: 0 }.toString() },
-            "Best session" to ORDER.indices.map { i -> (POOL.mapNotNull { it.v[i] }.maxOrNull() ?: 0).toString() },
-            "Per session" to ORDER.indices.map { i -> val p = POOL.mapNotNull { it.v[i] }; if (p.isEmpty()) "–" else "%.1f".format(p.sum().toFloat() / p.size) },
+            "Frames" to ORDER.indices.map { i -> pool.sumOf { it.v[i] ?: 0 }.toString() },
+            "Best session" to ORDER.indices.map { i -> (pool.mapNotNull { it.v[i] }.maxOrNull() ?: 0).toString() },
+            "Per session" to ORDER.indices.map { i -> val p = pool.mapNotNull { it.v[i] }; if (p.isEmpty()) "–" else "%.1f".format(p.sum().toFloat() / p.size) },
             "Days won" to dayWins.map { it.toString() },
-            "Sat out" to ORDER.indices.map { i -> POOL.count { it.v[i] == null }.toString() },
+            "Sat out" to ORDER.indices.map { i -> pool.count { it.v[i] == null }.toString() },
         )
         StatTable(ORDER, rows, Paper)
     }
@@ -201,18 +202,20 @@ fun StatTable(cols: List<String>, rows: List<Pair<String, List<String>>>, ink: C
 // ───────── Ludo ─────────
 
 @Composable
-fun LudoView(who: String?) {
+fun LudoView(who: String?, matches: List<LoggedMatch> = emptyList()) {
     val ctx = LocalContext.current
-    val ludo = remember { loadLudo(ctx) }
+    val ludo = remember(matches) { liveLudo(loadLudo(ctx), matches) }
     var sel by remember { mutableStateOf(if (who != null && who in STAND) who else "ARYR") }
     val hi = STAND.indexOf(sel)
-    var at by remember { mutableStateOf(14) }
+    var at by remember(ludo.md.size) { mutableStateOf(ludo.md.size - 1) }
+    val maxMd = maxOf(0, ludo.md.size - 1)
     val pts = STAND.associateWith { ludo.cum.getValue(it)[at] }
     val topN = ludo.md[at].overall[0]
+    val maxPts = maxOf(28f, ludo.cum.values.flatten().maxOrNull()?.toFloat() ?: 28f)
     Sec(Black) {
         Head("Season", "01", Paper)
         Spacer(Modifier.height(12.dp))
-        Body("Fifteen matchdays, and the top of the table came down to a single point: ARYR on 28, ARYK and NIKK on 27, AYUR on 23 and chasing.", Paper)
+        Body("${ludo.md.size} matchdays on the board. ARYR ${pts["ARYR"]}, NIKK ${pts["NIKK"]}, ARYK ${pts["ARYK"]}, AYUR ${pts["AYUR"]}.", Paper)
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth()) {
             STAND.forEachIndexed { i, n ->
@@ -238,9 +241,9 @@ fun LudoView(who: String?) {
         Spacer(Modifier.height(6.dp))
         LineChart(
             STAND.map { n -> ludo.cum.getValue(n).map { it.toFloat() } }, hi, at,
-            { 1f - it / 28f }, listOf(0f, 10f, 20f).map { it to it.toInt().toString() },
+            { 1f - it / maxPts }, listOf(0f, 10f, 20f, maxPts).distinct().map { it to it.toInt().toString() },
         )
-        Scrubber(at, 14) { at = it }
+        Scrubber(at, maxMd) { at = it }
         val md = ludo.md[at]
         BasicText(
             "Matchday ${at + 1}, ${md.whenS}: ${md.order[0]} takes the day. ${md.overall[0]} leads overall.",
@@ -332,23 +335,29 @@ fun LudoView(who: String?) {
 // ───────── F1, Among Us ─────────
 
 @Composable
-fun F1View() {
-    val rows = listOf("ARYK" to 5, "ARYR" to 4, "NIKK" to 0)
+fun F1View(matches: List<LoggedMatch> = emptyList()) {
+    val extra = remember(matches) { matches.filter { it.game == "race1" } }
+    val totals = remember(extra) {
+        val base = mutableMapOf("ARYK" to 5, "ARYR" to 4, "NIKK" to 0)
+        extra.forEach { m -> m.scores.forEach { (p, v) -> base[p] = (base[p] ?: 0) + v } }
+        base.entries.sortedByDescending { it.value }.map { it.key to it.value }
+    }
+    val topW = maxOf(1, totals.maxOfOrNull { it.second } ?: 5)
     Sec(Black) {
         Head("29", "November", Paper)
         Spacer(Modifier.height(24.dp))
-        rows.forEach { (n, w) ->
-            val g = rememberGrow(w / 5f)
+        totals.forEach { (n, w) ->
+            val g = rememberGrow(w / topW.toFloat())
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 BasicText(n, Modifier.weight(1f), style = sans(700, 14.sp, Paper, tracking = 0.6.sp))
-                BasicText("$w", style = sans(300, 56.sp, if (w == 5) Orange else Paper, tracking = (-2.5).sp, line = 58.sp))
+                BasicText("$w", style = sans(300, 56.sp, if (w == topW) Orange else Paper, tracking = (-2.5).sp, line = 58.sp))
             }
             Canvas(Modifier.fillMaxWidth().height(20.dp)) {
                 drawLine(Color(0xFF2B2B27), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 2.dp.toPx())
                 val x = (size.width - 16.dp.toPx()) * g
-                drawLine(if (w == 5) Orange else Paper, Offset(0f, size.height / 2), Offset(x, size.height / 2), 6.dp.toPx())
+                drawLine(if (w == topW) Orange else Paper, Offset(0f, size.height / 2), Offset(x, size.height / 2), 6.dp.toPx())
                 val p = Path().apply { moveTo(x, 2.dp.toPx()); lineTo(x + 16.dp.toPx(), size.height / 2); lineTo(x, size.height - 2.dp.toPx()); close() }
-                drawPath(p, if (w == 5) Orange else Paper)
+                drawPath(p, if (w == topW) Orange else Paper)
             }
             Spacer(Modifier.height(18.dp))
         }
@@ -359,7 +368,11 @@ fun F1View() {
 }
 
 @Composable
-fun AmongView() {
+fun AmongView(matches: List<LoggedMatch> = emptyList()) {
+    val extra = remember(matches) { matches.filter { it.game == "among" } }
+    val counts = remember(extra) {
+        ORDER.associateWith { p -> 1 + extra.sumOf { it.scores[p] ?: 0 } }
+    }
     Sec(Black) {
         Head("29", "November", Paper)
         Spacer(Modifier.height(28.dp))
@@ -368,7 +381,7 @@ fun AmongView() {
                 val a = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { delay(i * 120L); a.animateTo(1f, tween(500)) }
                 Column(Modifier.weight(1f).graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 30.dp.toPx() }) {
-                    BasicText("1", style = sans(300, 80.sp, Orange, tracking = (-4).sp, line = 80.sp))
+                    BasicText("${counts[n] ?: 1}", style = sans(300, 80.sp, Orange, tracking = (-4).sp, line = 80.sp))
                     BasicText(n, style = sans(700, 12.sp, Paper, tracking = 0.6.sp))
                 }
             }
@@ -485,7 +498,13 @@ private val BROUNDS = listOf(0, 1, 2, 1, 1, 2, 1, 1)
 private val BNAMES = listOf("NIKK", "ARYR", "ARYK")
 
 @Composable
-fun BingoView() {
+fun BingoView(matches: List<LoggedMatch> = emptyList()) {
+    val extra = remember(matches) { matches.filter { it.game == "bingo" } }
+    val totals = remember(extra) {
+        BNAMES.mapIndexed { k, name ->
+            BROUNDS.count { it == k } + extra.sumOf { it.scores[name] ?: 0 }
+        }
+    }
     Sec(Black) {
         Head("7", "November", Paper)
         Spacer(Modifier.height(10.dp))
@@ -527,7 +546,8 @@ fun BingoView() {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Spacer(Modifier.width(40.dp))
             BNAMES.indices.forEach { k ->
-                BasicText("${BROUNDS.count { it == k }}", Modifier.weight(1f), style = sans(300, 56.sp, if (k == 1) Orange else Black, tracking = (-2.5).sp, line = 60.sp).copy(textAlign = TextAlign.Center))
+                val maxB = totals.maxOrNull() ?: 0
+                BasicText("${totals[k]}", Modifier.weight(1f), style = sans(300, 56.sp, if (totals[k] == maxB) Orange else Black, tracking = (-2.5).sp, line = 60.sp).copy(textAlign = TextAlign.Center))
             }
         }
     }
@@ -555,13 +575,24 @@ private class Match(val a: String, val b: String, val w: String, val m: Int, val
 private val MATCHES = listOf(Match("NIKK", "ARYR", "NIKK", 10, "wickets"), Match("NIKK", "ARYK", "NIKK", 12, "runs"), Match("ARYK", "ARYR", "ARYR", 6, "runs"))
 
 @Composable
-fun CricketView() {
+fun CricketView(matches: List<LoggedMatch> = emptyList()) {
+    val allMatches = remember(matches) {
+        val extra = matches.filter { it.game == "cricket" }.map { m ->
+            val keys = m.scores.keys.toList()
+            val a = keys.getOrElse(0) { m.winner }
+            val b = keys.getOrElse(1) { "" }
+            val num = Regex("\\d+").find(m.margin)?.value?.toIntOrNull() ?: 1
+            val unit = m.margin.replace(Regex("\\d+"), "").trim().ifBlank { "win" }
+            Match(a, b, m.winner, num, unit)
+        }
+        MATCHES + extra
+    }
     Sec(Black) {
         Head("Real", "Cricket", Paper)
         Spacer(Modifier.height(12.dp))
         Body("Three matches on the phone among three players, so the table was a closed circle. NIKK beat both of them, ARYR beat ARYK by six runs, and ARYK lost twice by margins small enough to count.", Paper)
         Spacer(Modifier.height(18.dp))
-        MATCHES.forEach { m ->
+        allMatches.forEach { m ->
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
             Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -579,8 +610,8 @@ fun CricketView() {
         Head("The", "table", Black, 1)
         Spacer(Modifier.height(14.dp))
         ORDER.mapNotNull { n ->
-            val p = MATCHES.count { it.a == n || it.b == n }
-            if (p == 0) null else Triple(n, MATCHES.count { it.w == n }, p)
+            val p = allMatches.count { it.a == n || it.b == n }
+            if (p == 0) null else Triple(n, allMatches.count { it.w == n }, p)
         }.sortedByDescending { it.second }.forEach { (n, w, p) ->
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
             Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -714,7 +745,13 @@ private val DUEL = listOf(
 )
 
 @Composable
-fun DuelView() {
+fun DuelView(matches: List<LoggedMatch> = emptyList()) {
+    val allDuel = remember(matches) {
+        val extra = matches.filter { it.game == "duel" }.map { m ->
+            Fx("+", m.date, m.title, m.winner, m.margin.ifBlank { "1–0" }, m.notes)
+        }
+        DUEL + extra
+    }
     Sec(Orange) {
         Head("Seven", "to four", Black)
         Spacer(Modifier.height(12.dp))
@@ -725,7 +762,7 @@ fun DuelView() {
     Sec(Black) {
         Head("Fixture", "by fixture", Paper)
         Spacer(Modifier.height(8.dp))
-        DUEL.forEach { f ->
+        allDuel.forEach { f ->
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
             Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {

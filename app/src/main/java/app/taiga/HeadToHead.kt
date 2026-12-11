@@ -70,10 +70,10 @@ private fun ludoTally(l: Ludo, a: String, b: String): Tally {
 }
 
 /** Sessions where both played; the first of each pair is whoever took more frames. Also the frames themselves. */
-private fun poolTally(a: String, b: String): Pair<Tally, Pair<Int, Int>> {
+private fun poolTally(pool: List<Sess>, a: String, b: String): Pair<Tally, Pair<Int, Int>> {
     val ia = ORDER.indexOf(a); val ib = ORDER.indexOf(b)
     var wa = 0; var wb = 0; var d = 0; var fa = 0; var fb = 0
-    POOL.forEach { s ->
+    pool.forEach { s ->
         val va = s.v[ia]; val vb = s.v[ib]
         if (va != null && vb != null) {
             fa += va; fb += vb
@@ -94,11 +94,12 @@ private fun pflTally(a: String, b: String): Tally {
 }
 
 @Composable
-fun HeadToHeadScreen(onBack: () -> Unit) {
+fun HeadToHeadScreen(matches: List<LoggedMatch> = emptyList(), onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     StatusIcons(dark = false)
     val ctx = LocalContext.current
-    val ludo = remember { loadLudo(ctx) }
+    val ludo = remember(matches) { liveLudo(loadLudo(ctx), matches) }
+    val pool = remember(matches) { livePool(matches) }
     val haptic = LocalHapticFeedback.current
     var a by remember { mutableStateOf("ARYR") }
     var b by remember { mutableStateOf("NIKK") }
@@ -129,7 +130,7 @@ fun HeadToHeadScreen(onBack: () -> Unit) {
                 "Ludo, Season 01", a, b, lt.a, lt.b,
                 (if (lt.a >= lt.b) "$a finished ahead of $b on ${lt.a} of ${lt.total} matchdays." else "$b finished ahead of $a on ${lt.b} of ${lt.total} matchdays."),
             )
-            val (pt, fr) = poolTally(a, b)
+            val (pt, fr) = poolTally(pool, a, b)
             if (pt.total > 0) {
                 Meeting(
                     "Cutthroat Pool", a, b, pt.a, pt.b,

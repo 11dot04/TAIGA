@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -80,6 +81,18 @@ fun App(sil: Sil, art: Art) {
     var room by remember { mutableStateOf<String?>(null) }
     var pitch by remember { mutableStateOf<String?>(null) }
     var seen by remember { mutableStateOf(prefs.getStringSet("seen", emptySet()) ?: emptySet()) }
+    var logGame by remember { mutableStateOf<String?>(null) }
+    var bloobPool by remember { mutableStateOf(false) }
+    var ludoWatcher by remember { mutableStateOf(false) }
+
+    val matchRepo: MatchRepo? = remember(cloud, verified, who) {
+        if (cloud && !verified) null else if (cloud) CloudMatchRepo(ctx, who ?: "") else LocalMatchRepo(ctx, who ?: "_")
+    }
+    var matches by remember { mutableStateOf(MatchStore(ctx).load()) }
+    DisposableEffect(matchRepo) {
+        val stop = matchRepo?.listen { matches = it }
+        onDispose { stop?.invoke() }
+    }
 
     CompositionLocalProvider(LocalArt provides art) {
     Box(Modifier.fillMaxSize().background(Black)) {
@@ -102,7 +115,18 @@ fun App(sil: Sil, art: Art) {
                         onPlaylist = { playlist = true },
                         onH2H = { h2h = true },
                     )
-                    1 -> GamesScreen(who, art, active = game == null && deck == null, onOpen = { wipe = true; game = it }, onWho = { picking = true }, onHold = { deck = it })
+                    1 -> GamesScreen(
+                        who = who,
+                        art = art,
+                        active = game == null && deck == null && !bloobPool && !ludoWatcher && logGame == null,
+                        matches = matches,
+                        onOpen = { wipe = true; game = it },
+                        onWho = { picking = true },
+                        onHold = { deck = it },
+                        onLog = { logGame = it },
+                        onAutoPool = { bloobPool = true },
+                        onAutoLudo = { ludoWatcher = true },
+                    )
                     2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null })
                     3 -> MuseumScreen(
                         active = room == null && game == null && !forReal && !about && !playlist && !h2h,
@@ -126,10 +150,36 @@ fun App(sil: Sil, art: Art) {
         if (room == "shelf") ShelfRoom(onBack = { room = null }, onGame = { game = it }, onForReal = { forReal = true })
         story?.let { id -> StoryViewer(STORIES.first { it.id == id }) { story = null } }
         deck?.let { k -> GameDeck(k, who, onOpen = { g -> deck = null; wipe = false; game = g }, onClose = { deck = null }) }
-        game?.let { k -> GameDetail(k, who, art, wipe = wipe, onHold = { game = null; wipe = false; deck = it }) { game = null } }
+        game?.let { k ->
+            GameDetail(
+                key = k,
+                who = who,
+                art = art,
+                wipe = wipe,
+                matches = matches,
+                repo = matchRepo,
+                onLog = { logGame = it },
+                onAutoPool = { bloobPool = true },
+                onAutoLudo = { ludoWatcher = true },
+                onHold = { game = null; wipe = false; deck = it },
+            ) { game = null }
+        }
         if (about) AboutScreen { about = false }
         if (playlist) PlaylistScreen { playlist = false }
-        if (h2h) HeadToHeadScreen { h2h = false }
+        if (h2h) HeadToHeadScreen(matches = matches) { h2h = false }
+        if (bloobPool) BloobPoolScreen(who = who, repo = matchRepo, onNeedWho = { picking = true }) { bloobPool = false }
+        if (ludoWatcher) LudoWatcherDialog(who = who, onNeedWho = { picking = true }) { ludoWatcher = false }
+        logGame?.let { gk ->
+            MatchLogDialog(
+                gameKey = gk,
+                who = who,
+                repo = matchRepo,
+                onNeedWho = { picking = true },
+                onAutoPool = { bloobPool = true },
+                onAutoLudo = { ludoWatcher = true },
+                onDismiss = { logGame = null },
+            )
+        }
         if (forReal) ForRealScreen(onBack = { forReal = false }, onPlans = { forReal = false; tab = 2 })
         profile?.let { n -> ProfileScreen(n, art, profileFrom) { profile = null } }
         if (picking) WhoDialog(
