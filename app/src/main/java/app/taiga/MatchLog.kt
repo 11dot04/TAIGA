@@ -52,15 +52,15 @@ data class GameMeta(
 
 val GAME_META = listOf(
     GameMeta("ludo", "Ludo", "Matchday", ScoreMode.RANKED_4, listOf("Capture", "Token Home", "Three Sixes"), STAND, "Optional note, e.g. squares lost"),
-    GameMeta("pool", "Cutthroat Pool", "Frames", ScoreMode.PLAYER_TALLY, listOf("Frame Win", "Elimination", "Clearance", "Scratch", "Foul"), noteHint = "Optional note, e.g. took the last of ARYK's balls"),
+    GameMeta("pool", "Cutthroat Pool", "Frames", ScoreMode.PLAYER_TALLY, listOf("Pot", "Foul"), noteHint = "Optional note, e.g. potted two in one visit"),
     GameMeta("bingo", "Bingo", "Rounds won", ScoreMode.PLAYER_TALLY, listOf("Line", "Full House", "Missed Call"), listOf("ARYR", "ARYK", "NIKK")),
     GameMeta("rps", "Rock Paper Scissors", "Wins", ScoreMode.PLAYER_TALLY, listOf("Rock", "Paper", "Scissors", "Streak"), listOf("ARYR", "ARYK", "NIKK")),
-    GameMeta("cricket", "Real Cricket", "Match", ScoreMode.HEAD_TO_HEAD, listOf("Wicket", "Six", "Fifty"), listOf("ARYR", "ARYK", "NIKK")),
+    GameMeta("cricket", "Real Cricket", "Match", ScoreMode.HEAD_TO_HEAD, emptyList(), listOf("ARYR", "ARYK", "NIKK")),
     GameMeta("race1", "F1", "Races won", ScoreMode.PLAYER_TALLY, listOf("P1", "Pole", "Fastest Lap", "Overtake", "DNF"), listOf("ARYR", "ARYK", "NIKK")),
     GameMeta("among", "Among Us", "Impostor wins", ScoreMode.PLAYER_TALLY, listOf("Impostor Win", "Crew Win", "Wrong Eject", "Clutch")),
     GameMeta("pfl", "Pen fight", "Match / Title", ScoreMode.HEAD_TO_HEAD, listOf("Knockout", "Ring Out", "Leg Win", "Draw")),
-    GameMeta("handc", "Hand cricket", "Tourney / Win", ScoreMode.WINNER_ONLY, listOf("Six", "Out", "Fifty")),
-    GameMeta("duel", "Duel series", "Fixture", ScoreMode.HEAD_TO_HEAD, listOf("Pistol Round", "Sniper Round", "Clutch"), listOf("ARYR", "ARYK")),
+    GameMeta("handc", "Hand cricket", "Tourney / Win", ScoreMode.WINNER_ONLY, emptyList()),
+    GameMeta("duel", "Duel series", "Fixture", ScoreMode.HEAD_TO_HEAD, emptyList(), listOf("ARYR", "ARYK")),
     GameMeta("digit", "Digit war", "Title / Bout", ScoreMode.WINNER_ONLY, listOf("Pin")),
 ).associateBy { it.key }
 

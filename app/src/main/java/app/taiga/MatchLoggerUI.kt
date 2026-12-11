@@ -101,7 +101,7 @@ fun MatchHistorySection(
                             }
                         }
                         if (repo != null) {
-                            BasicText(
+                            if (GAME_META[gameKey]?.eventKinds?.isNotEmpty() == true) BasicText(
                                 "+ EVENT",
                                 Modifier
                                     .pointerInput(m.id) {
@@ -188,7 +188,7 @@ fun MatchHistorySection(
 @Composable
 private fun InlineEventAdder(gameKey: String, onAdd: (MatchEvent) -> Unit) {
     val meta = GAME_META[gameKey] ?: return
-    var kind by remember { mutableStateOf(meta.eventKinds.first()) }
+    var kind by remember { mutableStateOf(meta.eventKinds.firstOrNull() ?: "") }
     var who by remember { mutableStateOf(meta.players.first()) }
     var note by remember { mutableStateOf("") }
     Column(
@@ -269,7 +269,7 @@ fun MatchLogDialog(
 
     // Draft events
     val draftEvents = remember { mutableStateListOf<MatchEvent>() }
-    var evKind by remember { mutableStateOf(meta.eventKinds.first()) }
+    var evKind by remember { mutableStateOf(meta.eventKinds.firstOrNull() ?: "") }
     var evWho by remember { mutableStateOf(who?.takeIf { it in meta.players } ?: meta.players.first()) }
     var evTarget by remember { mutableStateOf("") }
     var evNote by remember { mutableStateOf("") }
@@ -479,61 +479,64 @@ fun MatchLogDialog(
                 }
             }
 
-            Spacer(Modifier.height(22.dp))
-            Label("Match events (optional)", Orange)
-            Spacer(Modifier.height(8.dp))
-            ChipGrid(meta.eventKinds, evKind) { evKind = it }
-            Spacer(Modifier.height(8.dp))
-            BasicText("WHO", style = sans(700, 10.sp, Paper.copy(alpha = 0.6f), tracking = 0.8.sp))
-            Spacer(Modifier.height(6.dp))
-            ChipGrid(meta.players, evWho) { evWho = it }
-            Spacer(Modifier.height(8.dp))
-            BasicText("TARGET (OPTIONAL)", style = sans(700, 10.sp, Paper.copy(alpha = 0.6f), tracking = 0.8.sp))
-            Spacer(Modifier.height(6.dp))
-            ChipGrid(listOf("NONE") + meta.players.filter { it != evWho }, evTarget.ifBlank { "NONE" }) {
-                evTarget = if (it == "NONE") "" else it
-            }
-            Spacer(Modifier.height(8.dp))
-            TaigaInput(evNote, { evNote = it }, meta.noteHint)
-            Spacer(Modifier.height(8.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, Paper.copy(alpha = 0.45f))
-                    .pointerInput(Unit) {
-                        detectTapGestures {
-                            draftEvents.add(
-                                MatchEvent(
-                                    id = "${System.currentTimeMillis()}_${draftEvents.size}",
-                                    kind = evKind,
-                                    who = evWho,
-                                    target = evTarget,
-                                    note = evNote.trim(),
-                                ),
-                            )
-                            evNote = ""
+            if (meta.eventKinds.isNotEmpty()) {
+                Spacer(Modifier.height(22.dp))
+                Label("Match events (optional)", Orange)
+                Spacer(Modifier.height(8.dp))
+                ChipGrid(meta.eventKinds, evKind) { evKind = it }
+                Spacer(Modifier.height(8.dp))
+                BasicText("WHO", style = sans(700, 10.sp, Paper.copy(alpha = 0.6f), tracking = 0.8.sp))
+                Spacer(Modifier.height(6.dp))
+                ChipGrid(meta.players, evWho) { evWho = it }
+                Spacer(Modifier.height(8.dp))
+                BasicText("TARGET (OPTIONAL)", style = sans(700, 10.sp, Paper.copy(alpha = 0.6f), tracking = 0.8.sp))
+                Spacer(Modifier.height(6.dp))
+                ChipGrid(listOf("NONE") + meta.players.filter { it != evWho }, evTarget.ifBlank { "NONE" }) {
+                    evTarget = if (it == "NONE") "" else it
+                }
+                Spacer(Modifier.height(8.dp))
+                TaigaInput(evNote, { evNote = it }, meta.noteHint)
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, Paper.copy(alpha = 0.45f))
+                        .pointerInput(Unit) {
+                            detectTapGestures {
+                                draftEvents.add(
+                                    MatchEvent(
+                                        id = "${System.currentTimeMillis()}_${draftEvents.size}",
+                                        kind = evKind,
+                                        who = evWho,
+                                        target = evTarget,
+                                        note = evNote.trim(),
+                                    ),
+                                )
+                                evNote = ""
+                            }
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText("+ ADD EVENT TO MATCH", style = sans(700, 11.sp, Paper, tracking = 1.sp))
+                }
+
+                if (draftEvents.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    draftEvents.forEachIndexed { i, ev ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val tgt = if (ev.target.isNotBlank()) " → ${ev.target}" else ""
+                            val nt = if (ev.note.isNotBlank()) " · ${ev.note}" else ""
+                            BasicText("• ${ev.kind} · ${ev.who}$tgt$nt", Modifier.weight(1f), style = sans(600, 12.sp, Paper.copy(alpha = 0.85f)))
+                            BasicText("✕", Modifier.pointerInput(i) { detectTapGestures { draftEvents.removeAt(i) } }.padding(start = 10.dp), style = sans(700, 12.sp, Orange))
                         }
                     }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText("+ ADD EVENT TO MATCH", style = sans(700, 11.sp, Paper, tracking = 1.sp))
-            }
-
-            if (draftEvents.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                draftEvents.forEachIndexed { i, ev ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val tgt = if (ev.target.isNotBlank()) " → ${ev.target}" else ""
-                        val nt = if (ev.note.isNotBlank()) " · ${ev.note}" else ""
-                        BasicText("• ${ev.kind} · ${ev.who}$tgt$nt", Modifier.weight(1f), style = sans(600, 12.sp, Paper.copy(alpha = 0.85f)))
-                        BasicText("✕", Modifier.pointerInput(i) { detectTapGestures { draftEvents.removeAt(i) } }.padding(start = 10.dp), style = sans(700, 12.sp, Orange))
-                    }
                 }
+
             }
 
             Spacer(Modifier.height(18.dp))
