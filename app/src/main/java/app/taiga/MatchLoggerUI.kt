@@ -72,15 +72,6 @@ fun MatchHistorySection(
                     BasicText(autoLabel, style = sans(800, 11.sp, Orange, tracking = 1.sp), maxLines = 1, softWrap = false)
                 }
             }
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Orange)
-                    .pointerInput(gameKey) { detectTapGestures { onLogNew() } }
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
-            ) {
-                BasicText("+ LOG", style = sans(800, 11.sp, Black, tracking = 1.sp), maxLines = 1, softWrap = false)
-            }
         }
 
         Spacer(Modifier.height(14.dp))
@@ -214,7 +205,7 @@ private fun InlineEventAdder(gameKey: String, onAdd: (MatchEvent) -> Unit) {
         Spacer(Modifier.height(6.dp))
         ChipGrid(meta.players, who) { who = it }
         Spacer(Modifier.height(10.dp))
-        TaigaInput(note, { note = it }, "Optional note (e.g. 6+1 snipe, clutch)")
+        TaigaInput(note, { note = it }, meta.noteHint)
         Spacer(Modifier.height(10.dp))
         Box(
             Modifier
@@ -503,7 +494,7 @@ fun MatchLogDialog(
                 evTarget = if (it == "NONE") "" else it
             }
             Spacer(Modifier.height(8.dp))
-            TaigaInput(evNote, { evNote = it }, "Event note (e.g. 6+1 snipe, 8-ball clearance)")
+            TaigaInput(evNote, { evNote = it }, meta.noteHint)
             Spacer(Modifier.height(8.dp))
             Box(
                 Modifier

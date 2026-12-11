@@ -293,18 +293,7 @@ fun GameDetail(
     ) {
         GameBody(key, who, true, matches, repo, onLog, onAutoPool, onAutoLudo)
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
-        Box(
-            Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 18.dp, bottom = 18.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Orange)
-                .pointerInput(key) { detectTapGestures { onLog(key) } }
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-        ) {
-            BasicText("+ LOG", style = sans(800, 12.sp, Black, tracking = 1.4.sp))
-        }
+        LogPill({ onLog(key) }, Modifier.align(Alignment.BottomEnd))
         if (wipe) WipeCurtain(GAMES.firstOrNull { it.key == key }?.name ?: key)
     }
 }

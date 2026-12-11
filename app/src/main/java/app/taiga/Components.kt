@@ -83,6 +83,46 @@ fun BackPill(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Log: the same pill as BACK (same height, padding and type), in orange, on the opposite corner.
+ * It turns paper while pressed.
+ */
+@Composable
+fun LogPill(onLog: () -> Unit, modifier: Modifier = Modifier) {
+    val haptic = LocalHapticFeedback.current
+    var down by remember { mutableStateOf(false) }
+    val sc by animateFloatAsState(if (down) 0.95f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "log")
+    Box(modifier.navigationBarsPadding().padding(end = 18.dp, bottom = 18.dp)) {
+        Row(
+            Modifier
+                .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = TransformOrigin(1f, 0.5f) }
+                .clip(RoundedCornerShape(50))
+                .background(if (down) Paper else Orange)
+                .pointerInput(Unit) {
+                    detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) {
+                        haptic.performHapticFeedback(Hx.tick)
+                        onLog()
+                    }
+                }
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // BACK's arrow is 26dp tall: this box keeps the two pills exactly level and equal in height
+            Box(Modifier.height(26.dp), contentAlignment = Alignment.Center) {
+                BasicText(
+                    "+ LOG",
+                    style = sans(800, 12.sp, Black, tracking = 1.6.sp).copy(
+                        lineHeight = 12.sp,
+                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
 /** Dark status-bar icons (for light backgrounds) while this is composed with dark = true. */
 @Composable
 fun StatusIcons(dark: Boolean) {

@@ -83,8 +83,6 @@ private const val BLOOB_JS = """
     }
     if (/scratch|foul/i.test(t)) {
       notifyEvent('Scratch', '', t);
-    } else if (/8[\s\-]?ball/i.test(t) && /pot|pocket|sunk/i.test(t)) {
-      notifyEvent('8-Ball Pot', '', t);
     }
   }
 

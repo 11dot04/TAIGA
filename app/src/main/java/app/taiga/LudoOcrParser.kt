@@ -38,14 +38,8 @@ object LudoOcrParser {
         if (ordered.size < STAND.size - 1) return null
 
         val fullOrder = ordered + STAND.filter { it !in ordered }
-        val events = mutableListOf(
-            MatchEvent(
-                id = "${System.currentTimeMillis()}_win",
-                kind = "Win",
-                who = fullOrder.first(),
-                note = "Auto-detected from Ludo King",
-            ),
-        )
+        // the finishing order already says who won; events are for what happened during the game
+        val events = emptyList<MatchEvent>()
         return LudoScanResult(
             order = fullOrder,
             events = events,
