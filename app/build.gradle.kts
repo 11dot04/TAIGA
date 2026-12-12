@@ -15,15 +15,32 @@ android {
         applicationId = "app.taiga"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        // each CI build is newer than the last, so an update always installs over the old one
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "0.1.0"
     }
 
+    // One fixed key (from GitHub secrets) so every build is an update, not a different app.
+    // Without the secrets (local builds) the debug key is used as before.
+    val taigaKeystore = System.getenv("TAIGA_KEYSTORE_PATH")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (taigaKeystore != null) {
+            create("taiga") {
+                storeFile = taigaKeystore
+                storePassword = System.getenv("TAIGA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("TAIGA_KEY_ALIAS")
+                keyPassword = System.getenv("TAIGA_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (taigaKeystore != null) signingConfig = signingConfigs.getByName("taiga")
+        }
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so the release APK installs straight away.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (taigaKeystore != null) "taiga" else "debug")
         }
     }
     compileOptions {
