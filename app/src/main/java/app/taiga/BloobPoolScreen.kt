@@ -69,6 +69,33 @@ private const val BLOOB_JS = """
     if (!window.outerWidth) Object.defineProperty(window, 'outerWidth', { get: function() { return window.innerWidth; }, configurable: true });
     if (!window.outerHeight) Object.defineProperty(window, 'outerHeight', { get: function() { return window.innerHeight; }, configurable: true });
   });
+  // In this embedded browser the page's vh unit comes out tiny (100vh measured about 3px), so the pull lever,
+  // which the game sizes as 50vh up to 200px, ended up 2px tall and every pull counted as full power.
+  // Give it the height it would have in Chrome, from the real window height.
+  function fixVh() {
+    safe(function() { document.documentElement.style.setProperty('--taiga-vh', (window.innerHeight / 100) + 'px'); });
+  }
+  safe(function() {
+    var st = document.createElement('style');
+    st.textContent = '.pool-launcher-wrapper .pool-launcher.vertical { height: min(calc(var(--taiga-vh, 6px) * 50), 200px) !important; }';
+    (document.head || document.documentElement).appendChild(st);
+  });
+  fixVh();
+  window.addEventListener('resize', fixVh);
+  setInterval(fixVh, 2000);
+  function vhProbe() {
+    safe(function() {
+      var d = document.createElement('div'), out = {};
+      d.style.cssText = 'position:absolute;visibility:hidden;width:1px;';
+      ['vh', 'svh', 'lvh', 'dvh'].forEach(function(u) {
+        d.style.height = '100' + u;
+        document.body.appendChild(d);
+        out[u] = d.offsetHeight;
+      });
+      document.body.removeChild(d);
+      dbg('VH', JSON.stringify(out) + ' innerHeight=' + innerHeight, true);
+    });
+  }
   function nudgeLayout() {
     safe(function() { window.dispatchEvent(new Event('resize')); });
     safe(function() { if (window.visualViewport) window.visualViewport.dispatchEvent(new Event('resize')); });
@@ -423,7 +450,7 @@ private const val BLOOB_JS = """
       }
     } else if (name === 'game_update') {
       if (p && p.state === 'STARTING') resetFrame();
-      else if (p && p.state === 'IN_PROGRESS') { setTimeout(function() { launcherProbe('in game +5s'); cssDump(); }, 5000); setTimeout(function() { launcherProbe('in game +11s'); }, 11000); setTimeout(function() { launcherProbe('in game +18s'); }, 18000); setTimeout(function() { launcherProbe('in game +26s'); }, 26000); setTimeout(function() { launcherProbe('in game +34s'); }, 34000); setTimeout(nudgeLayout, 1200); setTimeout(nudgeLayout, 3000); setTimeout(nudgeLayout, 7000); setTimeout(function() { probe('in game +4s'); glinfo(); snap('in game +4s'); }, 4000); setTimeout(function() { snap('in game +10s'); }, 10000); }
+      else if (p && p.state === 'IN_PROGRESS') { setTimeout(function() { launcherProbe('in game +6s'); vhProbe(); }, 6000); setTimeout(function() { launcherProbe('in game +20s'); }, 20000); setTimeout(nudgeLayout, 1200); setTimeout(nudgeLayout, 3000); setTimeout(nudgeLayout, 7000); setTimeout(function() { probe('in game +4s'); glinfo(); snap('in game +4s'); }, 4000); setTimeout(function() { snap('in game +10s'); }, 10000); }
       else if (p && p.state === 'FINISH') finish(p);
     }
   }
