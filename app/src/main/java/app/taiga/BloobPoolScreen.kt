@@ -94,17 +94,24 @@ private const val BLOOB_JS = """
         dpr: devicePixelRatio, sw: screen.width, sh: screen.height,
         dark: matchMedia('(prefers-color-scheme: dark)').matches, ua: navigator.userAgent
       }), true);
-      var all = document.querySelectorAll('div, canvas, svg, input, button, span');
-      var shown = 0;
-      for (var i = 0; i < all.length && shown < 25; i++) {
-        var e = all[i], r = e.getBoundingClientRect();
-        if (r.width < 8 || r.height < 8 || r.left < innerWidth * 0.62 || r.left > innerWidth) continue;
-        if (r.width > innerWidth * 0.5 && r.height > innerHeight * 0.5) continue;
-        var cs = getComputedStyle(e);
-        shown++;
-        dbg('PROBE-EL', e.tagName + '.' + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className).slice(0, 70) +
-          ' at ' + Math.round(r.left) + ',' + Math.round(r.top) + ' size ' + Math.round(r.width) + 'x' + Math.round(r.height) +
-          ' display=' + cs.display + ' vis=' + cs.visibility + ' opacity=' + cs.opacity + ' bg=' + cs.backgroundColor + ' pos=' + cs.position, true);
+      function cls(x) { return String(x.className && x.className.baseVal !== undefined ? x.className.baseVal : x.className).slice(0, 60); }
+      function rect(x) { var r = x.getBoundingClientRect(); return Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height); }
+      var cv = document.querySelectorAll('canvas');
+      for (var c = 0; c < cv.length && c < 6; c++) {
+        dbg('PROBE-CANVAS', cv[c].tagName + '.' + cls(cv[c]) + ' at ' + rect(cv[c]) + ' attr ' + cv[c].width + 'x' + cv[c].height, true);
+      }
+      // what is on the page at the right edge, top to bottom (the lever should be here)
+      var ys = [0.2, 0.35, 0.5, 0.65, 0.8];
+      for (var q = 0; q < ys.length; q++) {
+        var stack = document.elementsFromPoint(innerWidth * 0.93, innerHeight * ys[q]);
+        var parts = [];
+        for (var k = 0; k < stack.length && k < 5; k++) parts.push(stack[k].tagName + '.' + cls(stack[k]) + ' [' + rect(stack[k]) + ']');
+        dbg('PROBE-AT', Math.round(ys[q] * 100) + '% ' + parts.join(' | '), true);
+      }
+      var fx = document.querySelectorAll('[class*="lever" i],[class*="power" i],[class*="force" i],[class*="strength" i],[class*="cue" i],[class*="shot" i]');
+      for (var f = 0; f < fx.length && f < 12; f++) {
+        var cs = getComputedStyle(fx[f]);
+        dbg('PROBE-NAME', fx[f].tagName + '.' + cls(fx[f]) + ' [' + rect(fx[f]) + '] display=' + cs.display + ' vis=' + cs.visibility + ' opacity=' + cs.opacity + ' pos=' + cs.position, true);
       }
     } catch (e) {}
   }
@@ -258,7 +265,7 @@ private const val BLOOB_JS = """
       }
     } else if (name === 'game_update') {
       if (p && p.state === 'STARTING') resetFrame();
-      else if (p && p.state === 'IN_PROGRESS') setTimeout(function() { probe('in game'); }, 1500);
+      else if (p && p.state === 'IN_PROGRESS') { setTimeout(function() { probe('in game +4s'); }, 4000); setTimeout(function() { probe('in game +10s'); }, 10000); }
       else if (p && p.state === 'FINISH') finish(p);
     }
   }
