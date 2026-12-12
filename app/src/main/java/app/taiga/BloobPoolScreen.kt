@@ -63,6 +63,17 @@ private const val BLOOB_JS = """
   var B = window.TaigaBridge;
   function safe(f) { try { f(); } catch (e) {} }
 
+  // An embedded browser can report a zero outer window size, which some games divide by.
+  // Make it the same as the visible size, the way Chrome reports it.
+  safe(function() {
+    if (!window.outerWidth) Object.defineProperty(window, 'outerWidth', { get: function() { return window.innerWidth; }, configurable: true });
+    if (!window.outerHeight) Object.defineProperty(window, 'outerHeight', { get: function() { return window.innerHeight; }, configurable: true });
+  });
+  function nudgeLayout() {
+    safe(function() { window.dispatchEvent(new Event('resize')); });
+    safe(function() { if (window.visualViewport) window.visualViewport.dispatchEvent(new Event('resize')); });
+  }
+
   // ---- debug capture: what the page says, never the login token ----
   var dbgLast = {};
   function hex(b) {
@@ -92,7 +103,8 @@ private const val BLOOB_JS = """
       var v = window.visualViewport;
       dbg('PROBE', JSON.stringify({
         why: why, w: innerWidth, h: innerHeight, vw: v && v.width, vh: v && v.height,
-        dpr: devicePixelRatio, sw: screen.width, sh: screen.height,
+        dpr: devicePixelRatio, sw: screen.width, sh: screen.height, aw: screen.availWidth, ah: screen.availHeight,
+        ow: window.outerWidth, oh: window.outerHeight, cw: document.documentElement.clientWidth, ch: document.documentElement.clientHeight,
         dark: matchMedia('(prefers-color-scheme: dark)').matches, ua: navigator.userAgent
       }), true);
       function cls(x) { return String(x.className && x.className.baseVal !== undefined ? x.className.baseVal : x.className).slice(0, 60); }
@@ -319,7 +331,7 @@ private const val BLOOB_JS = """
       }
     } else if (name === 'game_update') {
       if (p && p.state === 'STARTING') resetFrame();
-      else if (p && p.state === 'IN_PROGRESS') { setTimeout(function() { probe('in game +4s'); glinfo(); snap('in game +4s'); }, 4000); setTimeout(function() { snap('in game +10s'); }, 10000); }
+      else if (p && p.state === 'IN_PROGRESS') { setTimeout(nudgeLayout, 1200); setTimeout(nudgeLayout, 3000); setTimeout(nudgeLayout, 7000); setTimeout(function() { probe('in game +4s'); glinfo(); snap('in game +4s'); }, 4000); setTimeout(function() { snap('in game +10s'); }, 10000); }
       else if (p && p.state === 'FINISH') finish(p);
     }
   }
