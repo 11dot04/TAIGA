@@ -167,7 +167,7 @@ fun App(sil: Sil, art: Art) {
         if (about) AboutScreen { about = false }
         if (playlist) PlaylistScreen { playlist = false }
         if (h2h) HeadToHeadScreen(matches = matches) { h2h = false }
-        if (bloobPool) BloobPoolScreen(who = who, repo = matchRepo, onNeedWho = { picking = true }) { bloobPool = false }
+        if (bloobPool) BloobPoolScreen(who = who, repo = matchRepo, matches = matches, onNeedWho = { picking = true }) { bloobPool = false }
         if (ludoWatcher) LudoWatcherDialog(who = who, onNeedWho = { picking = true }) { ludoWatcher = false }
         logGame?.let { gk ->
             MatchLogDialog(

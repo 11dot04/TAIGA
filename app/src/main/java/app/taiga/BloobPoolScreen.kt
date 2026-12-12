@@ -54,8 +54,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.json.JSONArray
 
-private const val RESIZE_JS = "window.dispatchEvent(new Event('resize'));"
-
 private const val BLOOB_JS = """
 (function() {
   if (window.__taigaHooked) return;
@@ -63,12 +61,6 @@ private const val BLOOB_JS = """
   var B = window.TaigaBridge;
   function safe(f) { try { f(); } catch (e) {} }
 
-  // An embedded browser can report a zero outer window size, which some games divide by.
-  // Make it the same as the visible size, the way Chrome reports it.
-  safe(function() {
-    if (!window.outerWidth) Object.defineProperty(window, 'outerWidth', { get: function() { return window.innerWidth; }, configurable: true });
-    if (!window.outerHeight) Object.defineProperty(window, 'outerHeight', { get: function() { return window.innerHeight; }, configurable: true });
-  });
   // In this embedded browser the page's vh unit comes out tiny (100vh measured about 3px), so the pull lever,
   // which the game sizes as 50vh up to 200px, ended up 2px tall and every pull counted as full power.
   // Give it the height it would have in Chrome, from the real window height.
@@ -83,24 +75,6 @@ private const val BLOOB_JS = """
   fixVh();
   window.addEventListener('resize', fixVh);
   setInterval(fixVh, 2000);
-  function vhProbe() {
-    safe(function() {
-      var d = document.createElement('div'), out = {};
-      d.style.cssText = 'position:absolute;visibility:hidden;width:1px;';
-      ['vh', 'svh', 'lvh', 'dvh'].forEach(function(u) {
-        d.style.height = '100' + u;
-        document.body.appendChild(d);
-        out[u] = d.offsetHeight;
-      });
-      document.body.removeChild(d);
-      dbg('VH', JSON.stringify(out) + ' innerHeight=' + innerHeight, true);
-    });
-  }
-  function nudgeLayout() {
-    safe(function() { window.dispatchEvent(new Event('resize')); });
-    safe(function() { if (window.visualViewport) window.visualViewport.dispatchEvent(new Event('resize')); });
-  }
-
   // ---- debug capture: what the page says, never the login token ----
   var dbgLast = {};
   function hex(b) {
@@ -124,186 +98,8 @@ private const val BLOOB_JS = """
     } catch (e) {}
   }
 
-  // ---- layout probe: sizes and the shot-power control, for the debug log ----
-  function probe(why) {
-    try {
-      var v = window.visualViewport;
-      dbg('PROBE', JSON.stringify({
-        why: why, w: innerWidth, h: innerHeight, vw: v && v.width, vh: v && v.height,
-        dpr: devicePixelRatio, sw: screen.width, sh: screen.height, aw: screen.availWidth, ah: screen.availHeight,
-        ow: window.outerWidth, oh: window.outerHeight, cw: document.documentElement.clientWidth, ch: document.documentElement.clientHeight,
-        dark: matchMedia('(prefers-color-scheme: dark)').matches, ua: navigator.userAgent
-      }), true);
-      function cls(x) { return String(x.className && x.className.baseVal !== undefined ? x.className.baseVal : x.className).slice(0, 60); }
-      function rect(x) { var r = x.getBoundingClientRect(); return Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height); }
-      var cv = document.querySelectorAll('canvas');
-      for (var c = 0; c < cv.length && c < 6; c++) {
-        dbg('PROBE-CANVAS', cv[c].tagName + '.' + cls(cv[c]) + ' at ' + rect(cv[c]) + ' attr ' + cv[c].width + 'x' + cv[c].height, true);
-      }
-      // what is on the page at the right edge, top to bottom (the lever should be here)
-      var ys = [0.2, 0.35, 0.5, 0.65, 0.8];
-      for (var q = 0; q < ys.length; q++) {
-        var stack = document.elementsFromPoint(innerWidth * 0.93, innerHeight * ys[q]);
-        var parts = [];
-        for (var k = 0; k < stack.length && k < 12; k++) parts.push(stack[k].tagName + '.' + cls(stack[k]) + ' [' + rect(stack[k]) + ']');
-        dbg('PROBE-AT', Math.round(ys[q] * 100) + '% ' + parts.join(' | '), true);
-      }
-      var fx = document.querySelectorAll('[class*="lever" i],[class*="power" i],[class*="force" i],[class*="strength" i],[class*="cue" i],[class*="shot" i]');
-      for (var f = 0; f < fx.length && f < 12; f++) {
-        var cs = getComputedStyle(fx[f]);
-        dbg('PROBE-NAME', fx[f].tagName + '.' + cls(fx[f]) + ' [' + rect(fx[f]) + '] display=' + cs.display + ' vis=' + cs.visibility + ' opacity=' + cs.opacity + ' pos=' + cs.position, true);
-      }
-    } catch (e) {}
-  }
   window.addEventListener('error', function(e) { dbg('JS-ERROR', e.message + ' @' + String(e.filename).split('/').pop() + ':' + e.lineno, true); });
   window.addEventListener('unhandledrejection', function(e) { dbg('JS-REJECT', String(e.reason && (e.reason.message || e.reason)), true); });
-
-  function glinfo() {
-    try {
-      var cvs = document.querySelectorAll('canvas'), big = null;
-      for (var i = 0; i < cvs.length; i++) if (cvs[i].width > 800) { big = cvs[i]; break; }
-      var gl = big && (big.getContext('webgl2') || big.getContext('webgl'));
-      var t = null;
-      if (!gl) { t = document.createElement('canvas').getContext('webgl'); }
-      var g = gl || t;
-      if (!g) { dbg('WEBGL', big ? 'game canvas has no webgl context (2d or other)' : 'no game canvas', true); }
-      else {
-        var dbgi = g.getExtension('WEBGL_debug_renderer_info');
-        var exts = (g.getSupportedExtensions() || []);
-        var pf = g.getShaderPrecisionFormat ? g.getShaderPrecisionFormat(g.FRAGMENT_SHADER, g.HIGH_FLOAT) : null;
-        dbg('WEBGL', JSON.stringify({
-          onGameCanvas: !!gl, version: g.getParameter(g.VERSION), lost: g.isContextLost(), err: g.getError(),
-          buffer: g.drawingBufferWidth + 'x' + g.drawingBufferHeight, attrs: g.getContextAttributes(),
-          renderer: dbgi ? g.getParameter(dbgi.UNMASKED_RENDERER_WEBGL) : 'n/a', vendor: dbgi ? g.getParameter(dbgi.UNMASKED_VENDOR_WEBGL) : 'n/a',
-          maxTex: g.getParameter(g.MAX_TEXTURE_SIZE), fragHighPrecision: pf ? pf.precision : 'n/a',
-          extCount: exts.length, ext: exts.filter(function(x) { return /float|half|compress|aniso|instanc|vertex_array|draw_buffers/i.test(x); })
-        }), true);
-      }
-      dbg('ENV', JSON.stringify({
-        offscreen: typeof OffscreenCanvas, bitmap: typeof createImageBitmap, ro: typeof ResizeObserver, pe: typeof PointerEvent,
-        backdrop: !!(window.CSS && CSS.supports && CSS.supports('backdrop-filter', 'blur(1px)')),
-        cores: navigator.hardwareConcurrency, mem: navigator.deviceMemory, touch: navigator.maxTouchPoints,
-        coarse: matchMedia('(pointer: coarse)').matches, hover: matchMedia('(hover: hover)').matches
-      }), true);
-    } catch (e) { dbg('WEBGL', 'probe failed: ' + e, true); }
-  }
-
-  // The pull lever is a normal page element (.pool-launcher). Log how it and its parents are sized, and the CSS that sizes them.
-  function launcherProbe(why) {
-    safe(function() {
-      var l = document.querySelector('.pool-launcher');
-      if (!l) {
-        dbg('LAUNCHER', why + ' no .pool-launcher element yet', true);
-      } else {
-        var chain = [], e = l, i = 0;
-        while (e && i < 8) {
-          var cs = getComputedStyle(e);
-          chain.push(e.tagName + '.' + String(e.className).slice(0, 60) + ' off=' + e.offsetWidth + 'x' + e.offsetHeight +
-            ' disp=' + cs.display + ' pos=' + cs.position + ' w=' + cs.width + ' h=' + cs.height + ' minH=' + cs.minHeight +
-            ' maxH=' + cs.maxHeight + ' zoom=' + cs.zoom + ' tf=' + cs.transform + ' flex=' + cs.flex + ' alignSelf=' + cs.alignSelf);
-          e = e.parentElement; i++;
-        }
-        B.onDebug('LAUNCHER ' + why + ' ' + chain.join(' ^ '));
-        ['.pool-progress', '.pool-fill-progress'].forEach(function(sel) {
-          var x = document.querySelector(sel);
-          if (x) { var c2 = getComputedStyle(x); B.onDebug('LAUNCHER-PART ' + sel + ' off=' + x.offsetWidth + 'x' + x.offsetHeight + ' style=' + x.getAttribute('style') + ' h=' + c2.height + ' bg=' + c2.backgroundColor); }
-        });
-      }
-      var t = document.getElementById('testBackgroundScale');
-      dbg('ZOOM', JSON.stringify({
-        test: !!t, testZoom: t && getComputedStyle(t).zoom, testRectW: t && t.getBoundingClientRect().width, testOffW: t && t.offsetWidth,
-        htmlZoom: getComputedStyle(document.documentElement).zoom, bodyZoom: getComputedStyle(document.body).zoom, rect: String(Element.prototype.getBoundingClientRect).slice(0, 60)
-      }), true);
-    });
-  }
-  var cssDone = false;
-  function cssDump() {
-    if (cssDone) return;
-    cssDone = true;
-    safe(function() {
-      var out = 0;
-      function walk(rules) {
-        for (var r = 0; r < rules.length && out < 45; r++) {
-          var rule = rules[r];
-          if (rule.cssRules && rule.cssRules.length && !rule.selectorText) { walk(rule.cssRules); continue; }
-          var txt = rule.cssText || '';
-          if (/launcher|pool-progress|pool-fill|pool-touch|pool-vertical|pool-wrapper-center|pool-rack|pool-player-list/.test(txt)) { out++; B.onDebug('CSS ' + txt.slice(0, 700)); }
-        }
-      }
-      for (var s = 0; s < document.styleSheets.length; s++) {
-        var rules; try { rules = document.styleSheets[s].cssRules; } catch (e) { continue; }
-        if (rules) walk(rules);
-      }
-      dbg('CSS', 'rules shown ' + out, true);
-    });
-  }
-
-  // Read the pool game's own code for how the pull lever is sized: the log gets the lines around a few keywords.
-  var diveDone = {}, diveTries = 0;
-  function diveInto(u, depth) {
-    if (diveDone[u]) return;
-    diveDone[u] = true;
-    var short = u.split('/').pop().split('?')[0];
-    fetch(u).then(function(r) { return r.text(); }).then(function(t) {
-      dbg('SRC', short + ' length=' + t.length, true);
-      var pats = [[/\bpull/gi, 12, 300], [/lever/gi, 5, 300], [/getBoundingClientRect|resolution|devicePixelRatio|innerWidth|clientWidth|offsetHeight|screen\.(?:width|height)/g, 8, 220]];
-      pats.forEach(function(pp) {
-        var re = pp[0], m, n = 0;
-        while ((m = re.exec(t)) && n < pp[1]) {
-          n++;
-          B.onDebug('SRC-HIT ' + short + ' ' + re.source.slice(0, 16) + ' @' + m.index + ': ' + t.slice(Math.max(0, m.index - pp[2]), m.index + pp[2] + 150).replace(/\s+/g, ' '));
-        }
-        dbg('SRC', short + ' ' + re.source.slice(0, 16) + ' hits shown ' + n, true);
-      });
-      if (depth < 2) {
-        var imp = /["'`]\.\/([A-Za-z0-9_.\-]+\.js)["'`]/g, mm, base = u.slice(0, u.lastIndexOf('/') + 1), seen = {};
-        while ((mm = imp.exec(t))) {
-          if (seen[mm[1]]) continue;
-          seen[mm[1]] = true;
-          if (/^(fontawesome|reactivity|runtime|pinia|index\.es|dist|app-|rolldown|useApi|environment|time-)/.test(mm[1])) continue;
-          diveInto(base + mm[1], depth + 1);
-        }
-      }
-    }).catch(function(e) { dbg('SRC', short + ' fetch failed: ' + e, true); });
-  }
-  function sourceDive() {
-    safe(function() {
-      var urls = performance.getEntriesByType('resource').map(function(r) { return r.name; }).filter(function(u) {
-        return /PoolGame[^/]*\.js(\?|$)/.test(u);
-      });
-      if (!urls.length) {
-        dbg('SRC', 'no PoolGame chunk in the resource list yet (try ' + diveTries + ')', true);
-        if (++diveTries < 6) setTimeout(sourceDive, 4000);
-        return;
-      }
-      urls.forEach(function(u) { diveInto(u, 0); });
-    });
-  }
-
-  // a small picture of what the game canvas really holds, to see whether the power lever is drawn
-  var lastSnap = 0;
-  function snap(why) {
-    try {
-      var cvs = document.querySelectorAll('canvas'), big = null;
-      for (var i = 0; i < cvs.length; i++) if (cvs[i].width > 800) { big = cvs[i]; break; }
-      if (!big) { dbg('PROBE-IMG', why + ' no game canvas', true); return; }
-      var o = document.createElement('canvas');
-      o.width = 240;
-      o.height = Math.round(240 * big.height / big.width);
-      requestAnimationFrame(function() {
-        try {
-          o.getContext('2d').drawImage(big, 0, 0, o.width, o.height);
-          B.onDebug('PROBE-IMG ' + why + ' ' + o.toDataURL('image/jpeg', 0.6));
-        } catch (e2) {}
-      });
-    } catch (e) { dbg('PROBE-IMG', why + ' failed: ' + e, true); }
-  }
-  setTimeout(function() { probe('load+4s'); }, 4000);
-  setTimeout(function() { probe('load+25s'); }, 25000);
-  window.addEventListener('resize', function() {
-    clearTimeout(window.__taigaProbeT);
-    window.__taigaProbeT = setTimeout(function() { probe('resize'); }, 800);
-  });
 
   // ---- bottom banner ads that sit on top of the game's own buttons ----
   function sweepAds() {
@@ -431,6 +227,8 @@ private const val BLOOB_JS = """
       });
       sendRoster();
     } else if (name === 'game_create' || name === 'game_join') {
+      var gid = p && p.data && p.data.id;
+      if (gid) safe(function() { B.onGame(String(gid), String((p.data && p.data.matchType) || '')); });
       var so = p && p.data && p.data.seats;
       if (so) {
         seats = {};
@@ -444,13 +242,10 @@ private const val BLOOB_JS = """
       if (p && p.type === 'foul' && p.id) ev('Foul', String(p.id), '', humanize(p.reason));
     } else if (name === 'game_action') {
       if (p && p.type === 'HIT_BALL') {
-        var nowT = Date.now();
-        if (nowT - lastSnap > 20000) { lastSnap = nowT; setTimeout(function() { snap('after a shot'); }, 2500); }
         lastShooter = (p.data && p.data.id) ? String(p.data.id) : botShooter();
       }
     } else if (name === 'game_update') {
       if (p && p.state === 'STARTING') resetFrame();
-      else if (p && p.state === 'IN_PROGRESS') { setTimeout(function() { launcherProbe('in game +6s'); vhProbe(); }, 6000); setTimeout(function() { launcherProbe('in game +20s'); }, 20000); setTimeout(nudgeLayout, 1200); setTimeout(nudgeLayout, 3000); setTimeout(nudgeLayout, 7000); setTimeout(function() { probe('in game +4s'); glinfo(); snap('in game +4s'); }, 4000); setTimeout(function() { snap('in game +10s'); }, 10000); }
       else if (p && p.state === 'FINISH') finish(p);
     }
   }
@@ -539,6 +334,7 @@ private class TaigaBloobBridge(
     private val onRoster: (json: String) -> Unit,
     private val onPool: (kind: String, who: String, target: String, note: String) -> Unit,
     private val onEnd: (winnersJson: String, summaryJson: String, type: String) -> Unit,
+    private val onGame: (id: String, matchType: String) -> Unit,
     private val onDbg: (String) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -559,6 +355,11 @@ private class TaigaBloobBridge(
     }
 
     @JavascriptInterface
+    fun onGame(id: String, matchType: String) {
+        main.post { onGame(id, matchType) }
+    }
+
+    @JavascriptInterface
     fun onDebug(line: String) {
         onDbg(line)
     }
@@ -569,6 +370,7 @@ private class TaigaBloobBridge(
 fun BloobPoolScreen(
     who: String?,
     repo: MatchRepo?,
+    matches: List<LoggedMatch>,
     onNeedWho: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -584,6 +386,12 @@ fun BloobPoolScreen(
     val rawWins = remember { mutableStateListOf<String>() }
     val frameNotes = remember { mutableStateListOf<String>() }
     val lastRoster = remember { mutableListOf<String>() }
+    // One lobby is one session. Its id comes from the game itself, so two phones that saw the same lobby
+    // write to the same entry instead of making two.
+    var gameId by remember { mutableStateOf<String?>(null) }
+    var sessionGameId by remember { mutableStateOf<String?>(null) }
+    var botGame by remember { mutableStateOf(false) }
+    var dirty by remember { mutableStateOf(false) }
     val webHolder = remember { arrayOfNulls<WebView>(1) }
     val whoNow by rememberUpdatedState(who)
     val debugRing = remember { DebugRing() }
@@ -616,18 +424,26 @@ fun BloobPoolScreen(
             else -> AliasStore.resolvePlayer(ctx, "bloob.io", r)
         }
     }
+    fun markActivity() {
+        dirty = true
+        if (sessionGameId == null) sessionGameId = gameId
+    }
     fun handlePool(raw: PoolRaw): Boolean {
         val w = resolve(raw.who)
         val t = if (raw.target.isBlank()) "" else resolve(raw.target)
         if (w == null || t == null) return false
         if (w.isNotEmpty()) {
             events.add(MatchEvent("${System.currentTimeMillis()}_${events.size}", raw.kind, w, t, raw.note.take(80)))
+            markActivity()
         }
         return true
     }
     fun handleWin(name: String): Boolean {
         val w = resolve(name) ?: return false
-        if (w.isNotEmpty()) frames[w] = (frames[w] ?: 0) + 1
+        if (w.isNotEmpty()) {
+            frames[w] = (frames[w] ?: 0) + 1
+            markActivity()
+        }
         return true
     }
     fun refreshRoster(all: List<String>) {
@@ -680,11 +496,26 @@ fun BloobPoolScreen(
                             "#${o.optInt("place")} $p: ${o.optInt("shots")} shots, ${o.optInt("pocketed")} pots, ${o.optInt("fouls")} fouls"
                         }
                         frameNotes.add("Frame ${frameNotes.size + 1}: $line")
+                        markActivity()
                     }
                     status = "FRAME OVER" + if (type.isNotBlank()) " (${type.lowercase()})" else ""
                 } catch (e: Exception) {
                     status = "FRAME OVER"
                 }
+            },
+            onGame = { id, type ->
+                botGame = type == "COMPUTER"
+                // a new lobby starts a fresh session, unless the last one was never saved
+                if (!dirty && sessionGameId != null && sessionGameId != id) {
+                    ORDER.forEach { frames[it] = 0 }
+                    events.clear()
+                    frameNotes.clear()
+                    rawEvents.clear()
+                    rawWins.clear()
+                    sessionGameId = null
+                }
+                gameId = id
+                if (dirty && sessionGameId != null && sessionGameId != id) status = "NEW MATCH: SAVE THE LAST ONE FIRST"
             },
             onDbg = { debugRing.add(it) },
         )
@@ -728,7 +559,7 @@ fun BloobPoolScreen(
             Box(
                 Modifier
                     .background(Orange)
-                    .pointerInput(repo, who) {
+                    .pointerInput(repo, who, matches) {
                         detectTapGestures {
                             if (repo == null) {
                                 onNeedWho()
@@ -742,25 +573,33 @@ fun BloobPoolScreen(
                                 .ifEmpty { mapOf((who ?: "ARYR") to 0) }
                             val top = sc.filterValues { it > 0 }.maxByOrNull { it.value }?.key ?: ""
                             val now = System.currentTimeMillis()
+                            val matchId = sessionGameId?.toLongOrNull() ?: now
+                            val existing = matches.firstOrNull { it.id == matchId }
+                            val newSize = sc.values.sum() + events.size
+                            val oldSize = existing?.let { it.scores.values.sum() + it.events.size } ?: 0
+                            if (existing != null && oldSize > newSize) {
+                                dirty = false
+                                status = "ALREADY SAVED" + (existing.by.takeIf { it.isNotBlank() }?.let { " BY $it" } ?: "") + ": MORE COMPLETE"
+                                return@detectTapGestures
+                            }
                             repo.add(
                                 LoggedMatch(
-                                    id = now,
+                                    id = matchId,
                                     game = "pool",
-                                    title = "bloob.io session",
+                                    title = if (botGame) "bloob.io session (vs bot)" else "bloob.io session",
+                                    date = existing?.date ?: todayIso(),
+                                    whenLabel = existing?.whenLabel ?: nowLabel(),
                                     scores = sc,
                                     winner = top,
                                     events = events.toList(),
                                     notes = frameNotes.joinToString("\n"),
                                     source = "bloob.io",
-                                    by = who ?: "",
+                                    by = existing?.by?.takeIf { it.isNotBlank() } ?: (who ?: ""),
+                                    at = existing?.at ?: now,
                                 ),
                             )
-                            ORDER.forEach { frames[it] = 0 }
-                            events.clear()
-                            frameNotes.clear()
-                            rawEvents.clear()
-                            rawWins.clear()
-                            status = "SESSION SAVED TO TAIGA"
+                            dirty = false
+                            status = if (existing != null) "SESSION UPDATED" else "SESSION SAVED TO TAIGA"
                         }
                     }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -872,15 +711,7 @@ fun BloobPoolScreen(
 
         // bloob.io WebView
         AndroidView(
-            modifier = Modifier
-                .fillMaxSize()
-                .weight(1f)
-                .onSizeChanged {
-                    // tell the page its window changed so it lays itself out again
-                    val web = webHolder[0]
-                    web?.evaluateJavascript(RESIZE_JS, null)
-                    web?.postDelayed({ web?.evaluateJavascript(RESIZE_JS, null) }, 600L)
-                },
+            modifier = Modifier.fillMaxSize().weight(1f),
             factory = { context ->
                 WebView(context).apply {
                     settings.javaScriptEnabled = true

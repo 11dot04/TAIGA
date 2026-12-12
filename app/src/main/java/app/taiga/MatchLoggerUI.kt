@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -155,20 +156,27 @@ fun MatchHistorySection(
                         )
                     }
 
-                    if (m.notes.isNotBlank()) {
+                    val parsed = if (gameKey == "pool") parseFrames(m.notes) else null
+                    val plainNotes = if (parsed != null) parsed.second else if (m.notes.isNotBlank()) listOf(m.notes) else emptyList()
+                    if (parsed != null && parsed.first.isNotEmpty()) PoolFrames(parsed.first)
+                    if (plainNotes.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
-                        BasicText(m.notes, style = sans(400, 13.sp, Paper.copy(alpha = 0.72f), line = 18.sp))
+                        BasicText(plainNotes.joinToString("\n"), style = sans(400, 13.sp, Paper.copy(alpha = 0.72f), line = 18.sp))
                     }
 
                     if (m.events.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        m.events.forEach { ev ->
-                            val targetPart = if (ev.target.isNotBlank()) " → ${ev.target}" else ""
-                            val notePart = if (ev.note.isNotBlank()) " · ${ev.note}" else ""
-                            BasicText(
-                                "• ${ev.kind.uppercase()} · ${ev.who}$targetPart$notePart",
-                                style = sans(600, 11.sp, Paper.copy(alpha = 0.75f), tracking = 0.3.sp, line = 16.sp),
-                            )
+                        Spacer(Modifier.height(10.dp))
+                        if (gameKey == "pool") {
+                            PoolEvents(m.events)
+                        } else {
+                            m.events.forEach { ev ->
+                                val targetPart = if (ev.target.isNotBlank()) " → ${ev.target}" else ""
+                                val notePart = if (ev.note.isNotBlank()) " · ${ev.note}" else ""
+                                BasicText(
+                                    "• ${ev.kind.uppercase()} · ${ev.who}$targetPart$notePart",
+                                    style = sans(600, 11.sp, Paper.copy(alpha = 0.75f), tracking = 0.3.sp, line = 16.sp),
+                                )
+                            }
                         }
                     }
 
@@ -181,6 +189,166 @@ fun MatchHistorySection(
                     }
                 }
             }
+        }
+    }
+}
+
+private data class FrameRow(val place: Int, val name: String, val shots: Int, val pots: Int, val fouls: Int)
+private data class FrameCard(val n: Int, val rows: List<FrameRow>)
+
+private val FRAME_LINE = Regex("^Frame (\\d+): (.*)$")
+private val FRAME_ROW = Regex("#(\\d+) (.+?): (\\d+) shots, (\\d+) pots, (\\d+) fouls")
+
+/** Frame summaries written by the bloob.io logger, read back into rows. Anything else stays as plain text. */
+private fun parseFrames(notes: String): Pair<List<FrameCard>, List<String>> {
+    val cards = mutableListOf<FrameCard>()
+    val rest = mutableListOf<String>()
+    notes.lines().filter { it.isNotBlank() }.forEach { line ->
+        val head = FRAME_LINE.find(line.trim())
+        val rows = head?.let { h ->
+            FRAME_ROW.findAll(h.groupValues[2]).map {
+                FrameRow(
+                    it.groupValues[1].toInt(), it.groupValues[2],
+                    it.groupValues[3].toInt(), it.groupValues[4].toInt(), it.groupValues[5].toInt(),
+                )
+            }.toList()
+        }
+        if (head != null && !rows.isNullOrEmpty()) cards.add(FrameCard(head.groupValues[1].toInt(), rows)) else rest.add(line)
+    }
+    return cards to rest
+}
+
+@Composable
+private fun RowScope.StatCell(text: String, weight: Float, strong: Boolean = false, dim: Boolean = false) {
+    BasicText(
+        text,
+        Modifier.weight(weight),
+        style = sans(if (strong) 700 else 500, 14.sp, Paper.copy(alpha = if (dim) 0.45f else 1f), tracking = (-0.2).sp)
+            .copy(textAlign = androidx.compose.ui.text.style.TextAlign.End),
+        maxLines = 1,
+    )
+}
+
+@Composable
+private fun PoolFrames(cards: List<FrameCard>) {
+    cards.forEach { c ->
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            BasicText("FRAME ${c.n}", Modifier.weight(1f), style = sans(800, 10.sp, Orange, tracking = 1.2.sp))
+            listOf("SHOTS", "POTS", "FOULS", "ACC").forEach { h ->
+                BasicText(
+                    h,
+                    Modifier.weight(if (h == "ACC") 1.1f else 1f),
+                    style = sans(700, 8.sp, Paper.copy(alpha = 0.45f), tracking = 0.8.sp).copy(textAlign = androidx.compose.ui.text.style.TextAlign.End),
+                    maxLines = 1,
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        c.rows.forEach { r ->
+            val isBot = r.name.endsWith("(bot)")
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.12f)))
+            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                    BasicText("${r.place}", style = sans(300, 26.sp, if (r.place == 1) Orange else Paper.copy(alpha = 0.7f), tracking = (-1).sp))
+                    Spacer(Modifier.width(10.dp))
+                    BasicText(
+                        r.name.uppercase(),
+                        Modifier.padding(bottom = 4.dp),
+                        style = sans(if (r.place == 1) 800 else 700, 12.sp, Paper.copy(alpha = if (isBot) 0.5f else 1f), tracking = 0.4.sp),
+                        maxLines = 1,
+                    )
+                }
+                StatCell("${r.shots}", 1f)
+                StatCell("${r.pots}", 1f, strong = true)
+                StatCell("${r.fouls}", 1f, dim = r.fouls == 0)
+                StatCell(if (r.shots > 0) "${r.pots * 100 / r.shots}%" else "–", 1.1f, dim = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PoolEvents(events: List<MatchEvent>) {
+    var showAll by remember(events.size) { mutableStateOf(false) }
+    val pots = events.filter { it.kind == "Pot" }.groupBy { it.who to it.target }.entries
+        .sortedWith(compareByDescending<Map.Entry<Pair<String, String>, List<MatchEvent>>> { it.value.size }.thenBy { it.key.first })
+    val fouls = events.filter { it.kind == "Foul" }.groupBy { it.who }
+    val swings = events.filter { it.kind == "Elimination" || it.kind == "Comeback" }
+    val other = events.filter { it.kind !in setOf("Pot", "Foul", "Elimination", "Comeback") }
+
+    @Composable
+    fun Heading(text: String) {
+        Spacer(Modifier.height(10.dp))
+        BasicText(text, style = sans(800, 9.sp, Paper.copy(alpha = 0.5f), tracking = 1.2.sp))
+        Spacer(Modifier.height(4.dp))
+    }
+
+    if (pots.isNotEmpty()) {
+        Heading("POTS · WHO POTTED WHOSE")
+        pots.forEach { (k, list) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(k.first.uppercase(), style = sans(700, 12.sp, Paper, tracking = 0.4.sp))
+                if (k.second.isNotBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    Arrow(Dir.E, 14.dp, Orange)
+                    Spacer(Modifier.width(6.dp))
+                    BasicText(k.second.uppercase(), style = sans(700, 12.sp, Paper.copy(alpha = 0.8f), tracking = 0.4.sp))
+                }
+                Spacer(Modifier.weight(1f))
+                BasicText("×${list.size}", style = sans(800, 14.sp, Orange))
+            }
+        }
+    }
+    if (fouls.isNotEmpty()) {
+        Heading("FOULS")
+        fouls.forEach { (who, list) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+                BasicText(who.uppercase(), Modifier.width(72.dp), style = sans(700, 12.sp, Paper, tracking = 0.4.sp))
+                BasicText(
+                    list.map { it.note }.filter { it.isNotBlank() }.groupingBy { it }.eachCount()
+                        .entries.joinToString(" · ") { (n, c) -> if (c > 1) "$n ×$c" else n }.ifBlank { "foul" },
+                    Modifier.weight(1f),
+                    style = sans(400, 12.sp, Paper.copy(alpha = 0.7f), line = 16.sp),
+                )
+                BasicText("×${list.size}", style = sans(800, 14.sp, Orange))
+            }
+        }
+    }
+    if (swings.isNotEmpty()) {
+        Heading("ELIMINATIONS AND COMEBACKS")
+        swings.forEach { e ->
+            BasicText(
+                "${e.kind.uppercase()} · ${e.who}" + if (e.note.isNotBlank()) " · ${e.note}" else "",
+                Modifier.padding(vertical = 2.dp),
+                style = sans(600, 11.sp, Paper.copy(alpha = 0.8f), tracking = 0.3.sp),
+            )
+        }
+    }
+    if (other.isNotEmpty()) {
+        Heading("OTHER")
+        other.forEach { e ->
+            BasicText(
+                "${e.kind.uppercase()} · ${e.who}" + (if (e.target.isNotBlank()) " → ${e.target}" else "") + (if (e.note.isNotBlank()) " · ${e.note}" else ""),
+                Modifier.padding(vertical = 2.dp),
+                style = sans(600, 11.sp, Paper.copy(alpha = 0.8f), tracking = 0.3.sp),
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    BasicText(
+        if (showAll) "HIDE TIMELINE" else "SHOW TIMELINE (${events.size})",
+        Modifier.pointerInput(events.size) { detectTapGestures { showAll = !showAll } }.padding(vertical = 6.dp),
+        style = sans(700, 10.sp, Paper.copy(alpha = 0.6f), tracking = 1.sp),
+    )
+    if (showAll) {
+        events.forEachIndexed { i, ev ->
+            val targetPart = if (ev.target.isNotBlank()) " → ${ev.target}" else ""
+            val notePart = if (ev.note.isNotBlank()) " · ${ev.note}" else ""
+            BasicText(
+                "${i + 1}  ${ev.kind.uppercase()} · ${ev.who}$targetPart$notePart",
+                style = sans(500, 11.sp, Paper.copy(alpha = 0.65f), tracking = 0.3.sp, line = 16.sp),
+            )
         }
     }
 }
