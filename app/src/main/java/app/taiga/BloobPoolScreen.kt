@@ -161,6 +161,32 @@ private const val BLOOB_JS = """
     } catch (e) { dbg('WEBGL', 'probe failed: ' + e, true); }
   }
 
+  // Read the game's own code for how the power lever is sized: the log gets the lines around a few keywords.
+  var dived = false;
+  function sourceDive() {
+    if (dived) return;
+    dived = true;
+    safe(function() {
+      var urls = performance.getEntriesByType('resource').map(function(r) { return r.name; }).filter(function(u) {
+        return /\.js(\?|$)/.test(u) && !/publift|google|doubleclick|adsystem|gstatic|facebook|analytics|cloudflareinsights/i.test(u);
+      });
+      dbg('SRC-LIST', urls.join(' '), true);
+      urls.slice(0, 14).forEach(function(u) {
+        var short = u.split('/').pop().split('?')[0];
+        fetch(u).then(function(r) { return r.text(); }).then(function(t) {
+          dbg('SRC', short + ' length=' + t.length, true);
+          [/lever/gi, /3500/g, /\bpull/gi].forEach(function(re) {
+            var m, n = 0;
+            while ((m = re.exec(t)) && n < 4) {
+              n++;
+              B.onDebug('SRC-HIT ' + short + ' ' + re.source + ' @' + m.index + ': ' + t.slice(Math.max(0, m.index - 350), m.index + 450).replace(/\s+/g, ' '));
+            }
+          });
+        }).catch(function(e) { dbg('SRC', short + ' fetch failed: ' + e, true); });
+      });
+    });
+  }
+
   // a small picture of what the game canvas really holds, to see whether the power lever is drawn
   var lastSnap = 0;
   function snap(why) {
@@ -331,7 +357,7 @@ private const val BLOOB_JS = """
       }
     } else if (name === 'game_update') {
       if (p && p.state === 'STARTING') resetFrame();
-      else if (p && p.state === 'IN_PROGRESS') { setTimeout(nudgeLayout, 1200); setTimeout(nudgeLayout, 3000); setTimeout(nudgeLayout, 7000); setTimeout(function() { probe('in game +4s'); glinfo(); snap('in game +4s'); }, 4000); setTimeout(function() { snap('in game +10s'); }, 10000); }
+      else if (p && p.state === 'IN_PROGRESS') { setTimeout(sourceDive, 5000); setTimeout(nudgeLayout, 1200); setTimeout(nudgeLayout, 3000); setTimeout(nudgeLayout, 7000); setTimeout(function() { probe('in game +4s'); glinfo(); snap('in game +4s'); }, 4000); setTimeout(function() { snap('in game +10s'); }, 10000); }
       else if (p && p.state === 'FINISH') finish(p);
     }
   }
