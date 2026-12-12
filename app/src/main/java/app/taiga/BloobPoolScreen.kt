@@ -161,26 +161,27 @@ private const val BLOOB_JS = """
     } catch (e) { dbg('WEBGL', 'probe failed: ' + e, true); }
   }
 
-  // Read the game's own code for how the power lever is sized: the log gets the lines around a few keywords.
-  var dived = false;
+  // Read the pool game's own code for how the power lever is sized: the log gets the lines around a few keywords.
+  var diveDone = {};
   function sourceDive() {
-    if (dived) return;
-    dived = true;
     safe(function() {
       var urls = performance.getEntriesByType('resource').map(function(r) { return r.name; }).filter(function(u) {
-        return /\.js(\?|$)/.test(u) && !/publift|google|doubleclick|adsystem|gstatic|facebook|analytics|cloudflareinsights/i.test(u);
+        return /\.js(\?|$)/.test(u) && /pool|engine|physics|render|canvas|lever/i.test(u.split('/').pop()) && !diveDone[u];
       });
-      dbg('SRC-LIST', urls.join(' '), true);
-      urls.slice(0, 14).forEach(function(u) {
+      if (!urls.length) { dbg('SRC', 'no pool chunk in the resource list yet', true); setTimeout(sourceDive, 8000); return; }
+      urls.forEach(function(u) {
+        diveDone[u] = true;
         var short = u.split('/').pop().split('?')[0];
         fetch(u).then(function(r) { return r.text(); }).then(function(t) {
           dbg('SRC', short + ' length=' + t.length, true);
-          [/lever/gi, /3500/g, /\bpull/gi].forEach(function(re) {
-            var m, n = 0;
-            while ((m = re.exec(t)) && n < 4) {
+          var pats = [[/lever/gi, 5, 350], [/3500/g, 4, 350], [/innerHeight|clientHeight|outerHeight|visualViewport|devicePixelRatio|screen\.(?:width|height|avail)/g, 10, 220]];
+          pats.forEach(function(pp) {
+            var re = pp[0], m, n = 0;
+            while ((m = re.exec(t)) && n < pp[1]) {
               n++;
-              B.onDebug('SRC-HIT ' + short + ' ' + re.source + ' @' + m.index + ': ' + t.slice(Math.max(0, m.index - 350), m.index + 450).replace(/\s+/g, ' '));
+              B.onDebug('SRC-HIT ' + short + ' ' + re.source.slice(0, 20) + ' @' + m.index + ': ' + t.slice(Math.max(0, m.index - pp[2]), m.index + pp[2] + 150).replace(/\s+/g, ' '));
             }
+            dbg('SRC', short + ' ' + re.source.slice(0, 20) + ' hits shown ' + n, true);
           });
         }).catch(function(e) { dbg('SRC', short + ' fetch failed: ' + e, true); });
       });
@@ -357,7 +358,7 @@ private const val BLOOB_JS = """
       }
     } else if (name === 'game_update') {
       if (p && p.state === 'STARTING') resetFrame();
-      else if (p && p.state === 'IN_PROGRESS') { setTimeout(sourceDive, 5000); setTimeout(nudgeLayout, 1200); setTimeout(nudgeLayout, 3000); setTimeout(nudgeLayout, 7000); setTimeout(function() { probe('in game +4s'); glinfo(); snap('in game +4s'); }, 4000); setTimeout(function() { snap('in game +10s'); }, 10000); }
+      else if (p && p.state === 'IN_PROGRESS') { setTimeout(sourceDive, 9000); setTimeout(nudgeLayout, 1200); setTimeout(nudgeLayout, 3000); setTimeout(nudgeLayout, 7000); setTimeout(function() { probe('in game +4s'); glinfo(); snap('in game +4s'); }, 4000); setTimeout(function() { snap('in game +10s'); }, 10000); }
       else if (p && p.state === 'FINISH') finish(p);
     }
   }
