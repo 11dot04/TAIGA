@@ -115,6 +115,20 @@ private const val BLOOB_JS = """
       }
     } catch (e) {}
   }
+  // a small picture of what the game canvas really holds, to see whether the power lever is drawn
+  var lastSnap = 0;
+  function snap(why) {
+    try {
+      var cvs = document.querySelectorAll('canvas'), big = null;
+      for (var i = 0; i < cvs.length; i++) if (cvs[i].width > 800) { big = cvs[i]; break; }
+      if (!big) { dbg('PROBE-IMG', why + ' no game canvas', true); return; }
+      var o = document.createElement('canvas');
+      o.width = 240;
+      o.height = Math.round(240 * big.height / big.width);
+      o.getContext('2d').drawImage(big, 0, 0, o.width, o.height);
+      B.onDebug('PROBE-IMG ' + why + ' ' + o.toDataURL('image/jpeg', 0.6));
+    } catch (e) { dbg('PROBE-IMG', why + ' failed: ' + e, true); }
+  }
   setTimeout(function() { probe('load+4s'); }, 4000);
   setTimeout(function() { probe('load+25s'); }, 25000);
   window.addEventListener('resize', function() {
@@ -261,11 +275,13 @@ private const val BLOOB_JS = """
       if (p && p.type === 'foul' && p.id) ev('Foul', String(p.id), '', humanize(p.reason));
     } else if (name === 'game_action') {
       if (p && p.type === 'HIT_BALL') {
+        var nowT = Date.now();
+        if (nowT - lastSnap > 20000) { lastSnap = nowT; setTimeout(function() { snap('after a shot'); }, 2500); }
         lastShooter = (p.data && p.data.id) ? String(p.data.id) : botShooter();
       }
     } else if (name === 'game_update') {
       if (p && p.state === 'STARTING') resetFrame();
-      else if (p && p.state === 'IN_PROGRESS') { setTimeout(function() { probe('in game +4s'); }, 4000); setTimeout(function() { probe('in game +10s'); }, 10000); }
+      else if (p && p.state === 'IN_PROGRESS') { setTimeout(function() { probe('in game +4s'); snap('in game +4s'); }, 4000); setTimeout(function() { snap('in game +10s'); }, 10000); }
       else if (p && p.state === 'FINISH') finish(p);
     }
   }
