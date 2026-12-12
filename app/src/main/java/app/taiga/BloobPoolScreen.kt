@@ -161,6 +161,56 @@ private const val BLOOB_JS = """
     } catch (e) { dbg('WEBGL', 'probe failed: ' + e, true); }
   }
 
+  // The pull lever is a normal page element (.pool-launcher). Log how it and its parents are sized, and the CSS that sizes them.
+  function launcherProbe(why) {
+    safe(function() {
+      var l = document.querySelector('.pool-launcher');
+      if (!l) {
+        dbg('LAUNCHER', why + ' no .pool-launcher element yet', true);
+      } else {
+        var chain = [], e = l, i = 0;
+        while (e && i < 8) {
+          var cs = getComputedStyle(e);
+          chain.push(e.tagName + '.' + String(e.className).slice(0, 60) + ' off=' + e.offsetWidth + 'x' + e.offsetHeight +
+            ' disp=' + cs.display + ' pos=' + cs.position + ' w=' + cs.width + ' h=' + cs.height + ' minH=' + cs.minHeight +
+            ' maxH=' + cs.maxHeight + ' zoom=' + cs.zoom + ' tf=' + cs.transform + ' flex=' + cs.flex + ' alignSelf=' + cs.alignSelf);
+          e = e.parentElement; i++;
+        }
+        B.onDebug('LAUNCHER ' + why + ' ' + chain.join(' ^ '));
+        ['.pool-progress', '.pool-fill-progress'].forEach(function(sel) {
+          var x = document.querySelector(sel);
+          if (x) { var c2 = getComputedStyle(x); B.onDebug('LAUNCHER-PART ' + sel + ' off=' + x.offsetWidth + 'x' + x.offsetHeight + ' style=' + x.getAttribute('style') + ' h=' + c2.height + ' bg=' + c2.backgroundColor); }
+        });
+      }
+      var t = document.getElementById('testBackgroundScale');
+      dbg('ZOOM', JSON.stringify({
+        test: !!t, testZoom: t && getComputedStyle(t).zoom, testRectW: t && t.getBoundingClientRect().width, testOffW: t && t.offsetWidth,
+        htmlZoom: getComputedStyle(document.documentElement).zoom, bodyZoom: getComputedStyle(document.body).zoom, rect: String(Element.prototype.getBoundingClientRect).slice(0, 60)
+      }), true);
+    });
+  }
+  var cssDone = false;
+  function cssDump() {
+    if (cssDone) return;
+    cssDone = true;
+    safe(function() {
+      var out = 0;
+      function walk(rules) {
+        for (var r = 0; r < rules.length && out < 45; r++) {
+          var rule = rules[r];
+          if (rule.cssRules && rule.cssRules.length && !rule.selectorText) { walk(rule.cssRules); continue; }
+          var txt = rule.cssText || '';
+          if (/launcher|pool-progress|pool-fill|pool-touch|pool-vertical|pool-wrapper-center|pool-rack|pool-player-list/.test(txt)) { out++; B.onDebug('CSS ' + txt.slice(0, 700)); }
+        }
+      }
+      for (var s = 0; s < document.styleSheets.length; s++) {
+        var rules; try { rules = document.styleSheets[s].cssRules; } catch (e) { continue; }
+        if (rules) walk(rules);
+      }
+      dbg('CSS', 'rules shown ' + out, true);
+    });
+  }
+
   // Read the pool game's own code for how the pull lever is sized: the log gets the lines around a few keywords.
   var diveDone = {}, diveTries = 0;
   function diveInto(u, depth) {
@@ -373,7 +423,7 @@ private const val BLOOB_JS = """
       }
     } else if (name === 'game_update') {
       if (p && p.state === 'STARTING') resetFrame();
-      else if (p && p.state === 'IN_PROGRESS') { setTimeout(sourceDive, 1500); setTimeout(nudgeLayout, 1200); setTimeout(nudgeLayout, 3000); setTimeout(nudgeLayout, 7000); setTimeout(function() { probe('in game +4s'); glinfo(); snap('in game +4s'); }, 4000); setTimeout(function() { snap('in game +10s'); }, 10000); }
+      else if (p && p.state === 'IN_PROGRESS') { setTimeout(function() { launcherProbe('in game +5s'); cssDump(); }, 5000); setTimeout(function() { launcherProbe('in game +11s'); }, 11000); setTimeout(function() { launcherProbe('in game +18s'); }, 18000); setTimeout(function() { launcherProbe('in game +26s'); }, 26000); setTimeout(function() { launcherProbe('in game +34s'); }, 34000); setTimeout(nudgeLayout, 1200); setTimeout(nudgeLayout, 3000); setTimeout(nudgeLayout, 7000); setTimeout(function() { probe('in game +4s'); glinfo(); snap('in game +4s'); }, 4000); setTimeout(function() { snap('in game +10s'); }, 10000); }
       else if (p && p.state === 'FINISH') finish(p);
     }
   }
