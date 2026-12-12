@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -105,7 +106,7 @@ private const val BLOOB_JS = """
       for (var q = 0; q < ys.length; q++) {
         var stack = document.elementsFromPoint(innerWidth * 0.93, innerHeight * ys[q]);
         var parts = [];
-        for (var k = 0; k < stack.length && k < 5; k++) parts.push(stack[k].tagName + '.' + cls(stack[k]) + ' [' + rect(stack[k]) + ']');
+        for (var k = 0; k < stack.length && k < 12; k++) parts.push(stack[k].tagName + '.' + cls(stack[k]) + ' [' + rect(stack[k]) + ']');
         dbg('PROBE-AT', Math.round(ys[q] * 100) + '% ' + parts.join(' | '), true);
       }
       var fx = document.querySelectorAll('[class*="lever" i],[class*="power" i],[class*="force" i],[class*="strength" i],[class*="cue" i],[class*="shot" i]');
@@ -115,6 +116,39 @@ private const val BLOOB_JS = """
       }
     } catch (e) {}
   }
+  window.addEventListener('error', function(e) { dbg('JS-ERROR', e.message + ' @' + String(e.filename).split('/').pop() + ':' + e.lineno, true); });
+  window.addEventListener('unhandledrejection', function(e) { dbg('JS-REJECT', String(e.reason && (e.reason.message || e.reason)), true); });
+
+  function glinfo() {
+    try {
+      var cvs = document.querySelectorAll('canvas'), big = null;
+      for (var i = 0; i < cvs.length; i++) if (cvs[i].width > 800) { big = cvs[i]; break; }
+      var gl = big && (big.getContext('webgl2') || big.getContext('webgl'));
+      var t = null;
+      if (!gl) { t = document.createElement('canvas').getContext('webgl'); }
+      var g = gl || t;
+      if (!g) { dbg('WEBGL', big ? 'game canvas has no webgl context (2d or other)' : 'no game canvas', true); }
+      else {
+        var dbgi = g.getExtension('WEBGL_debug_renderer_info');
+        var exts = (g.getSupportedExtensions() || []);
+        var pf = g.getShaderPrecisionFormat ? g.getShaderPrecisionFormat(g.FRAGMENT_SHADER, g.HIGH_FLOAT) : null;
+        dbg('WEBGL', JSON.stringify({
+          onGameCanvas: !!gl, version: g.getParameter(g.VERSION), lost: g.isContextLost(), err: g.getError(),
+          buffer: g.drawingBufferWidth + 'x' + g.drawingBufferHeight, attrs: g.getContextAttributes(),
+          renderer: dbgi ? g.getParameter(dbgi.UNMASKED_RENDERER_WEBGL) : 'n/a', vendor: dbgi ? g.getParameter(dbgi.UNMASKED_VENDOR_WEBGL) : 'n/a',
+          maxTex: g.getParameter(g.MAX_TEXTURE_SIZE), fragHighPrecision: pf ? pf.precision : 'n/a',
+          extCount: exts.length, ext: exts.filter(function(x) { return /float|half|compress|aniso|instanc|vertex_array|draw_buffers/i.test(x); })
+        }), true);
+      }
+      dbg('ENV', JSON.stringify({
+        offscreen: typeof OffscreenCanvas, bitmap: typeof createImageBitmap, ro: typeof ResizeObserver, pe: typeof PointerEvent,
+        backdrop: !!(window.CSS && CSS.supports && CSS.supports('backdrop-filter', 'blur(1px)')),
+        cores: navigator.hardwareConcurrency, mem: navigator.deviceMemory, touch: navigator.maxTouchPoints,
+        coarse: matchMedia('(pointer: coarse)').matches, hover: matchMedia('(hover: hover)').matches
+      }), true);
+    } catch (e) { dbg('WEBGL', 'probe failed: ' + e, true); }
+  }
+
   // a small picture of what the game canvas really holds, to see whether the power lever is drawn
   var lastSnap = 0;
   function snap(why) {
@@ -125,8 +159,12 @@ private const val BLOOB_JS = """
       var o = document.createElement('canvas');
       o.width = 240;
       o.height = Math.round(240 * big.height / big.width);
-      o.getContext('2d').drawImage(big, 0, 0, o.width, o.height);
-      B.onDebug('PROBE-IMG ' + why + ' ' + o.toDataURL('image/jpeg', 0.6));
+      requestAnimationFrame(function() {
+        try {
+          o.getContext('2d').drawImage(big, 0, 0, o.width, o.height);
+          B.onDebug('PROBE-IMG ' + why + ' ' + o.toDataURL('image/jpeg', 0.6));
+        } catch (e2) {}
+      });
     } catch (e) { dbg('PROBE-IMG', why + ' failed: ' + e, true); }
   }
   setTimeout(function() { probe('load+4s'); }, 4000);
@@ -281,7 +319,7 @@ private const val BLOOB_JS = """
       }
     } else if (name === 'game_update') {
       if (p && p.state === 'STARTING') resetFrame();
-      else if (p && p.state === 'IN_PROGRESS') { setTimeout(function() { probe('in game +4s'); snap('in game +4s'); }, 4000); setTimeout(function() { snap('in game +10s'); }, 10000); }
+      else if (p && p.state === 'IN_PROGRESS') { setTimeout(function() { probe('in game +4s'); glinfo(); snap('in game +4s'); }, 4000); setTimeout(function() { snap('in game +10s'); }, 10000); }
       else if (p && p.state === 'FINISH') finish(p);
     }
   }
@@ -728,7 +766,17 @@ fun BloobPoolScreen(
                         settings.forceDark = WebSettings.FORCE_DARK_AUTO
                     }
                     addJavascriptInterface(bridge, "TaigaBridge")
-                    webChromeClient = WebChromeClient()
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                            val text = m.message().take(300)
+                            if (m.messageLevel() != ConsoleMessage.MessageLevel.LOG ||
+                                Regex("webgl|shader|gl |texture|context|error|fail", RegexOption.IGNORE_CASE).containsMatchIn(text)
+                            ) {
+                                debugRing.add("CONSOLE ${m.messageLevel()} $text (${m.sourceId().substringAfterLast('/')}:${m.lineNumber()})")
+                            }
+                            return true
+                        }
+                    }
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                             val host = request?.url?.host ?: return true
