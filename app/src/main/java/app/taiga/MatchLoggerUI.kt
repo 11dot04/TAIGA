@@ -55,7 +55,7 @@ fun MatchHistorySection(
     onAutoLaunch: (() -> Unit)? = null,
     autoLabel: String = "AUTO-LOG",
     onEdit: (LoggedMatch) -> Unit = {},
-    stories: Map<Long, Story>? = null,
+    stories: Map<Long, MatchStory>? = null,
     storyStatus: Map<Long, String> = emptyMap(),
     onStory: (LoggedMatch) -> Unit = {},
 ) {
@@ -208,7 +208,7 @@ fun MatchHistorySection(
 }
 
 @Composable
-private fun StoryBlock(m: LoggedMatch, story: Story?, status: String?, onStory: (LoggedMatch) -> Unit) {
+private fun StoryBlock(m: LoggedMatch, story: MatchStory?, status: String?, onStory: (LoggedMatch) -> Unit) {
     val working = status == "pending" || status == "writing"
     val failed = status != null && status.startsWith("error")
     val outdated = story != null && story.hash != storyFacts(m).hashCode().toString()
