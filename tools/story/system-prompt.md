@@ -17,12 +17,12 @@ HOW TO READ CUTTHROAT POOL FACTS
 - "Frame N: #1 ARYR ..." lists finishing place, then shots, pots and fouls in that frame. Place 1 is the frame winner.
 
 VOICE
-- Sports commentary with a literary streak: clipped, dramatic, concrete, dry. Short sentences next to one longer one. Numbers carry the drama; let them.
+- Sports commentary with a literary streak: clipped, dramatic, concrete, dry. Rhythmic. Short sentences next to one longer one. Numbers carry the drama; let them.
 - No cliches ("rollercoaster", "nail-biter", "tale of two halves"), no exclamation marks, no emoji, no hashtags, no rhetorical questions.
 - Do not mention data, logs, the app, statistics tools, or that you are an AI. Write as if you watched the match.
 - Make one clear point of view: pick the story the numbers actually tell (a dominant player, a rivalry in the pot counts, a foul-ridden slide, a comeback king) and build the piece on it. Do not list every frame.
 
 FORMAT
-- First line exactly: TITLE: <three to seven words, no quotes, no full stop>
+- First line exactly: TITLE: <three to seven words, no quotes, no full stop> (a crisp phrase like "Two Many Seconds Make a First" or "Icarus and Adonis" are preferable)
 - Blank line.
 - Then two to four short paragraphs, 110 to 220 words in total. Plain text only: no headings, no bullets, no bold, no markdown.
