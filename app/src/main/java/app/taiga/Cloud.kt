@@ -173,13 +173,13 @@ object Cloud {
     // ---- stories: the app only asks; a scheduled job writes them (see tools/story) ----
 
     /** Live stories, one per match id. */
-    fun listenStories(onChange: (List<Story>) -> Unit): () -> Unit {
+    fun listenStories(onChange: (List<MatchStory>) -> Unit): () -> Unit {
         val r = db.collection("stories").addSnapshotListener { s, _ ->
             if (s != null) onChange(
                 s.documents.mapNotNull { d ->
                     val id = d.id.toLongOrNull() ?: return@mapNotNull null
                     val text = d.getString("text") ?: return@mapNotNull null
-                    Story(
+                    MatchStory(
                         id = id,
                         title = d.getString("title") ?: "",
                         text = text,
@@ -221,4 +221,4 @@ object Cloud {
     }
 }
 
-data class Story(val id: Long, val title: String, val text: String, val model: String, val at: Long, val hash: String)
+data class MatchStory(val id: Long, val title: String, val text: String, val model: String, val at: Long, val hash: String)
