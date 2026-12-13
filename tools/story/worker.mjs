@@ -71,6 +71,24 @@ export async function writeWithGemini(facts) {
   throw new Error(lastError || 'Gemini gave no answer');
 }
 
+const BANNED = /\b(relentless(ly)?|insurmountable|cushion|dominan(t|ce)|masterclass|absolute|clinical|ruthless|proved|momentum|tale of|logged|logging|recorded|the results|met for|gathered)\b/i;
+const WORDS = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
+
+/** Things the prompt forbids that are cheap to catch: stock phrases, and numbers FACTS never mentions. */
+export function lint(body, facts) {
+  const problems = [];
+  const bad = body.match(BANNED);
+  if (bad) problems.push(`it uses "${bad[0]}", which is on the banned list`);
+  const known = new Set((facts.match(/\d+(?:\.\d+)?/g) || []).map(Number));
+  for (const m of facts.toLowerCase().matchAll(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b/g)) known.add(WORDS[m[1]]);
+  const said = new Set();
+  for (const m of body.matchAll(/\b\d+(?:\.\d+)?\b/g)) said.add(Number(m[0]));
+  for (const m of body.toLowerCase().matchAll(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b/g)) said.add(WORDS[m[1]]);
+  const unknown = [...said].filter((n) => n > 2 && !known.has(n));
+  if (unknown.length) problems.push(`these numbers are not in FACTS: ${unknown.join(', ')}`);
+  return problems;
+}
+
 /** "TITLE: ..." on the first line, then the body. */
 export function splitStory(raw) {
   const clean = String(raw || '').replace(/\r/g, '').replace(/\*\*/g, '').trim();
@@ -112,8 +130,16 @@ async function main() {
       await ref.update({ status: 'writing', startedAt: Date.now() });
       const facts = String(doc.get('facts') || '');
       if (facts.length < 20) throw new Error('request has no facts');
-      const { text, model, info } = ANTHROPIC_KEY ? await writeWithClaude(facts) : await writeWithGemini(facts);
-      const { title, body } = splitStory(text);
+      const write = ANTHROPIC_KEY ? writeWithClaude : writeWithGemini;
+      let { text, model, info } = await write(facts);
+      let { title, body } = splitStory(text);
+      const problems = lint(body, facts);
+      if (problems.length) {
+        console.log(`Story ${doc.id}: first draft had problems (${problems.join('; ')}); asking for one rewrite.`);
+        const again = await write(`${facts}\n\nREVISION NOTE: your previous draft had these problems: ${problems.join('; ')}. Write the piece again, fixing exactly those, and obey every rule in the instructions.`);
+        const second = splitStory(again.text);
+        if (second.body.length >= 40) ({ text, model, info } = again), ({ title, body } = second);
+      }
       if (body.length < 40) throw new Error(`the model returned almost nothing (${info || 'no details'})`);
       await db.collection('stories').doc(doc.id).set({
         title,
