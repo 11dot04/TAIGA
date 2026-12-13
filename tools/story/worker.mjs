@@ -23,41 +23,57 @@ export async function writeWithClaude(facts) {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': ANTHROPIC_KEY, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model, max_tokens: 900, system: SYSTEM, messages: [{ role: 'user', content: facts }] }),
+    body: JSON.stringify({ model, max_tokens: 1500, system: SYSTEM, messages: [{ role: 'user', content: facts }] }),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`Claude ${res.status}: ${JSON.stringify(json).slice(0, 300)}`);
   const text = (json.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
-  return { text, model };
+  return { text, model, info: `stop=${json.stop_reason} out=${json.usage?.output_tokens}` };
+}
+
+async function geminiCall(model, facts, extraConfig) {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents: [{ role: 'user', parts: [{ text: facts }] }],
+      // Gemini's "thinking" counts against this limit, so it has to be generous or the story gets squeezed out
+      generationConfig: { maxOutputTokens: 8192, temperature: 0.9, ...extraConfig },
+    }),
+  });
+  const json = await res.json().catch(() => ({}));
+  return { res, json };
 }
 
 export async function writeWithGemini(facts) {
-  const models = [MODEL_OVERRIDE, 'gemini-4-hydrogen', 'gemini-3.8-flash'].filter(Boolean);
+  const models = [MODEL_OVERRIDE, 'gemini-3.5-flash', 'gemini-2.5-flash'].filter(Boolean);
   let lastError = '';
   for (const model of models) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: [{ role: 'user', parts: [{ text: facts }] }],
-        generationConfig: { maxOutputTokens: 900, temperature: 0.9 },
-      }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (res.ok) {
-      const text = (json.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
-      return { text, model };
+    // first without touching the thinking settings; if the answer comes back empty, once more with thinking switched off
+    for (const extra of [{}, { thinkingConfig: { thinkingBudget: 0 } }]) {
+      const { res, json } = await geminiCall(model, facts, extra);
+      if (!res.ok) {
+        lastError = `Gemini ${model} ${res.status}: ${JSON.stringify(json).slice(0, 300)}`;
+        if (res.status === 404) break; // no such model: try the next one
+        if (res.status === 400 && Object.keys(extra).length) break;
+        if (res.status === 400) continue; // maybe the model dislikes a setting: retry with thinking off
+        throw new Error(lastError);
+      }
+      const cand = json.candidates?.[0];
+      const text = (cand?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
+      const info = `finish=${cand?.finishReason} block=${json.promptFeedback?.blockReason || '-'} tokens=${JSON.stringify(json.usageMetadata || {})}`;
+      console.log(`Gemini ${model}: ${text.length} characters back (${info})`);
+      if (splitStory(text).body.length >= 40) return { text, model, info };
+      lastError = `Gemini ${model} gave an empty or very short answer (${info})`;
     }
-    lastError = `Gemini ${model} ${res.status}: ${JSON.stringify(json).slice(0, 300)}`;
-    if (res.status !== 404 && res.status !== 400) break; // only a missing model is worth trying the next one
   }
-  throw new Error(lastError);
+  throw new Error(lastError || 'Gemini gave no answer');
 }
 
 /** "TITLE: ..." on the first line, then the body. */
 export function splitStory(raw) {
-  const clean = String(raw || '').replace(/\r/g, '').trim();
+  const clean = String(raw || '').replace(/\r/g, '').replace(/\*\*/g, '').trim();
   const m = clean.match(/^TITLE:\s*(.+?)\s*(?:\n+|$)([\s\S]*)$/i);
   const title = (m ? m[1] : '').replace(/^["“]+|["”.]+$/g, '').slice(0, 80);
   const body = (m ? m[2] : clean).replace(/\*\*|__|^#+\s*/gm, '').trim();
@@ -96,9 +112,9 @@ async function main() {
       await ref.update({ status: 'writing', startedAt: Date.now() });
       const facts = String(doc.get('facts') || '');
       if (facts.length < 20) throw new Error('request has no facts');
-      const { text, model } = ANTHROPIC_KEY ? await writeWithClaude(facts) : await writeWithGemini(facts);
+      const { text, model, info } = ANTHROPIC_KEY ? await writeWithClaude(facts) : await writeWithGemini(facts);
       const { title, body } = splitStory(text);
-      if (body.length < 40) throw new Error('the model returned almost nothing');
+      if (body.length < 40) throw new Error(`the model returned almost nothing (${info || 'no details'})`);
       await db.collection('stories').doc(doc.id).set({
         title,
         text: body,
