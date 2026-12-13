@@ -237,7 +237,7 @@ fun GameBody(
     onAutoPool: () -> Unit = {},
     onAutoLudo: () -> Unit = {},
     onEdit: (LoggedMatch) -> Unit = {},
-    stories: Map<Long, Story>? = null,
+    stories: Map<Long, MatchStory>? = null,
     storyStatus: Map<Long, String> = emptyMap(),
     onStory: (LoggedMatch) -> Unit = {},
 ) {
@@ -289,7 +289,7 @@ fun GameDetail(
     onAutoPool: () -> Unit = {},
     onAutoLudo: () -> Unit = {},
     onEdit: (LoggedMatch) -> Unit = {},
-    stories: Map<Long, Story>? = null,
+    stories: Map<Long, MatchStory>? = null,
     storyStatus: Map<Long, String> = emptyMap(),
     onStory: (LoggedMatch) -> Unit = {},
     onHold: (String) -> Unit = {},
