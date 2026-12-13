@@ -381,7 +381,7 @@ private class DebugRing(private val cap: Int = 6000) {
     fun size(): Int = q.size
 }
 
-private data class PoolRaw(val kind: String, val who: String, val target: String, val note: String)
+private data class PoolRaw(val kind: String, val who: String, val target: String, val note: String, val frame: Int = 0)
 
 private class TaigaBloobBridge(
     private val onRoster: (json: String) -> Unit,
@@ -486,7 +486,7 @@ fun BloobPoolScreen(
         val t = if (raw.target.isBlank()) "" else resolve(raw.target)
         if (w == null || t == null) return false
         if (w.isNotEmpty()) {
-            events.add(MatchEvent("${System.currentTimeMillis()}_${events.size}", raw.kind, w, t, raw.note.take(80)))
+            events.add(MatchEvent("${System.currentTimeMillis()}_${events.size}", raw.kind, w, t, raw.note.take(80), frame = raw.frame))
             markActivity()
         }
         return true
@@ -526,7 +526,7 @@ fun BloobPoolScreen(
                 refreshRoster(names)
             },
             onPool = { kind, who, target, note ->
-                val raw = PoolRaw(kind, who, target, note)
+                val raw = PoolRaw(kind, who, target, note, frameNotes.size + 1)
                 if (handlePool(raw)) {
                     status = "${kind.uppercase()} LOGGED"
                 } else {

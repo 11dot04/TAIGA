@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
+/** The match log on a game's page: the latest few sessions, collapsed. Tapping one opens the full log. */
 @Composable
 fun MatchHistorySection(
     gameKey: String,
@@ -54,14 +55,9 @@ fun MatchHistorySection(
     onLogNew: () -> Unit,
     onAutoLaunch: (() -> Unit)? = null,
     autoLabel: String = "AUTO-LOG",
-    onEdit: (LoggedMatch) -> Unit = {},
-    stories: Map<Long, MatchStory>? = null,
-    storyStatus: Map<Long, String> = emptyMap(),
-    onStory: (LoggedMatch) -> Unit = {},
+    onOpenLog: (Long?) -> Unit = {},
 ) {
     val gameMatches = matches.filter { it.game == gameKey }.sortedByDescending { it.at }
-    var addingEventTo by remember { mutableStateOf<Long?>(null) }
-    var confirmDelete by remember { mutableStateOf<Long?>(null) }
 
     Sec(Black) {
         Head("Match", "log", Paper, 1)
@@ -87,121 +83,221 @@ fun MatchHistorySection(
                 style = sans(400, 14.sp, Paper.copy(alpha = 0.6f), line = 20.sp),
             )
         } else {
-            gameMatches.forEach { m ->
+            gameMatches.take(3).forEach { m ->
                 Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.22f)))
-                Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            val badge = when (m.source) {
-                                "bloob.io" -> " · BLOOB.IO"
-                                "ludo_king" -> " · LUDO KING"
-                                else -> ""
-                            }
-                            BasicText(
-                                (m.whenLabel.ifBlank { m.date } + badge).uppercase(),
-                                style = sans(700, 10.sp, Orange, tracking = 1.sp),
-                            )
-                            if (m.title.isNotBlank()) {
-                                Spacer(Modifier.height(3.dp))
-                                BasicText(m.title, style = sans(800, 18.sp, Paper, tracking = (-0.3).sp))
-                            }
-                        }
-                        if (repo != null) {
-                            BasicText(
-                                "EDIT",
-                                Modifier
-                                    .pointerInput(m.id) { detectTapGestures { onEdit(m) } }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                style = sans(700, 10.sp, Paper.copy(alpha = 0.75f), tracking = 0.8.sp),
-                            )
-                            if (GAME_META[gameKey]?.eventKinds?.isNotEmpty() == true) BasicText(
-                                "+ EVENT",
-                                Modifier
-                                    .pointerInput(m.id) {
-                                        detectTapGestures {
-                                            addingEventTo = if (addingEventTo == m.id) null else m.id
-                                        }
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                style = sans(700, 10.sp, Paper.copy(alpha = 0.75f), tracking = 0.8.sp),
-                            )
-                            BasicText(
-                                if (confirmDelete == m.id) "DELETE?" else "✕",
-                                Modifier
-                                    .pointerInput(m.id) {
-                                        detectTapGestures {
-                                            if (confirmDelete == m.id) {
-                                                confirmDelete = null
-                                                repo.remove(m.id)
-                                            } else confirmDelete = m.id
-                                        }
-                                    }
-                                    .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
-                                style = if (confirmDelete == m.id) sans(800, 10.sp, Orange, tracking = 0.8.sp) else sans(700, 12.sp, Paper.copy(alpha = 0.45f)),
-                            )
-                        }
-                    }
+                MatchRowHeader(m, gameKey, expanded = false) { onOpenLog(m.id) }
+            }
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.22f)))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .pointerInput(gameKey) { detectTapGestures { onOpenLog(null) } }
+                    .padding(vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(
+                    "OPEN THE FULL LOG · ${gameMatches.size} ${if (gameMatches.size == 1) "SESSION" else "SESSIONS"}",
+                    Modifier.weight(1f),
+                    style = sans(800, 11.sp, Orange, tracking = 1.sp),
+                )
+                Arrow(Dir.NE, 18.dp, Orange)
+            }
+        }
+    }
+}
 
-                    Spacer(Modifier.height(8.dp))
-                    if (m.order.isNotEmpty()) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            m.order.forEachIndexed { idx, p ->
-                                Column(Modifier.weight(1f)) {
-                                    BasicText("${idx + 1}", style = sans(300, 26.sp, if (idx == 0) Orange else Paper, tracking = (-1).sp))
-                                    BasicText(p, style = sans(700, 11.sp, Paper.copy(alpha = 0.85f), tracking = 0.4.sp))
-                                }
+/** The whole log for one game as its own page: one collapsed line per session, opened by tapping it. */
+@Composable
+fun MatchLogScreen(
+    gameKey: String,
+    matches: List<LoggedMatch>,
+    repo: MatchRepo?,
+    focusId: Long?,
+    onLog: () -> Unit,
+    onEdit: (LoggedMatch) -> Unit,
+    stories: Map<Long, MatchStory>?,
+    storyStatus: Map<Long, String>,
+    onStory: (LoggedMatch) -> Unit,
+    onBack: () -> Unit,
+) {
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    val list = matches.filter { it.game == gameKey }.sortedByDescending { it.at }
+    var openId by remember { mutableStateOf(focusId) }
+    Box(Modifier.fillMaxSize().background(Black)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .statusBarsPadding()
+                .padding(horizontal = 18.dp),
+        ) {
+            Spacer(Modifier.height(28.dp))
+            Head("Match", "log", Paper, 1)
+            Spacer(Modifier.height(6.dp))
+            BasicText(
+                (GAME_META[gameKey]?.name ?: gameKey).uppercase() + " · ${list.size} ${if (list.size == 1) "SESSION" else "SESSIONS"}",
+                style = sans(700, 10.sp, Paper.copy(alpha = 0.55f), tracking = 1.2.sp),
+            )
+            Spacer(Modifier.height(18.dp))
+            if (list.isEmpty()) {
+                BasicText("Nothing logged yet. Tap + LOG.", style = sans(400, 14.sp, Paper.copy(alpha = 0.6f), line = 20.sp))
+            }
+            list.forEach { m ->
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.22f)))
+                val open = openId == m.id
+                MatchRowHeader(m, gameKey, open) { openId = if (open) null else m.id }
+                if (open) MatchDetail(m, gameKey, repo, onEdit, stories, storyStatus, onStory)
+            }
+            Spacer(Modifier.height(130.dp))
+        }
+        BackPill(onBack, Modifier.align(Alignment.BottomStart))
+        LogPill(onLog, Modifier.align(Alignment.BottomEnd))
+    }
+}
+
+internal fun matchSummary(m: LoggedMatch, gameKey: String): String {
+    val frames = if (gameKey == "pool") parseFrames(m.notes).first.size else 0
+    return when {
+        m.order.isNotEmpty() -> m.order.mapIndexed { i, p -> "${i + 1} $p" }.joinToString(" · ")
+        m.scores.isNotEmpty() ->
+            m.scores.entries.sortedByDescending { it.value }.joinToString(" · ") { "${it.key} ${it.value}" } +
+                if (frames > 0) " · $frames FRAMES" else ""
+        m.winner.isNotBlank() -> "${m.winner} won" + if (m.margin.isNotBlank()) " · ${m.margin}" else ""
+        else -> ""
+    }
+}
+
+@Composable
+private fun MatchRowHeader(m: LoggedMatch, gameKey: String, expanded: Boolean, onClick: () -> Unit) {
+    val badge = when (m.source) {
+        "bloob.io" -> " · BLOOB.IO"
+        "ludo_king" -> " · LUDO KING"
+        else -> ""
+    }
+    val summary = matchSummary(m, gameKey)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .pointerInput(m.id, expanded) { detectTapGestures { onClick() } }
+            .padding(vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            BasicText((m.whenLabel.ifBlank { m.date } + badge).uppercase(), style = sans(700, 10.sp, Orange, tracking = 1.sp))
+            if (m.title.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+                BasicText(m.title, style = sans(800, 18.sp, Paper, tracking = (-0.3).sp), maxLines = 1)
+            }
+            if (summary.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                BasicText(summary, style = sans(600, 12.sp, Paper.copy(alpha = 0.65f), tracking = 0.3.sp, line = 17.sp), maxLines = 2)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Arrow(if (expanded) Dir.S else Dir.E, 20.dp, if (expanded) Orange else Paper.copy(alpha = 0.6f))
+    }
+}
+
+/** Everything about one session: the result, the story, the frame tables, the events and the actions. */
+@Composable
+private fun MatchDetail(
+    m: LoggedMatch,
+    gameKey: String,
+    repo: MatchRepo?,
+    onEdit: (LoggedMatch) -> Unit,
+    stories: Map<Long, MatchStory>?,
+    storyStatus: Map<Long, String>,
+    onStory: (LoggedMatch) -> Unit,
+) {
+    var addingEvent by remember(m.id) { mutableStateOf(false) }
+    var confirmDelete by remember(m.id) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+        if (repo != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                BasicText(
+                    "EDIT",
+                    Modifier.pointerInput(m.id) { detectTapGestures { onEdit(m) } }.padding(horizontal = 8.dp, vertical = 4.dp),
+                    style = sans(700, 10.sp, Paper.copy(alpha = 0.75f), tracking = 0.8.sp),
+                )
+                if (GAME_META[gameKey]?.eventKinds?.isNotEmpty() == true) BasicText(
+                    "+ EVENT",
+                    Modifier.pointerInput(m.id) { detectTapGestures { addingEvent = !addingEvent } }.padding(horizontal = 8.dp, vertical = 4.dp),
+                    style = sans(700, 10.sp, Paper.copy(alpha = 0.75f), tracking = 0.8.sp),
+                )
+                BasicText(
+                    if (confirmDelete) "DELETE?" else "✕",
+                    Modifier
+                        .pointerInput(m.id) {
+                            detectTapGestures {
+                                if (confirmDelete) {
+                                    confirmDelete = false
+                                    repo.remove(m.id)
+                                } else confirmDelete = true
                             }
                         }
-                    } else if (m.scores.isNotEmpty()) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            m.scores.entries.forEach { (p, v) ->
-                                Column(Modifier.weight(1f)) {
-                                    BasicText("$v", style = sans(300, 28.sp, if (p == m.winner) Orange else Paper, tracking = (-1).sp))
-                                    BasicText(p, style = sans(700, 11.sp, Paper.copy(alpha = 0.85f), tracking = 0.4.sp))
-                                }
-                            }
-                        }
-                    } else if (m.winner.isNotBlank()) {
-                        BasicText(
-                            "${m.winner} WON" + if (m.margin.isNotBlank()) " · ${m.margin}" else "",
-                            style = sans(800, 18.sp, Paper, tracking = (-0.3).sp),
-                        )
-                    }
+                        .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+                    style = if (confirmDelete) sans(800, 10.sp, Orange, tracking = 0.8.sp) else sans(700, 12.sp, Paper.copy(alpha = 0.45f)),
+                )
+            }
+        }
 
-                    if (stories != null && repo != null) StoryBlock(m, stories[m.id], storyStatus[m.id], onStory)
-
-                    val parsed = if (gameKey == "pool") parseFrames(m.notes) else null
-                    val plainNotes = if (parsed != null) parsed.second else if (m.notes.isNotBlank()) listOf(m.notes) else emptyList()
-                    if (parsed != null && parsed.first.isNotEmpty()) PoolFrames(parsed.first)
-                    if (plainNotes.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
-                        BasicText(plainNotes.joinToString("\n"), style = sans(400, 13.sp, Paper.copy(alpha = 0.72f), line = 18.sp))
-                    }
-
-                    if (m.events.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        if (gameKey == "pool") {
-                            PoolEvents(m.events)
-                        } else {
-                            m.events.forEach { ev ->
-                                val targetPart = if (ev.target.isNotBlank()) " → ${ev.target}" else ""
-                                val notePart = if (ev.note.isNotBlank()) " · ${ev.note}" else ""
-                                BasicText(
-                                    "• ${ev.kind.uppercase()} · ${ev.who}$targetPart$notePart",
-                                    style = sans(600, 11.sp, Paper.copy(alpha = 0.75f), tracking = 0.3.sp, line = 16.sp),
-                                )
-                            }
-                        }
-                    }
-
-                    if (addingEventTo == m.id && repo != null) {
-                        Spacer(Modifier.height(10.dp))
-                        InlineEventAdder(gameKey) { ev ->
-                            repo.appendEvent(m.id, ev)
-                            addingEventTo = null
-                        }
+        Spacer(Modifier.height(4.dp))
+        if (m.order.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                m.order.forEachIndexed { idx, p ->
+                    Column(Modifier.weight(1f)) {
+                        BasicText("${idx + 1}", style = sans(300, 26.sp, if (idx == 0) Orange else Paper, tracking = (-1).sp))
+                        BasicText(p, style = sans(700, 11.sp, Paper.copy(alpha = 0.85f), tracking = 0.4.sp))
                     }
                 }
+            }
+        } else if (m.scores.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                m.scores.entries.forEach { (p, v) ->
+                    Column(Modifier.weight(1f)) {
+                        BasicText("$v", style = sans(300, 28.sp, if (p == m.winner) Orange else Paper, tracking = (-1).sp))
+                        BasicText(p, style = sans(700, 11.sp, Paper.copy(alpha = 0.85f), tracking = 0.4.sp))
+                    }
+                }
+            }
+        } else if (m.winner.isNotBlank()) {
+            BasicText(
+                "${m.winner} WON" + if (m.margin.isNotBlank()) " · ${m.margin}" else "",
+                style = sans(800, 18.sp, Paper, tracking = (-0.3).sp),
+            )
+        }
+
+        if (stories != null && repo != null) StoryBlock(m, stories[m.id], storyStatus[m.id], onStory)
+
+        val parsed = if (gameKey == "pool") parseFrames(m.notes) else null
+        val plainNotes = if (parsed != null) parsed.second else if (m.notes.isNotBlank()) listOf(m.notes) else emptyList()
+        if (parsed != null && parsed.first.isNotEmpty()) PoolFrames(parsed.first)
+        if (plainNotes.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            BasicText(plainNotes.joinToString("\n"), style = sans(400, 13.sp, Paper.copy(alpha = 0.72f), line = 18.sp))
+        }
+
+        if (m.events.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            if (gameKey == "pool") {
+                PoolEvents(m.events)
+            } else {
+                m.events.forEach { ev ->
+                    val targetPart = if (ev.target.isNotBlank()) " → ${ev.target}" else ""
+                    val notePart = if (ev.note.isNotBlank()) " · ${ev.note}" else ""
+                    BasicText(
+                        "• ${ev.kind.uppercase()} · ${ev.who}$targetPart$notePart",
+                        style = sans(600, 11.sp, Paper.copy(alpha = 0.75f), tracking = 0.3.sp, line = 16.sp),
+                    )
+                }
+            }
+        }
+
+        if (addingEvent && repo != null) {
+            Spacer(Modifier.height(10.dp))
+            InlineEventAdder(gameKey) { ev ->
+                repo.appendEvent(m.id, ev)
+                addingEvent = false
             }
         }
     }

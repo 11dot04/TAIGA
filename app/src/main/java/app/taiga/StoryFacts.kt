@@ -53,6 +53,7 @@ fun storyFacts(m: LoggedMatch): String {
         totals.entries.filter { it.value.first >= 10 }.maxByOrNull { it.value.second.toDouble() / it.value.first }?.let {
             line("- Best session accuracy: ${it.key}, ${it.value.second * 100 / it.value.first}% (${it.value.second} pots from ${it.value.first} shots)")
         }
+        narrativeFacts(cards, m.events) { line(it) }
     }
 
     if (m.events.isNotEmpty()) {
@@ -78,4 +79,77 @@ fun storyFacts(m: LoggedMatch): String {
         line("LOGGER'S OWN NOTES: " + rest.joinToString(" "))
     }
     return sb.toString().trim()
+}
+
+/** How the session unfolded: the running score, the biggest lead, who got hunted, who came back. All counted here. */
+private fun narrativeFacts(cards: List<FrameCard>, events: List<MatchEvent>, out: (String) -> Unit) {
+    val ordered = cards.sortedBy { it.n }
+    val names = ordered.flatMap { c -> c.rows.map { it.name } }.filter { !it.endsWith("(bot)") }.distinct()
+    if (names.size < 2 || ordered.size < 2) return
+
+    val tally = names.associateWith { 0 }.toMutableMap()
+    val before = mutableMapOf<Int, Map<String, Int>>()
+    val after = mutableMapOf<Int, Map<String, Int>>()
+    val leads = mutableListOf<Triple<Int, String?, Int>>()
+    ordered.forEach { c ->
+        before[c.n] = tally.toMap()
+        c.rows.firstOrNull { it.place == 1 }?.name?.let { w -> if (w in tally) tally[w] = (tally[w] ?: 0) + 1 }
+        after[c.n] = tally.toMap()
+        val sorted = tally.entries.sortedByDescending { it.value }
+        val margin = sorted[0].value - sorted[1].value
+        leads.add(Triple(c.n, if (margin > 0) sorted[0].key else null, margin))
+    }
+
+    out("- Running frame score (frames won so far):")
+    ordered.forEach { c ->
+        out("  After Frame ${c.n}: " + after.getValue(c.n).entries.sortedByDescending { it.value }.joinToString(", ") { "${it.key} ${it.value}" })
+    }
+    val big = leads.maxByOrNull { it.third }
+    if (big != null && big.third >= 2 && big.second != null) {
+        val score = after.getValue(big.first).entries.sortedByDescending { it.value }.joinToString("-") { "${it.value}" }
+        out("- Largest lead: ${big.second} by ${big.third} frames after Frame ${big.first} (frame score $score)")
+        leads.filter { it.first > big.first }.minByOrNull { it.third }?.let {
+            if (it.third < big.third) out("- That lead was later cut to ${it.third} after Frame ${it.first}")
+        }
+    }
+    val soleLeaders = leads.mapNotNull { it.second }
+    val changes = soleLeaders.zipWithNext().count { (a, b) -> a != b }
+    out("- Times the sole leader changed: $changes")
+
+    val lastPlace = ordered.mapNotNull { c -> c.rows.maxByOrNull { it.place }?.takeIf { it.place >= 2 }?.name }
+        .filter { !it.endsWith("(bot)") }.groupingBy { it }.eachCount()
+    if (lastPlace.isNotEmpty()) {
+        out("- Knocked out first (placed last) most often: " + lastPlace.entries.sortedByDescending { it.value }.joinToString(", ") { "${it.key} in ${it.value} of ${ordered.size} frames" })
+    }
+
+    val tagged = events.filter { it.frame > 0 }
+    if (tagged.isEmpty()) return
+
+    val wonAfterOut = ordered.filter { c ->
+        val w = c.rows.firstOrNull { it.place == 1 }?.name ?: return@filter false
+        val knocked = tagged.filter { it.frame == c.n && it.kind == "Elimination" && it.who == w }
+        val back = tagged.filter { it.frame == c.n && it.kind == "Comeback" && it.who == w }
+        knocked.isNotEmpty() && back.any { b -> knocked.any { it.at <= b.at } }
+    }
+    if (wonAfterOut.isNotEmpty()) {
+        out("- Won a frame after being knocked out earlier in it and brought back by a foul: " +
+            wonAfterOut.joinToString(", ") { c -> "${c.rows.first { it.place == 1 }.name} in Frame ${c.n}" })
+    }
+
+    // while one player led by two or more frames, what did the other two do with their pots?
+    val ledBy = mutableMapOf<String, MutableList<Int>>()
+    ordered.forEach { c ->
+        val s = before.getValue(c.n).entries.sortedByDescending { it.value }
+        if (s.size >= 2 && s[0].value - s[1].value >= 2) ledBy.getOrPut(s[0].key) { mutableListOf() }.add(c.n)
+    }
+    val top = ledBy.entries.maxByOrNull { it.value.size }
+    if (top != null && top.value.size >= 2) {
+        val leader = top.key
+        val frames = top.value.toSet()
+        val pots = tagged.filter { it.kind == "Pot" && it.frame in frames && it.target.isNotBlank() }
+        val onLeader = pots.count { it.target == leader && it.who != leader }
+        val byLeader = pots.count { it.who == leader && it.target != leader }
+        val among = pots.count { it.who != leader && it.target != leader && it.who != it.target }
+        out("- While $leader led by two or more frames (${frames.size} frames, Frame ${frames.min()} to Frame ${frames.max()}): the others potted $leader's balls $onLeader times, $leader potted theirs $byLeader times, and the others potted each other's balls $among times")
+    }
 }

@@ -29,6 +29,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -236,10 +239,7 @@ fun GameBody(
     onLog: (String) -> Unit = {},
     onAutoPool: () -> Unit = {},
     onAutoLudo: () -> Unit = {},
-    onEdit: (LoggedMatch) -> Unit = {},
-    stories: Map<Long, MatchStory>? = null,
-    storyStatus: Map<Long, String> = emptyMap(),
-    onStory: (LoggedMatch) -> Unit = {},
+    onOpenLog: (Long?) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(Black).verticalScroll(rememberScrollState(), enabled = scrollable)) {
         Spacer(Modifier.statusBarsPadding())
@@ -268,10 +268,7 @@ fun GameBody(
                 else -> null
             },
             autoLabel = if (key == "pool") "BLOOB.IO" else "WATCH LUDO",
-            onEdit = onEdit,
-            stories = stories,
-            storyStatus = storyStatus,
-            onStory = onStory,
+            onOpenLog = onOpenLog,
         )
         Spacer(Modifier.height(96.dp))
     }
@@ -297,15 +294,20 @@ fun GameDetail(
 ) {
     BackHandler(onBack = onBack)
     val haptic = LocalHapticFeedback.current
+    var logOpen by remember { mutableStateOf(false) }
+    var logFocus by remember { mutableStateOf<Long?>(null) }
     Box(
         Modifier.fillMaxSize().background(Black).pointerInput(key) {
             // holding any quiet part of the page opens the deck on this game
             detectTapGestures(onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold(key) }) { }
         },
     ) {
-        GameBody(key, who, true, matches, repo, onLog, onAutoPool, onAutoLudo, onEdit, stories, storyStatus, onStory)
+        GameBody(key, who, true, matches, repo, onLog, onAutoPool, onAutoLudo) { id -> logFocus = id; logOpen = true }
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
         LogPill({ onLog(key) }, Modifier.align(Alignment.BottomEnd))
+        if (logOpen) {
+            MatchLogScreen(key, matches, repo, logFocus, { onLog(key) }, onEdit, stories, storyStatus, onStory) { logOpen = false }
+        }
         if (wipe) WipeCurtain(GAMES.firstOrNull { it.key == key }?.name ?: key)
     }
 }

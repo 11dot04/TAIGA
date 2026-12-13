@@ -14,6 +14,8 @@ data class MatchEvent(
     val target: String = "",
     val note: String = "",
     val at: Long = System.currentTimeMillis(),
+    /** Which frame of the session this happened in (0 when it is not tied to one). */
+    val frame: Int = 0,
 )
 
 data class LoggedMatch(
@@ -163,6 +165,7 @@ class MatchStore(ctx: Context) {
                     put("target", e.target)
                     put("note", e.note)
                     put("at", e.at)
+                    put("frame", e.frame)
                 })
             }
         })
@@ -191,6 +194,7 @@ class MatchStore(ctx: Context) {
                     target = e.optString("target", ""),
                     note = e.optString("note", ""),
                     at = e.optLong("at", id),
+                    frame = e.optInt("frame", 0),
                 )
             }
         } else emptyList()

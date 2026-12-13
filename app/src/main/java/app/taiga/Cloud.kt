@@ -108,6 +108,7 @@ object Cloud {
                             target = m["target"]?.toString() ?: "",
                             note = m["note"]?.toString() ?: "",
                             at = (m["at"] as? Number)?.toLong() ?: id,
+                            frame = (m["frame"] as? Number)?.toInt() ?: 0,
                         )
                     } ?: emptyList()
                     LoggedMatch(
@@ -139,6 +140,7 @@ object Cloud {
         "target" to e.target,
         "note" to e.note,
         "at" to e.at,
+        "frame" to e.frame,
     )
 
     fun addMatch(m: LoggedMatch) {
