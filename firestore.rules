@@ -46,6 +46,21 @@ service cloud.firestore {
       allow write: if isMember() && name == me();
     }
 
+    // Stories: members ask for one by saving a request; only the story job (which bypasses these rules) writes the result.
+    match /storyRequests/{id} {
+      allow read: if isMember();
+      allow create, update: if isMember()
+        && request.resource.data.by == me()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.facts is string
+        && request.resource.data.facts.size() < 20000;
+      allow delete: if false;
+    }
+    match /stories/{id} {
+      allow read: if isMember();
+      allow write: if false;
+    }
+
     // Logged matches & match events: any verified member can read, log, append events, or delete.
     match /matches/{id} {
       allow read: if isMember();
