@@ -67,6 +67,20 @@ val GAME_META = listOf(
 fun todayIso(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 fun nowLabel(): String = SimpleDateFormat("d MMM, HH:mm", Locale.US).format(Date())
 
+/** Noon on the given yyyy-MM-dd day, in this phone's time zone: where a back-dated entry sits in the list. */
+fun noonMillis(iso: String): Long = try {
+    val d = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso)!!
+    java.util.Calendar.getInstance().apply { time = d; set(java.util.Calendar.HOUR_OF_DAY, 12) }.timeInMillis
+} catch (e: Exception) {
+    System.currentTimeMillis()
+}
+
+fun labelForDate(iso: String): String = try {
+    SimpleDateFormat("d MMM yyyy", Locale.US).format(SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso)!!)
+} catch (e: Exception) {
+    iso
+}
+
 fun ludoPointsForOrder(order: List<String>): Map<String, Int> {
     val pts = listOf(4, 2, 1, 0)
     return order.mapIndexed { idx, p -> p to (pts.getOrElse(idx) { 0 }) }.toMap()

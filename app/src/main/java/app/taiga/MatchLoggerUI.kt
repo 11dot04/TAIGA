@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,7 @@ fun MatchHistorySection(
     onLogNew: () -> Unit,
     onAutoLaunch: (() -> Unit)? = null,
     autoLabel: String = "AUTO-LOG",
+    onEdit: (LoggedMatch) -> Unit = {},
 ) {
     val gameMatches = matches.filter { it.game == gameKey }.sortedByDescending { it.at }
     var addingEventTo by remember { mutableStateOf<Long?>(null) }
@@ -102,6 +104,13 @@ fun MatchHistorySection(
                             }
                         }
                         if (repo != null) {
+                            BasicText(
+                                "EDIT",
+                                Modifier
+                                    .pointerInput(m.id) { detectTapGestures { onEdit(m) } }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = sans(700, 10.sp, Paper.copy(alpha = 0.75f), tracking = 0.8.sp),
+                            )
                             if (GAME_META[gameKey]?.eventKinds?.isNotEmpty() == true) BasicText(
                                 "+ EVENT",
                                 Modifier
@@ -316,13 +325,20 @@ private fun PoolEvents(events: List<MatchEvent>) {
         }
     }
     if (swings.isNotEmpty()) {
-        Heading("ELIMINATIONS AND COMEBACKS")
-        swings.forEach { e ->
-            BasicText(
-                "${e.kind.uppercase()} · ${e.who}" + if (e.note.isNotBlank()) " · ${e.note}" else "",
-                Modifier.padding(vertical = 2.dp),
-                style = sans(600, 11.sp, Paper.copy(alpha = 0.8f), tracking = 0.3.sp),
-            )
+        Heading("ELIMINATIONS · COMEBACKS")
+        val out = swings.filter { it.kind == "Elimination" }.groupingBy { it.who }.eachCount()
+        val back = swings.filter { it.kind == "Comeback" }.groupingBy { it.who }.eachCount()
+        (out.keys + back.keys).distinct().sortedByDescending { out[it] ?: 0 }.forEach { who ->
+            val o = out[who] ?: 0
+            val c = back[who] ?: 0
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(who.uppercase(), Modifier.weight(1f), style = sans(700, 12.sp, Paper, tracking = 0.4.sp))
+                BasicText("OUT", style = sans(700, 8.sp, Paper.copy(alpha = 0.45f), tracking = 0.8.sp))
+                BasicText("×$o", Modifier.width(44.dp), style = sans(800, 14.sp, Orange).copy(textAlign = androidx.compose.ui.text.style.TextAlign.End))
+                Spacer(Modifier.width(14.dp))
+                BasicText("BACK", style = sans(700, 8.sp, Paper.copy(alpha = 0.45f), tracking = 0.8.sp))
+                BasicText("×$c", Modifier.width(44.dp), style = sans(800, 14.sp, Paper).copy(textAlign = androidx.compose.ui.text.style.TextAlign.End))
+            }
         }
     }
     if (other.isNotEmpty()) {
@@ -408,35 +424,44 @@ fun MatchLogDialog(
     onAutoPool: () -> Unit,
     onAutoLudo: () -> Unit,
     onDismiss: () -> Unit,
+    editing: LoggedMatch? = null,
 ) {
     val meta = GAME_META[gameKey] ?: return
     val haptic = LocalHapticFeedback.current
+    val ctx = LocalContext.current
 
-    var title by remember { mutableStateOf("") }
-    var margin by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf(editing?.title ?: "") }
+    var margin by remember { mutableStateOf(editing?.margin ?: "") }
+    var notes by remember { mutableStateOf(editing?.notes ?: "") }
+    var dateIso by remember { mutableStateOf(editing?.date?.takeIf { it.isNotBlank() } ?: todayIso()) }
 
     // Ranked 4 state (Ludo)
-    val ranked = remember { mutableStateListOf<String>() }
+    val ranked = remember { mutableStateListOf<String>().apply { editing?.order?.let { addAll(it) } } }
 
     // Tally state (Pool, Bingo, RPS, F1, Among Us)
-    val counts = remember { mutableStateMapOf<String, Int>().apply { ORDER.forEach { put(it, 0) } } }
+    val counts = remember { mutableStateMapOf<String, Int>().apply { ORDER.forEach { put(it, editing?.scores?.get(it) ?: 0) } } }
     val activePlayers = remember {
         mutableStateMapOf<String, Boolean>().apply {
-            ORDER.forEach { p -> put(p, p in meta.players) }
+            ORDER.forEach { p -> put(p, if (editing != null) editing.scores.containsKey(p) else p in meta.players) }
         }
     }
 
     // Head-to-head state
-    var playerA by remember { mutableStateOf(meta.players.getOrElse(0) { "ARYR" }) }
-    var playerB by remember { mutableStateOf(meta.players.getOrElse(1) { "ARYK" }) }
-    var h2hWinner by remember { mutableStateOf(playerA) }
+    val editPair = editing?.scores?.keys?.toList() ?: emptyList()
+    var playerA by remember { mutableStateOf(editPair.getOrNull(0) ?: meta.players.getOrElse(0) { "ARYR" }) }
+    var playerB by remember { mutableStateOf(editPair.getOrNull(1) ?: meta.players.getOrElse(1) { "ARYK" }) }
+    var h2hWinner by remember { mutableStateOf(editing?.winner?.takeIf { it.isNotBlank() } ?: playerA) }
 
     // Winner-only state
-    val winners = remember { mutableStateListOf<String>().apply { add(who ?: "ARYR") } }
+    val winners = remember {
+        mutableStateListOf<String>().apply {
+            val prior = editing?.winner?.split(" & ")?.filter { it in ORDER }.orEmpty()
+            if (prior.isNotEmpty()) addAll(prior) else add(who ?: "ARYR")
+        }
+    }
 
     // Draft events
-    val draftEvents = remember { mutableStateListOf<MatchEvent>() }
+    val draftEvents = remember { mutableStateListOf<MatchEvent>().apply { editing?.events?.let { addAll(it) } } }
     var evKind by remember { mutableStateOf(meta.eventKinds.firstOrNull() ?: "") }
     var evWho by remember { mutableStateOf(who?.takeIf { it in meta.players } ?: meta.players.first()) }
     var evTarget by remember { mutableStateOf("") }
@@ -457,7 +482,7 @@ fun MatchLogDialog(
                 .padding(horizontal = 18.dp, vertical = 20.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                BasicText("LOG · ${meta.name.uppercase()}", style = sans(700, 12.sp, Orange, tracking = 1.4.sp))
+                BasicText((if (editing != null) "EDIT · " else "LOG · ") + meta.name.uppercase(), style = sans(700, 12.sp, Orange, tracking = 1.4.sp))
                 BasicText(
                     "CLOSE ✕",
                     Modifier.pointerInput(Unit) { detectTapGestures { onDismiss() } }.padding(start = 24.dp, bottom = 8.dp),
@@ -465,7 +490,7 @@ fun MatchLogDialog(
                 )
             }
 
-            if (gameKey == "pool" || gameKey == "ludo") {
+            if (editing == null && (gameKey == "pool" || gameKey == "ludo")) {
                 Spacer(Modifier.height(14.dp))
                 Box(
                     Modifier
@@ -501,6 +526,41 @@ fun MatchLogDialog(
             Label("Title (optional)", Paper.copy(alpha = 0.6f))
             Spacer(Modifier.height(6.dp))
             TaigaInput(title, { title = it }, "e.g. Matchday 16 or Session 9")
+
+            Spacer(Modifier.height(18.dp))
+            Label("Date", Paper.copy(alpha = 0.6f))
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .border(1.dp, Paper.copy(alpha = 0.45f))
+                        .pointerInput(Unit) {
+                            detectTapGestures {
+                                val cal = java.util.Calendar.getInstance().apply {
+                                    time = try { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(dateIso)!! } catch (e: Exception) { java.util.Date() }
+                                }
+                                val dlg = android.app.DatePickerDialog(
+                                    ctx,
+                                    { _, y, mo, d -> dateIso = String.format(java.util.Locale.US, "%04d-%02d-%02d", y, mo + 1, d) },
+                                    cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH),
+                                )
+                                dlg.datePicker.maxDate = System.currentTimeMillis()
+                                dlg.show()
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                ) {
+                    BasicText(labelForDate(dateIso).uppercase() + if (dateIso == todayIso()) " · TODAY" else "", style = sans(700, 12.sp, Paper, tracking = 0.8.sp))
+                }
+                if (dateIso != todayIso()) {
+                    BasicText(
+                        "TODAY",
+                        Modifier.pointerInput(Unit) { detectTapGestures { dateIso = todayIso() } }.padding(horizontal = 8.dp, vertical = 12.dp),
+                        style = sans(700, 11.sp, Orange, tracking = 1.sp),
+                    )
+                }
+            }
 
             Spacer(Modifier.height(20.dp))
             when (meta.mode) {
@@ -700,6 +760,21 @@ fun MatchLogDialog(
                             val tgt = if (ev.target.isNotBlank()) " → ${ev.target}" else ""
                             val nt = if (ev.note.isNotBlank()) " · ${ev.note}" else ""
                             BasicText("• ${ev.kind} · ${ev.who}$tgt$nt", Modifier.weight(1f), style = sans(600, 12.sp, Paper.copy(alpha = 0.85f)))
+                            BasicText(
+                                "EDIT",
+                                Modifier.pointerInput(i) {
+                                    detectTapGestures {
+                                        // back into the form, so it can be changed and added again
+                                        val e = draftEvents[i]
+                                        evKind = e.kind.takeIf { it in meta.eventKinds } ?: evKind
+                                        evWho = e.who.takeIf { it in meta.players } ?: evWho
+                                        evTarget = e.target
+                                        evNote = e.note
+                                        draftEvents.removeAt(i)
+                                    }
+                                }.padding(start = 10.dp),
+                                style = sans(700, 10.sp, Paper.copy(alpha = 0.7f), tracking = 0.8.sp),
+                            )
                             BasicText("✕", Modifier.pointerInput(i) { detectTapGestures { draftEvents.removeAt(i) } }.padding(start = 10.dp), style = sans(700, 12.sp, Orange))
                         }
                     }
@@ -731,7 +806,7 @@ fun MatchLogDialog(
                                 return@detectTapGestures
                             }
                             val now = System.currentTimeMillis()
-                            val match = when (meta.mode) {
+                            val built = when (meta.mode) {
                                 ScoreMode.RANKED_4 -> {
                                     val fullOrder = ranked + STAND.filter { it !in ranked }
                                     LoggedMatch(
@@ -793,6 +868,15 @@ fun MatchLogDialog(
                                     )
                                 }
                             }
+                            val sameDay = editing != null && editing.date == dateIso
+                            val match = built.copy(
+                                id = editing?.id ?: now,
+                                date = dateIso,
+                                whenLabel = if (sameDay) editing!!.whenLabel else if (dateIso == todayIso()) nowLabel() else labelForDate(dateIso),
+                                at = if (sameDay) editing!!.at else if (dateIso == todayIso()) now else noonMillis(dateIso),
+                                source = editing?.source ?: built.source,
+                                by = editing?.by?.takeIf { it.isNotBlank() } ?: built.by,
+                            )
                             repo.add(match)
                             onDismiss()
                         }
@@ -801,7 +885,7 @@ fun MatchLogDialog(
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(
-                    if (repo == null) "CLAIM YOUR NAME TO SAVE" else "SAVE MATCH",
+                    if (repo == null) "CLAIM YOUR NAME TO SAVE" else if (editing != null) "SAVE CHANGES" else "SAVE MATCH",
                     style = sans(800, 13.sp, if (canSave) Black else Paper.copy(alpha = 0.4f), tracking = 1.2.sp),
                 )
             }

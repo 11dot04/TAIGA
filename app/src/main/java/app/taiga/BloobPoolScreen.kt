@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.view.View
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -69,7 +70,11 @@ private const val BLOOB_JS = """
   }
   safe(function() {
     var st = document.createElement('style');
-    st.textContent = '.pool-launcher-wrapper .pool-launcher.vertical { height: min(calc(var(--taiga-vh, 6px) * 50), 200px) !important; }';
+    st.setAttribute('data-taiga', '1');
+    st.textContent = '.pool-launcher-wrapper .pool-launcher.vertical { height: min(calc(var(--taiga-vh, 6px) * 50), 200px) !important; }' +
+      ' .pool-field, .pool-game canvas { touch-action: none !important; }' +
+      ' html, body { overscroll-behavior: none; }' +
+      ' html:has(.pool-game), body:has(.pool-game) { overflow: hidden !important; }';
     (document.head || document.documentElement).appendChild(st);
   });
   fixVh();
@@ -100,6 +105,54 @@ private const val BLOOB_JS = """
 
   window.addEventListener('error', function(e) { dbg('JS-ERROR', e.message + ' @' + String(e.filename).split('/').pop() + ':' + e.lineno, true); });
   window.addEventListener('unhandledrejection', function(e) { dbg('JS-REJECT', String(e.reason && (e.reason.message || e.reason)), true); });
+
+  // An empty coloured bar at the very top (an ad slot that never filled) pushes the page down and makes it
+  // scrollable, and then a drag on the lever or the cue ball scrolls the page instead of reaching the game.
+  function hideTopStrips() {
+    safe(function() {
+      document.elementsFromPoint(innerWidth / 2, 3).forEach(function(e) {
+        if (e === document.documentElement || e === document.body) return;
+        var r = e.getBoundingClientRect();
+        if (r.top > 2 || r.height > 48 || r.height < 6 || r.width < innerWidth * 0.9) return;
+        if ((e.innerText || '').trim() !== '' || e.querySelector('canvas,img,svg,button,input,video')) return;
+        var bg = getComputedStyle(e).backgroundColor;
+        if (!bg || bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent') return;
+        e.style.setProperty('display', 'none', 'important');
+        dbg('STRIP', 'hid ' + e.tagName + '.' + String(e.className).slice(0, 60) + ' ' + Math.round(r.height) + 'px ' + bg, true);
+      });
+    });
+  }
+  setInterval(hideTopStrips, 1500);
+
+  // Tapping DEBUG in the app calls this first, so the saved log shows the screen as it is right now.
+  window.__taigaSnapshot = function() {
+    safe(function() {
+      function cls(x) { return String(x.className && x.className.baseVal !== undefined ? x.className.baseVal : x.className).slice(0, 50); }
+      function rect(x) { var r = x.getBoundingClientRect(); return Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height); }
+      var se = document.scrollingElement || document.documentElement;
+      B.onDebug('SNAP page inner=' + innerWidth + 'x' + innerHeight + ' scrollH=' + se.scrollHeight + ' clientH=' + se.clientHeight + ' scrollTop=' + se.scrollTop +
+        ' bodyOverflow=' + getComputedStyle(document.body).overflow + ' vv=' + (window.visualViewport ? Math.round(window.visualViewport.height) + ' off ' + Math.round(window.visualViewport.offsetTop) : 'n/a') +
+        ' taigaStyle=' + !!document.querySelector('style[data-taiga]') + ' taigaVh=' + document.documentElement.style.getPropertyValue('--taiga-vh') +
+        ' inGame=' + !!document.querySelector('.pool-game'));
+      [3, 14, 28].forEach(function(y) {
+        var st = document.elementsFromPoint(innerWidth / 2, y), parts = [];
+        for (var k = 0; k < st.length && k < 8; k++) parts.push(st[k].tagName + '.' + cls(st[k]) + ' [' + rect(st[k]) + '] bg=' + getComputedStyle(st[k]).backgroundColor);
+        B.onDebug('SNAP top@' + y + ' ' + parts.join(' | '));
+      });
+      var l = document.querySelector('.pool-launcher');
+      if (!l) { B.onDebug('SNAP launcher: none on screen'); }
+      else {
+        var cs = getComputedStyle(l), par = l.parentElement, pc = par ? getComputedStyle(par) : null;
+        B.onDebug('SNAP launcher ' + cls(l) + ' [' + rect(l) + '] disp=' + cs.display + ' h=' + cs.height + ' vis=' + cs.visibility + ' op=' + cs.opacity + ' parent ' + (par ? cls(par) + ' [' + rect(par) + '] disp=' + pc.display + ' h=' + pc.height : 'none'));
+      }
+      var fixed = [], all = document.querySelectorAll('body *');
+      for (var i = 0; i < all.length && fixed.length < 14; i++) {
+        var c2 = getComputedStyle(all[i]);
+        if (c2.position === 'fixed' || c2.position === 'sticky') fixed.push(all[i].tagName + '.' + cls(all[i]) + ' [' + rect(all[i]) + '] ' + c2.position);
+      }
+      B.onDebug('SNAP fixed/sticky: ' + fixed.join(' | '));
+    });
+  };
 
   // ---- bottom banner ads that sit on top of the game's own buttons ----
   function sweepAds() {
@@ -548,7 +601,16 @@ fun BloobPoolScreen(
             BasicText(status, Modifier.weight(1f), style = sans(700, 10.sp, Orange, tracking = 0.8.sp), maxLines = 1)
             BasicText(
                 "DEBUG",
-                Modifier.pointerInput(Unit) { detectTapGestures { saveLog.launch("bloob-debug.txt") } }.padding(horizontal = 8.dp, vertical = 4.dp),
+                Modifier.pointerInput(Unit) {
+                    detectTapGestures {
+                        // let the page describe itself first, so the log shows the screen as it is right now
+                        val w = webHolder[0]
+                        if (w == null) saveLog.launch("bloob-debug.txt") else {
+                            w.evaluateJavascript("window.__taigaSnapshot && window.__taigaSnapshot()", null)
+                            w.postDelayed({ saveLog.launch("bloob-debug.txt") }, 500L)
+                        }
+                    }
+                }.padding(horizontal = 8.dp, vertical = 4.dp),
                 style = sans(700, 10.sp, Paper.copy(alpha = 0.5f), tracking = 0.8.sp),
             )
             BasicText(
@@ -717,6 +779,10 @@ fun BloobPoolScreen(
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.useWideViewPort = true
+                    settings.setSupportZoom(false)
+                    overScrollMode = View.OVER_SCROLL_NEVER
+                    isVerticalScrollBarEnabled = false
+                    isHorizontalScrollBarEnabled = false
                     settings.loadWithOverviewMode = false
                     // look like Chrome, not an embedded browser, to the site and its ads
                     settings.userAgentString = settings.userAgentString.replace("; wv", "").replace(Regex("Version/\\d+\\.\\d+ "), "")

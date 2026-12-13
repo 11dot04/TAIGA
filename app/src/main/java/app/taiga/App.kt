@@ -82,6 +82,7 @@ fun App(sil: Sil, art: Art) {
     var pitch by remember { mutableStateOf<String?>(null) }
     var seen by remember { mutableStateOf(prefs.getStringSet("seen", emptySet()) ?: emptySet()) }
     var logGame by remember { mutableStateOf<String?>(null) }
+    var editMatch by remember { mutableStateOf<LoggedMatch?>(null) }
     var bloobPool by remember { mutableStateOf(false) }
     var ludoWatcher by remember { mutableStateOf(false) }
 
@@ -161,6 +162,7 @@ fun App(sil: Sil, art: Art) {
                 onLog = { logGame = it },
                 onAutoPool = { bloobPool = true },
                 onAutoLudo = { ludoWatcher = true },
+                onEdit = { editMatch = it; logGame = it.game },
                 onHold = { game = null; wipe = false; deck = it },
             ) { game = null }
         }
@@ -177,7 +179,8 @@ fun App(sil: Sil, art: Art) {
                 onNeedWho = { picking = true },
                 onAutoPool = { bloobPool = true },
                 onAutoLudo = { ludoWatcher = true },
-                onDismiss = { logGame = null },
+                onDismiss = { logGame = null; editMatch = null },
+                editing = editMatch,
             )
         }
         if (forReal) ForRealScreen(onBack = { forReal = false }, onPlans = { forReal = false; tab = 2 })
