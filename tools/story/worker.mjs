@@ -32,7 +32,7 @@ export async function writeWithClaude(facts) {
 }
 
 export async function writeWithGemini(facts) {
-  const models = [MODEL_OVERRIDE, 'gemini-3.5-flash', 'gemini-2.5-flash'].filter(Boolean);
+  const models = [MODEL_OVERRIDE, 'gemini-4-hydrogen', 'gemini-3.8-flash'].filter(Boolean);
   let lastError = '';
   for (const model of models) {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
