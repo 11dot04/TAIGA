@@ -96,8 +96,8 @@ fun App(sil: Sil, art: Art) {
     }
 
     // Stories are written by a scheduled job; the app asks for one and shows it once it exists.
-    var stories by remember { mutableStateOf>(emptyMap()) }
-    var storyStatus by remember { mutableStateOf>(emptyMap()) }
+    var stories by remember { mutableStateOf(emptyMap<Long, MatchStory>()) }
+    var storyStatus by remember { mutableStateOf(emptyMap<Long, String>()) }
     val storiesOn = cloud && verified
     DisposableEffect(storiesOn) {
         val stops = if (storiesOn) listOf(
