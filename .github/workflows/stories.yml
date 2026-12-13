@@ -1,0 +1,29 @@
+name: Write stories
+
+# The app asks for a story by saving a request; this job picks the request up and writes it.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: stories
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install
+        run: npm install --prefix tools/story --no-audit --no-fund
+      - name: Write waiting stories
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          STORY_MODEL: ${{ vars.STORY_MODEL }}
+        run: node tools/story/worker.mjs
