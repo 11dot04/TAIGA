@@ -16,6 +16,14 @@ fun storyFacts(m: LoggedMatch): String {
     if (m.title.isNotBlank()) line("SESSION TITLE: ${m.title}")
     if (m.title.contains("vs bot", ignoreCase = true)) line("NOTE: this was practice against a computer opponent")
     line("LOGGED BY: ${m.by}")
+    val coverage = parseFrames(m.notes).first
+    line(
+        "COVERAGE: " + when {
+            coverage.isNotEmpty() -> "frame-by-frame tables for ${coverage.size} frames" + if (m.events.isNotEmpty()) " and ${m.events.size} events" else ""
+            m.events.isNotEmpty() -> "${m.events.size} events but no frame tables"
+            else -> "final scores only; keep the piece very short and do not describe frames that are not listed"
+        },
+    )
 
     val players = (m.scores.keys + m.events.flatMap { listOf(it.who, it.target) } + m.order).filter { it.isNotBlank() && it in FULL_NAMES }.distinct()
     if (players.isNotEmpty()) line("PLAYERS: " + players.joinToString(", ") { "$it (${FULL_NAMES[it]})" })
@@ -58,7 +66,7 @@ fun storyFacts(m: LoggedMatch): String {
 
     if (m.events.isNotEmpty()) {
         line()
-        line("EVENTS (counted):")
+        line("EVENTS (counted across the whole session; never attach these to one moment):")
         val pots = m.events.filter { it.kind == "Pot" }.groupBy { it.who to it.target }.entries.sortedByDescending { it.value.size }
         if (pots.isNotEmpty()) line("- Pots, shooter to owner of the ball: " + pots.joinToString("; ") { "${it.key.first}" + (if (it.key.second.isNotBlank()) " to ${it.key.second}" else "") + " x${it.value.size}" })
         val fouls = m.events.filter { it.kind == "Foul" }.groupBy { it.who }
@@ -103,6 +111,19 @@ private fun narrativeFacts(cards: List<FrameCard>, events: List<MatchEvent>, out
     out("- Running frame score (frames won so far):")
     ordered.forEach { c ->
         out("  After Frame ${c.n}: " + after.getValue(c.n).entries.sortedByDescending { it.value }.joinToString(", ") { "${it.key} ${it.value}" })
+    }
+    fun winsIn(list: List<FrameCard>): String {
+        val w = names.associateWith { 0 }.toMutableMap()
+        list.forEach { c -> c.rows.firstOrNull { it.place == 1 }?.name?.let { n -> if (n in w) w[n] = (w[n] ?: 0) + 1 } }
+        return w.entries.sortedByDescending { it.value }.joinToString(", ") { "${it.key} ${it.value}" }
+    }
+    if (ordered.size >= 6) {
+        val chunk = (ordered.size + 2) / 3
+        out("- Frames won by stretch: " + ordered.chunked(chunk).joinToString(" | ") { ch -> "Frames ${ch.first().n}-${ch.last().n}: ${winsIn(ch)}" })
+    }
+    if (ordered.size >= 8) {
+        val tail = ordered.takeLast(5)
+        out("- Final five frames (Frames ${tail.first().n}-${tail.last().n}): ${winsIn(tail)}")
     }
     val big = leads.maxByOrNull { it.third }
     if (big != null && big.third >= 2 && big.second != null) {
