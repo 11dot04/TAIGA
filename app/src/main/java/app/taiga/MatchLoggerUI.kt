@@ -55,6 +55,9 @@ fun MatchHistorySection(
     onAutoLaunch: (() -> Unit)? = null,
     autoLabel: String = "AUTO-LOG",
     onEdit: (LoggedMatch) -> Unit = {},
+    stories: Map<Long, Story>? = null,
+    storyStatus: Map<Long, String> = emptyMap(),
+    onStory: (LoggedMatch) -> Unit = {},
 ) {
     val gameMatches = matches.filter { it.game == gameKey }.sortedByDescending { it.at }
     var addingEventTo by remember { mutableStateOf<Long?>(null) }
@@ -165,6 +168,8 @@ fun MatchHistorySection(
                         )
                     }
 
+                    if (stories != null && repo != null) StoryBlock(m, stories[m.id], storyStatus[m.id], onStory)
+
                     val parsed = if (gameKey == "pool") parseFrames(m.notes) else null
                     val plainNotes = if (parsed != null) parsed.second else if (m.notes.isNotBlank()) listOf(m.notes) else emptyList()
                     if (parsed != null && parsed.first.isNotEmpty()) PoolFrames(parsed.first)
@@ -202,14 +207,45 @@ fun MatchHistorySection(
     }
 }
 
-private data class FrameRow(val place: Int, val name: String, val shots: Int, val pots: Int, val fouls: Int)
-private data class FrameCard(val n: Int, val rows: List<FrameRow>)
+@Composable
+private fun StoryBlock(m: LoggedMatch, story: Story?, status: String?, onStory: (LoggedMatch) -> Unit) {
+    val working = status == "pending" || status == "writing"
+    val failed = status != null && status.startsWith("error")
+    val outdated = story != null && story.hash != storyFacts(m).hashCode().toString()
+    Spacer(Modifier.height(12.dp))
+    if (story != null) {
+        BasicText(story.title.ifBlank { "The story" }, style = sans(800, 17.sp, Paper, tracking = (-0.3).sp, line = 21.sp))
+        Spacer(Modifier.height(6.dp))
+        BasicText(story.text, style = sans(400, 14.sp, Paper.copy(alpha = 0.88f), line = 21.sp))
+        Spacer(Modifier.height(8.dp))
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val label = when {
+            working -> "WRITING · THIS CAN TAKE A FEW MINUTES"
+            failed -> "COULDN'T WRITE IT · TRY AGAIN"
+            story == null -> "WRITE THE STORY"
+            outdated -> "EDITED SINCE · REWRITE"
+            else -> "REWRITE"
+        }
+        BasicText(
+            label,
+            Modifier
+                .pointerInput(m.id, working) { detectTapGestures { if (!working) onStory(m) } }
+                .padding(vertical = 6.dp),
+            style = sans(800, 10.sp, if (working) Paper.copy(alpha = 0.5f) else Orange, tracking = 1.sp),
+            maxLines = 1,
+        )
+    }
+}
+
+internal data class FrameRow(val place: Int, val name: String, val shots: Int, val pots: Int, val fouls: Int)
+internal data class FrameCard(val n: Int, val rows: List<FrameRow>)
 
 private val FRAME_LINE = Regex("^Frame (\\d+): (.*)$")
 private val FRAME_ROW = Regex("#(\\d+) (.+?): (\\d+) shots, (\\d+) pots, (\\d+) fouls")
 
 /** Frame summaries written by the bloob.io logger, read back into rows. Anything else stays as plain text. */
-private fun parseFrames(notes: String): Pair<List<FrameCard>, List<String>> {
+internal fun parseFrames(notes: String): Pair<List<FrameCard>, List<String>> {
     val cards = mutableListOf<FrameCard>()
     val rest = mutableListOf<String>()
     notes.lines().filter { it.isNotBlank() }.forEach { line ->

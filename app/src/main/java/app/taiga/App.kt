@@ -95,6 +95,18 @@ fun App(sil: Sil, art: Art) {
         onDispose { stop?.invoke() }
     }
 
+    // Stories are written by a scheduled job; the app asks for one and shows it once it exists.
+    var stories by remember { mutableStateOf<Map<Long, Story>>(emptyMap()) }
+    var storyStatus by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
+    val storiesOn = cloud && verified
+    DisposableEffect(storiesOn) {
+        val stops = if (storiesOn) listOf(
+            Cloud.listenStories { list -> stories = list.associateBy { it.id } },
+            Cloud.listenStoryRequests { storyStatus = it },
+        ) else emptyList()
+        onDispose { stops.forEach { it() } }
+    }
+
     CompositionLocalProvider(LocalArt provides art) {
     Box(Modifier.fillMaxSize().background(Black)) {
         Column(Modifier.fillMaxSize()) {
@@ -163,6 +175,12 @@ fun App(sil: Sil, art: Art) {
                 onAutoPool = { bloobPool = true },
                 onAutoLudo = { ludoWatcher = true },
                 onEdit = { editMatch = it; logGame = it.game },
+                stories = if (storiesOn) stories else null,
+                storyStatus = storyStatus,
+                onStory = { m ->
+                    val facts = storyFacts(m)
+                    Cloud.requestStory(m, facts, facts.hashCode().toString(), who ?: "")
+                },
                 onHold = { game = null; wipe = false; deck = it },
             ) { game = null }
         }

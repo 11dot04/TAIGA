@@ -169,4 +169,56 @@ object Cloud {
     fun removeMatch(id: Long) {
         db.collection("matches").document(id.toString()).delete()
     }
+
+    // ---- stories: the app only asks; a scheduled job writes them (see tools/story) ----
+
+    /** Live stories, one per match id. */
+    fun listenStories(onChange: (List<Story>) -> Unit): () -> Unit {
+        val r = db.collection("stories").addSnapshotListener { s, _ ->
+            if (s != null) onChange(
+                s.documents.mapNotNull { d ->
+                    val id = d.id.toLongOrNull() ?: return@mapNotNull null
+                    val text = d.getString("text") ?: return@mapNotNull null
+                    Story(
+                        id = id,
+                        title = d.getString("title") ?: "",
+                        text = text,
+                        model = d.getString("model") ?: "",
+                        at = d.getLong("at") ?: 0L,
+                        hash = d.getString("hash") ?: "",
+                    )
+                },
+            )
+        }
+        return { r.remove() }
+    }
+
+    /** Where each story request stands: pending, writing, done or error. */
+    fun listenStoryRequests(onChange: (Map<Long, String>) -> Unit): () -> Unit {
+        val r = db.collection("storyRequests").addSnapshotListener { s, _ ->
+            if (s != null) onChange(
+                s.documents.mapNotNull { d ->
+                    val id = d.id.toLongOrNull() ?: return@mapNotNull null
+                    id to (d.getString("status") ?: "pending")
+                }.toMap(),
+            )
+        }
+        return { r.remove() }
+    }
+
+    fun requestStory(m: LoggedMatch, facts: String, hash: String, by: String) {
+        db.collection("storyRequests").document(m.id.toString()).set(
+            mapOf(
+                "game" to m.game,
+                "title" to m.title,
+                "facts" to facts,
+                "hash" to hash,
+                "by" to by,
+                "status" to "pending",
+                "requestedAt" to System.currentTimeMillis(),
+            ),
+        )
+    }
 }
+
+data class Story(val id: Long, val title: String, val text: String, val model: String, val at: Long, val hash: String)

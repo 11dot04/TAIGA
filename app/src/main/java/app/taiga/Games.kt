@@ -237,6 +237,9 @@ fun GameBody(
     onAutoPool: () -> Unit = {},
     onAutoLudo: () -> Unit = {},
     onEdit: (LoggedMatch) -> Unit = {},
+    stories: Map<Long, Story>? = null,
+    storyStatus: Map<Long, String> = emptyMap(),
+    onStory: (LoggedMatch) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(Black).verticalScroll(rememberScrollState(), enabled = scrollable)) {
         Spacer(Modifier.statusBarsPadding())
@@ -266,6 +269,9 @@ fun GameBody(
             },
             autoLabel = if (key == "pool") "BLOOB.IO" else "WATCH LUDO",
             onEdit = onEdit,
+            stories = stories,
+            storyStatus = storyStatus,
+            onStory = onStory,
         )
         Spacer(Modifier.height(96.dp))
     }
@@ -283,6 +289,9 @@ fun GameDetail(
     onAutoPool: () -> Unit = {},
     onAutoLudo: () -> Unit = {},
     onEdit: (LoggedMatch) -> Unit = {},
+    stories: Map<Long, Story>? = null,
+    storyStatus: Map<Long, String> = emptyMap(),
+    onStory: (LoggedMatch) -> Unit = {},
     onHold: (String) -> Unit = {},
     onBack: () -> Unit,
 ) {
@@ -294,7 +303,7 @@ fun GameDetail(
             detectTapGestures(onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold(key) }) { }
         },
     ) {
-        GameBody(key, who, true, matches, repo, onLog, onAutoPool, onAutoLudo, onEdit)
+        GameBody(key, who, true, matches, repo, onLog, onAutoPool, onAutoLudo, onEdit, stories, storyStatus, onStory)
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
         LogPill({ onLog(key) }, Modifier.align(Alignment.BottomEnd))
         if (wipe) WipeCurtain(GAMES.firstOrNull { it.key == key }?.name ?: key)
