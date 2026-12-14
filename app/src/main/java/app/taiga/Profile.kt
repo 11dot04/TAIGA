@@ -87,7 +87,6 @@ fun ProfileScreen(name: String, art: Art, from: Offset, onBack: () -> Unit) {
         heroGeo(density, win.width.toFloat(), win.height.toFloat(), topInset, navInset)
     }
     // Dark status-bar icons while the orange hero is under them, white once the black page scrolls up
-    StatusIcons(dark = scroll.value < g.heroH * 0.85f)
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) { reveal.animateTo(1f, tween(260)) }
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = reveal.value }.background(Black).pointerInput(Unit) { detectTapGestures { } }) {

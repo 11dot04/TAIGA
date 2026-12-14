@@ -87,7 +87,6 @@ fun GamesScreen(
     onAutoPool: () -> Unit = {},
     onAutoLudo: () -> Unit = {},
 ) {
-    StatusIcons(dark = active)
     val haptic = LocalHapticFeedback.current
     val games = remember(matches) { liveGames(matches) }
     Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding().verticalScroll(rememberScrollState())) {

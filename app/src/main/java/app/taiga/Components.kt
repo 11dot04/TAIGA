@@ -1,6 +1,9 @@
 package app.taiga
 
 import androidx.compose.ui.draw.clip
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.WindowInsets
@@ -12,7 +15,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.graphics.Brush
-import android.app.Activity
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -38,13 +40,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 
 /**
  * Back: a rounded paper pill with the arrow drawn so it
@@ -55,12 +54,20 @@ fun BackPill(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val haptic = LocalHapticFeedback.current
     var down by remember { mutableStateOf(false) }
     val sc by animateFloatAsState(if (down) 0.95f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "back")
+    val spot = remember { arrayOfNulls<android.graphics.Rect>(1) }
+    val onLight by rememberLightAround { spot[0] }
+    val fill by animateColorAsState(if (down) Orange else if (onLight) Black else Paper, label = "backFill")
+    val ink by animateColorAsState(if (!down && onLight) Paper else Black, label = "backInk")
     Box(modifier.navigationBarsPadding().padding(start = 18.dp, bottom = 18.dp)) {
         Row(
             Modifier
+                .onGloballyPositioned {
+                    val r = it.boundsInWindow()
+                    spot[0] = android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
+                }
                 .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = TransformOrigin(0f, 0.5f) }
                 .clip(RoundedCornerShape(50))
-                .background(if (down) Orange else Paper)
+                .background(fill)
                 .pointerInput(Unit) {
                     detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) {
                         haptic.performHapticFeedback(Hx.tick)
@@ -70,11 +77,11 @@ fun BackPill(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Arrow(Dir.W, 26.dp, Black)
+            Arrow(Dir.W, 26.dp, ink)
             Spacer(Modifier.width(6.dp))
             BasicText(
                 "BACK",
-                style = sans(800, 12.sp, Black, tracking = 1.6.sp).copy(
+                style = sans(800, 12.sp, ink, tracking = 1.6.sp).copy(
                     lineHeight = 12.sp,
                     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
                 ),
@@ -123,21 +130,6 @@ fun LogPill(onLog: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** Dark status-bar icons (for light backgrounds) while this is composed with dark = true. */
-@Composable
-fun StatusIcons(dark: Boolean) {
-    val view = LocalView.current
-    DisposableEffect(dark) {
-        var ctx = view.context
-        while (ctx is android.content.ContextWrapper && ctx !is Activity) ctx = ctx.baseContext
-        val window = (ctx as? Activity)?.window
-        if (window != null) WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = dark
-        onDispose {
-            if (window != null) WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
-        }
-    }
-}
-
 /**
  * For a page whose sections scroll up under the status bar. At the very top it does nothing (dark
  * icons on the page's own colour). Once content starts to pass under the status bar, a black fade
@@ -150,10 +142,8 @@ fun StatusBarFade(scroll: ScrollState, title: String, active: Boolean = true) {
     val statusPx = WindowInsets.statusBars.getTop(density).toFloat()
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val atTop by remember { derivedStateOf { scroll.value < statusPx * 0.9f } }
     val ramp = with(density) { 90.dp.toPx() }
     val k by remember { derivedStateOf { ((scroll.value - statusPx * 0.9f) / ramp).coerceIn(0f, 1f) } }
-    StatusIcons(dark = atTop && active)
     if (k > 0.01f) {
         val statusDp = with(density) { statusPx.toDp() }
         val solid = (statusDp + 34.dp).value / (statusDp + 70.dp).value

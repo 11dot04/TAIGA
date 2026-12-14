@@ -95,7 +95,6 @@ private val SHELF = listOf(
 /** The covers: every group icon, in four pieces, with the detail view on top. */
 @Composable
 fun CoversRoom(onBack: () -> Unit, onGame: (String) -> Unit) {
-    StatusIcons(dark = true)
     var open by remember { mutableIntStateOf(-1) }
     BackHandler(enabled = open < 0, onBack = onBack)
     Box(Modifier.fillMaxSize().background(Paper).pointerInput(Unit) { detectTapGestures { } }) {
@@ -115,7 +114,6 @@ fun CoversRoom(onBack: () -> Unit, onGame: (String) -> Unit) {
 /** Everything filed so far, game by game. */
 @Composable
 fun ShelfRoom(onBack: () -> Unit, onGame: (String) -> Unit, onForReal: () -> Unit) {
-    StatusIcons(dark = true)
     BackHandler(onBack = onBack)
     Box(Modifier.fillMaxSize().background(Paper).pointerInput(Unit) { detectTapGestures { } }) {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(top = 24.dp, bottom = 120.dp, start = 18.dp, end = 18.dp)) {

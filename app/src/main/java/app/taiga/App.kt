@@ -233,6 +233,7 @@ fun App(sil: Sil, art: Art) {
         }
         // the web view in the pool screen cannot be blurred, and its controls reach the edges
         if (!bloobPool) EdgeBlur(rootHaze)
+        AutoStatusIcons()
     }
     }
 }
@@ -282,6 +283,7 @@ private fun WhoDialog(current: String?, cloud: Boolean, onPick: (String) -> Unit
     var err by remember { mutableStateOf<String?>(null) }
     val haptic = LocalHapticFeedback.current
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        AutoStatusIcons()
         Column(Modifier.fillMaxSize().background(Black).padding(top = 64.dp, bottom = 36.dp, start = 18.dp, end = 18.dp)) {
             if (name == null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

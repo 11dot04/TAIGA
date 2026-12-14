@@ -84,7 +84,6 @@ private fun Prose(text: String) {
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
-    StatusIcons(dark = true)
     val ctx = LocalContext.current
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) { a.animateTo(1f, tween(260)) }

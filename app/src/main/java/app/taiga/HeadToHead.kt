@@ -96,7 +96,6 @@ private fun pflTally(a: String, b: String): Tally {
 @Composable
 fun HeadToHeadScreen(matches: List<LoggedMatch> = emptyList(), onBack: () -> Unit) {
     BackHandler(onBack = onBack)
-    StatusIcons(dark = false)
     val ctx = LocalContext.current
     val ludo = remember(matches) { liveLudo(loadLudo(ctx), matches) }
     val pool = remember(matches) { livePool(matches) }

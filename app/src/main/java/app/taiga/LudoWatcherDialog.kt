@@ -96,6 +96,7 @@ fun LudoWatcherDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        AutoStatusIcons()
         Column(
             Modifier
                 .fillMaxSize()

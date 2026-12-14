@@ -40,7 +40,6 @@ private val ROOMS = listOf(
 
 @Composable
 fun MuseumScreen(active: Boolean, onOpen: (String) -> Unit) {
-    StatusIcons(dark = active)
     val haptic = LocalHapticFeedback.current
     Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding().verticalScroll(rememberScrollState())) {
         Poster(listOf("THE", "MUSEUM"), Black, setOf(1))

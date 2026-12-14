@@ -97,7 +97,6 @@ private fun Modifier.liquidApi33(time: () -> Float): Modifier {
 @Composable
 fun PlaylistScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
-    StatusIcons(dark = false)
     val ctx = LocalContext.current
     val bmp = assetBitmap("playlist/chain.webp")
     var t by remember { mutableFloatStateOf(0f) }

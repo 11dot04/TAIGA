@@ -124,7 +124,6 @@ fun BrowseStrip(count: Int, height: androidx.compose.ui.unit.Dp, modifier: Modif
 @Composable
 fun GameDeck(start: String, who: String?, matches: List<LoggedMatch> = emptyList(), onOpen: (String) -> Unit, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
-    StatusIcons(dark = false)
     val keys = remember { GAMES.map { it.key } }
     val pager = rememberPagerState(initialPage = keys.indexOf(start).coerceAtLeast(0)) { keys.size }
     val haptic = LocalHapticFeedback.current
