@@ -47,7 +47,7 @@ async function geminiCall(model, facts, extraConfig) {
 }
 
 export async function writeWithGemini(facts) {
-  const models = [MODEL_OVERRIDE, 'gemini-3.5-flash', 'gemini-2.5-flash'].filter(Boolean);
+  const models = [MODEL_OVERRIDE, 'gemini-4-neon', 'gemini-4-hydrogen'].filter(Boolean);
   let lastError = '';
   for (const model of models) {
     // first without touching the thinking settings; if the answer comes back empty, once more with thinking switched off
