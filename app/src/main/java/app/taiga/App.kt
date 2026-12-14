@@ -21,6 +21,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.graphics.SolidColor
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -107,10 +109,14 @@ fun App(sil: Sil, art: Art) {
         onDispose { stops.forEach { it() } }
     }
 
+    val rootHaze = rememberHazeState()
+    val tabHaze = rememberHazeState()
     CompositionLocalProvider(LocalArt provides art) {
     Box(Modifier.fillMaxSize().background(Black)) {
+        Box(Modifier.fillMaxSize().hazeSource(rootHaze)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) {
+                Box(Modifier.fillMaxSize().hazeSource(tabHaze)) {
                 when (tab) {
                     0 -> HomeScreen(
                         sil = sil,
@@ -155,6 +161,8 @@ fun App(sil: Sil, art: Art) {
                     )
                     else -> Soon(TABS[tab])
                 }
+                }
+                TabBottomBlur(tabHaze)
             }
             NavBar(tab) { tab = it }
         }
@@ -219,6 +227,9 @@ fun App(sil: Sil, art: Art) {
             },
             onDismiss = { picking = false },
         )
+        }
+        // the web view in the pool screen cannot be blurred, and its controls reach the edges
+        if (!bloobPool) EdgeBlur(rootHaze)
     }
     }
 }
