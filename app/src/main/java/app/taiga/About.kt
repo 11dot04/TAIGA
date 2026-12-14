@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,6 +85,7 @@ private fun Prose(text: String) {
 fun AboutScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     StatusIcons(dark = true)
+    val ctx = LocalContext.current
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) { a.animateTo(1f, tween(260)) }
     Box(
@@ -136,6 +138,17 @@ fun AboutScreen(onBack: () -> Unit) {
                         "This app keeps the rest: the plans for the next night, who is free on which day, " +
                             "twenty group icons and the stories from each game. ARYR built it in December 2026.",
                     )
+                },
+            )
+            GridRow(
+                64.dp,
+                1f to { Tiny("(F)") },
+                2f to {
+                    Column(Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { Updater.next(ctx) } }) {
+                        Tiny("VERSION ${Updater.versionName(ctx)}")
+                        Spacer(Modifier.height(6.dp))
+                        BasicText(updateLine(Updater.state), style = sans(800, 12.sp, Black, tracking = 0.2.sp, line = 15.sp))
+                    }
                 },
             )
             GridRow(

@@ -88,6 +88,8 @@ fun App(sil: Sil, art: Art) {
     var bloobPool by remember { mutableStateOf(false) }
     var ludoWatcher by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) { Updater.check(ctx, quiet = true) }
+
     val matchRepo: MatchRepo? = remember(cloud, verified, who) {
         if (cloud && !verified) null else if (cloud) CloudMatchRepo(ctx, who ?: "") else LocalMatchRepo(ctx, who ?: "_")
     }
@@ -164,6 +166,7 @@ fun App(sil: Sil, art: Art) {
                 }
                 TabBottomBlur(tabHaze)
             }
+            UpdateBand()
             NavBar(tab) { tab = it }
         }
 

@@ -17,6 +17,11 @@ Games, Plans and Archive are placeholders.
 Tag a commit `v0.1.0` and the release APK is attached to a GitHub Release, which is easier to
 download on a phone.
 
+## Updates
+The app updates itself from the latest GitHub Release. To ship one, push a new tag (say `v0.4.0`):
+CI builds it, attaches `taiga-<build>.apk`, and installed apps offer it at next launch (or from
+About). This needs the signing secrets set, so every build carries the same key.
+
 ## Layout
 - `app/src/main/assets/sil.json` – wordmark and silhouette paths (SVG path data, composite space).
 - `Home.kt` – leading screen; the scroll value drives wordmark travel, shrink and fades.

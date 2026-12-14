@@ -17,7 +17,9 @@ android {
         targetSdk = 36
         // each CI build is newer than the last, so an update always installs over the old one
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "0.1.0"
+        // a tag build is named after its tag (v0.4.0 -> 0.4.0); other builds carry the run number
+        versionName = System.getenv("GITHUB_REF_NAME")?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" }?.removePrefix("v")
+            ?: "dev.${System.getenv("GITHUB_RUN_NUMBER") ?: "local"}"
     }
 
     // One fixed key (from GitHub secrets) so every build is an update, not a different app.
