@@ -27,18 +27,21 @@ fun updateLine(s: UpdateState): String = when (s) {
     is UpdateState.Failed -> "FAILED. TRY AGAIN"
 }
 
+private fun offered(s: UpdateState): Release? = when (s) {
+    is UpdateState.Available -> s.release
+    is UpdateState.Downloading -> s.release
+    is UpdateState.Ready -> s.release
+    is UpdateState.Failed -> s.release
+    else -> null
+}
+
+fun updateBandShowing(): Boolean = !Updater.dismissed && offered(Updater.state) != null
+
 /** An orange band above the tab bar, only while there is a newer build to take. */
 @Composable
 fun UpdateBand() {
     val s = Updater.state
-    val release = when (s) {
-        is UpdateState.Available -> s.release
-        is UpdateState.Downloading -> s.release
-        is UpdateState.Ready -> s.release
-        is UpdateState.Failed -> s.release
-        else -> null
-    }
-    if (release == null || Updater.dismissed) return
+    if (!updateBandShowing()) return
     val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth().background(Orange), verticalAlignment = Alignment.CenterVertically) {

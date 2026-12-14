@@ -85,7 +85,7 @@ fun MatchHistorySection(
         } else {
             gameMatches.take(3).forEach { m ->
                 Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.22f)))
-                MatchRowHeader(m, gameKey, expanded = false) { onOpenLog(m.id) }
+                MatchRowHeader(m, gameKey) { onOpenLog(m.id) }
             }
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.22f)))
             Row(
@@ -106,23 +106,17 @@ fun MatchHistorySection(
     }
 }
 
-/** The whole log for one game as its own page: one collapsed line per session, opened by tapping it. */
+/** The whole log for one game as its own page: one line per session. Tapping one opens its page. */
 @Composable
 fun MatchLogScreen(
     gameKey: String,
     matches: List<LoggedMatch>,
-    repo: MatchRepo?,
-    focusId: Long?,
     onLog: () -> Unit,
-    onEdit: (LoggedMatch) -> Unit,
-    stories: Map<Long, MatchStory>?,
-    storyStatus: Map<Long, String>,
-    onStory: (LoggedMatch) -> Unit,
+    onOpen: (Long) -> Unit,
     onBack: () -> Unit,
 ) {
     androidx.activity.compose.BackHandler(onBack = onBack)
     val list = matches.filter { it.game == gameKey }.sortedByDescending { it.at }
-    var openId by remember { mutableStateOf(focusId) }
     Box(Modifier.fillMaxSize().background(Black)) {
         Column(
             Modifier
@@ -144,9 +138,7 @@ fun MatchLogScreen(
             }
             list.forEach { m ->
                 Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.22f)))
-                val open = openId == m.id
-                MatchRowHeader(m, gameKey, open) { openId = if (open) null else m.id }
-                if (open) MatchDetail(m, gameKey, repo, onEdit, stories, storyStatus, onStory)
+                MatchRowHeader(m, gameKey) { onOpen(m.id) }
             }
             Spacer(Modifier.height(130.dp))
         }
@@ -168,7 +160,7 @@ internal fun matchSummary(m: LoggedMatch, gameKey: String): String {
 }
 
 @Composable
-private fun MatchRowHeader(m: LoggedMatch, gameKey: String, expanded: Boolean, onClick: () -> Unit) {
+private fun MatchRowHeader(m: LoggedMatch, gameKey: String, onClick: () -> Unit) {
     val badge = when (m.source) {
         "bloob.io" -> " · BLOOB.IO"
         "ludo_king" -> " · LUDO KING"
@@ -178,7 +170,7 @@ private fun MatchRowHeader(m: LoggedMatch, gameKey: String, expanded: Boolean, o
     Row(
         Modifier
             .fillMaxWidth()
-            .pointerInput(m.id, expanded) { detectTapGestures { onClick() } }
+            .pointerInput(m.id) { detectTapGestures { onClick() } }
             .padding(vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -194,13 +186,13 @@ private fun MatchRowHeader(m: LoggedMatch, gameKey: String, expanded: Boolean, o
             }
         }
         Spacer(Modifier.width(12.dp))
-        Arrow(if (expanded) Dir.S else Dir.E, 20.dp, if (expanded) Orange else Paper.copy(alpha = 0.6f))
+        Arrow(Dir.E, 20.dp, Paper.copy(alpha = 0.6f))
     }
 }
 
 /** Everything about one session: the result, the story, the frame tables, the events and the actions. */
 @Composable
-private fun MatchDetail(
+internal fun MatchDetail(
     m: LoggedMatch,
     gameKey: String,
     repo: MatchRepo?,

@@ -294,18 +294,22 @@ fun GameDetail(
     BackHandler(onBack = onBack)
     val haptic = LocalHapticFeedback.current
     var logOpen by remember { mutableStateOf(false) }
-    var logFocus by remember { mutableStateOf<Long?>(null) }
+    var dayId by remember { mutableStateOf<Long?>(null) }
     Box(
         Modifier.fillMaxSize().background(Black).pointerInput(key) {
             // holding any quiet part of the page opens the deck on this game
             detectTapGestures(onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold(key) }) { }
         },
     ) {
-        GameBody(key, who, true, matches, repo, onLog, onAutoPool, onAutoLudo) { id -> logFocus = id; logOpen = true }
+        GameBody(key, who, true, matches, repo, onLog, onAutoPool, onAutoLudo) { id -> if (id == null) { logOpen = true } else { dayId = id } }
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
         LogPill({ onLog(key) }, Modifier.align(Alignment.BottomEnd))
         if (logOpen) {
-            MatchLogScreen(key, matches, repo, logFocus, { onLog(key) }, onEdit, stories, storyStatus, onStory) { logOpen = false }
+            MatchLogScreen(key, matches, { onLog(key) }, { dayId = it }) { logOpen = false }
+        }
+        // a deleted session drops out of the list, which closes its page
+        matches.firstOrNull { it.id == dayId && it.game == key }?.let { m ->
+            MatchdayScreen(m, matches, repo, onEdit, stories, storyStatus, onStory) { dayId = null }
         }
         if (wipe) WipeCurtain(GAMES.firstOrNull { it.key == key }?.name ?: key)
     }

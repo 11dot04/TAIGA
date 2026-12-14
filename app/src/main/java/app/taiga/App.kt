@@ -164,7 +164,8 @@ fun App(sil: Sil, art: Art) {
                     else -> Soon(TABS[tab])
                 }
                 }
-                TabBottomBlur(tabHaze)
+                // with the update band up, Home is shorter and the blur would sit on its last line
+                if (tab != 0 || !updateBandShowing()) TabBottomBlur(tabHaze)
             }
             UpdateBand()
             NavBar(tab) { tab = it }
