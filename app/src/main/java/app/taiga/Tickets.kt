@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,16 +52,16 @@ import kotlin.math.roundToInt
 
 private fun serif(size: Float, color: Color) = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal, fontSize = size.sp, color = color, letterSpacing = (-0.5).sp)
 
-/** A made-up barcode that is the same every time for the same plan. */
+/** A made-up barcode, running down the strip, that is the same every time for the same plan. */
 @Composable
 private fun Bars(seed: Long, modifier: Modifier) {
     Canvas(modifier) {
-        var x = 0f
+        var y = 0f
         var i = 0
-        while (x < size.width) {
-            val w = 1.5f + ((seed * 31 + i * 7919) % 5).toInt().coerceAtLeast(0) * 1.4f
-            if (i % 2 == 0) drawRect(Black, Offset(x, 0f), Size(w.dp.toPx() * 0.6f, size.height))
-            x += w.dp.toPx() * 0.6f
+        while (y < size.height) {
+            val w = (1.2f + ((seed * 31 + i * 7919) % 5).toInt().coerceAtLeast(0) * 1.1f).dp.toPx() * 0.7f
+            if (i % 2 == 0) drawRect(Black, Offset(0f, y), Size(size.width, w))
+            y += w
             i++
         }
     }
@@ -99,7 +100,7 @@ fun TicketsScreen(who: String?, verified: Boolean, onBack: () -> Unit, onForReal
             }
             sorted.forEach { p ->
                 Ticket(p, who, used = false, onTear = { if (who != null) repo?.vote(p.id, "in") })
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(14.dp))
             }
             Spacer(Modifier.height(16.dp))
             BasicText("USED", Modifier.padding(horizontal = 18.dp, vertical = 8.dp), style = sans(800, 11.sp, Orange, tracking = 1.4.sp))
@@ -112,6 +113,10 @@ fun TicketsScreen(who: String?, verified: Boolean, onBack: () -> Unit, onForReal
     }
 }
 
+/**
+ * Landscape, like a museum ticket: date on the left in serif with the small print under it, a window
+ * in the middle, a barcode strip at the right edge. Drag the strip off to the right to say you are in.
+ */
 @Composable
 private fun Ticket(p: Plan, who: String?, used: Boolean, onTear: () -> Unit, label: String = "ADMIT FOUR", onOpen: (() -> Unit)? = null) {
     val date = runCatching { LocalDate.parse(p.d) }.getOrNull()
@@ -120,79 +125,72 @@ private fun Ticket(p: Plan, who: String?, used: Boolean, onTear: () -> Unit, lab
     val tear = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val ink = Black
-    Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).graphicsLayer { alpha = if (used) 0.8f else 1f }) {
-        Column(
-            Modifier.fillMaxWidth().background(Paper)
-                .then(if (onOpen != null) Modifier.pointerInput(Unit) { detectTapGestures { onOpen() } } else Modifier),
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    BasicText("TAIGA HANGOUT", style = sans(800, 10.sp, ink, tracking = 1.4.sp))
-                    BasicText(label, style = sans(700, 10.sp, ink.copy(alpha = 0.6f), tracking = 1.2.sp))
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(158.dp).background(Paper)
+            .then(if (onOpen != null) Modifier.pointerInput(Unit) { detectTapGestures { onOpen() } } else Modifier),
+    ) {
+        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp, top = 14.dp, bottom = 12.dp, end = 8.dp)) {
+            BasicText(
+                if (date == null) "To be agreed" else "${date.dayOfMonth} ${date.month.getDisplayName(DateStyle.FULL, Locale.UK)}",
+                style = serif(25f, ink), maxLines = 1,
+            )
+            BasicText(
+                if (date == null) "Any day that works" else date.dayOfWeek.getDisplayName(DateStyle.FULL, Locale.UK),
+                style = serif(18f, ink),
+            )
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column {
+                    BasicText("Entrance", style = sans(500, 7.sp, ink.copy(alpha = 0.6f)))
+                    BasicText(label.lowercase().replaceFirstChar { it.uppercase() }, style = sans(600, 10.sp, ink, line = 12.sp))
                 }
-                Spacer(Modifier.height(14.dp))
-                BasicText(
-                    if (date == null) "Date to be agreed" else "${date.dayOfMonth} ${date.month.getDisplayName(DateStyle.FULL, Locale.UK)}",
-                    style = serif(40f, ink),
-                )
-                BasicText(
-                    if (date == null) "ANY DAY THAT WORKS" else "${date.dayOfWeek.getDisplayName(DateStyle.FULL, Locale.UK).uppercase()} ${date.year}",
-                    style = sans(700, 11.sp, ink.copy(alpha = 0.6f), tracking = 1.4.sp),
-                )
-                Spacer(Modifier.height(14.dp))
-                BasicText(p.t, style = sans(800, 26.sp, ink, tracking = (-0.9).sp, line = 28.sp))
-            }
-            Box(Modifier.fillMaxWidth().height(96.dp).background(if (used) Black else Orange).padding(16.dp)) {
-                BasicText(
-                    if (ins.isEmpty()) "NOBODY IN YET" else ins.joinToString(" "),
-                    Modifier.align(Alignment.BottomStart),
-                    style = sans(800, 30.sp, if (used) Paper else Black, tracking = (-1.2).sp),
-                )
-            }
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                BasicText(
-                    if (used) "Entry free. Already used." else "Entry free. Bring yourself. Not valid for anyone outside the four.",
-                    style = sans(400, 11.sp, ink.copy(alpha = 0.6f), line = 15.sp),
-                )
-            }
-            // The stub: drag it left to tear it off
-            Row(Modifier.fillMaxWidth().height(1.dp)) {
-                Canvas(Modifier.fillMaxWidth().height(1.dp)) {
-                    drawLine(ink.copy(alpha = 0.5f), Offset(0f, 0f), Offset(size.width, 0f), 1.5f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+                Column {
+                    BasicText("Price", style = sans(500, 7.sp, ink.copy(alpha = 0.6f)))
+                    BasicText("Free", style = sans(600, 10.sp, ink, line = 12.sp))
                 }
             }
-            Box(
-                Modifier.fillMaxWidth().height(64.dp)
-                    .graphicsLayer { translationX = tear.value; alpha = if (mine == "in" && !used) 0.35f else 1f }
-                    .pointerInput(p.id, mine, used) {
-                        if (used || mine == "in") return@pointerInput
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                scope.launch {
-                                    if (tear.value < -220f) { onTear() }
-                                    tear.animateTo(0f)
-                                }
-                            },
-                            onHorizontalDrag = { _, d -> scope.launch { tear.snapTo((tear.value + d).coerceIn(-420f, 0f)) } },
-                        )
-                    }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            ) {
-                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    Bars(p.id, Modifier.weight(1f).height(40.dp))
-                    Spacer(Modifier.width(14.dp))
-                    BasicText(
-                        if (used) "USED" else if (mine == "in") "TORN\nYOU’RE IN" else "DRAG LEFT\nTO SAY I’M IN",
-                        style = sans(800, 10.sp, ink, tracking = 1.sp, line = 13.sp),
-                    )
-                }
+            Spacer(Modifier.height(6.dp))
+            BasicText(
+                if (used) "Used. Nobody gets in twice." else "Valid for one evening, for the four of us only.",
+                style = sans(400, 7.sp, ink.copy(alpha = 0.6f), line = 9.sp),
+            )
+        }
+        // The window: where the photo of the place goes, a block of colour until then
+        Box(Modifier.width(128.dp).fillMaxHeight().padding(vertical = 14.dp).background(if (used) Black else Orange).padding(10.dp)) {
+            BasicText("TAIGA\nHANGOUT", style = sans(700, 8.sp, if (used) Paper else Black, tracking = 1.sp, line = 10.sp))
+            Column(Modifier.align(Alignment.BottomStart)) {
+                BasicText(
+                    if (ins.isEmpty()) "Nobody in yet" else ins.joinToString(" "),
+                    style = sans(700, 9.sp, if (used) Orange else Black, tracking = 0.6.sp),
+                )
+                BasicText(p.t, style = serif(17f, if (used) Paper else Black).copy(lineHeight = 18.sp), maxLines = 3)
+            }
+            if (used) {
+                BasicText(
+                    "USED",
+                    Modifier.align(Alignment.TopEnd).rotate(-8f).border(1.5.dp, Orange).padding(horizontal = 5.dp, vertical = 1.dp),
+                    style = sans(900, 10.sp, Orange, tracking = 1.5.sp),
+                )
             }
         }
-        if (used) {
+        // The strip: drag it to the right to tear it off
+        Box(
+            Modifier.width(46.dp).fillMaxHeight()
+                .graphicsLayer { translationX = tear.value; alpha = if (mine == "in" && !used) 0.3f else 1f }
+                .pointerInput(p.id, mine, used) {
+                    if (used || mine == "in") return@pointerInput
+                    detectHorizontalDragGestures(
+                        onDragEnd = { scope.launch { if (tear.value > 120f) onTear(); tear.animateTo(0f) } },
+                        onHorizontalDrag = { _, d -> scope.launch { tear.snapTo((tear.value + d).coerceIn(0f, 320f)) } },
+                    )
+                }
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+        ) {
+            Bars(p.id, Modifier.align(Alignment.CenterStart).width(22.dp).fillMaxHeight())
             BasicText(
-                "USED",
-                Modifier.align(Alignment.Center).rotate(-12f).border(3.dp, Orange).padding(horizontal = 14.dp, vertical = 4.dp),
-                style = sans(900, 34.sp, Orange, tracking = 4.sp),
+                if (used) "USED" else if (mine == "in") "IN" else "TEAR",
+                Modifier.align(Alignment.CenterEnd).rotate(90f),
+                style = sans(800, 7.sp, ink, tracking = 1.2.sp), maxLines = 1, softWrap = false,
             )
         }
     }

@@ -1,5 +1,6 @@
 package app.taiga
 
+import androidx.compose.foundation.border
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -177,6 +178,15 @@ fun PastSeasonsScreen(game: String, past: List<GameSeason>, onOpen: (Int) -> Uni
                                 )
                             }
                         }
+                    }
+                    // The season being played now: an empty column to grow into
+                    Box(Modifier.width(col).height(tallest).border(1.5.dp, Acid)) {
+                        SidewaysText(
+                            "SEASON ${seasonNumber((past.maxOfOrNull { it.n } ?: 0) + 1)}",
+                            sans(900, 38.sp, Acid, tracking = (-1).sp),
+                            Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 12.dp),
+                        )
+                        BasicText("RUNNING", Modifier.align(Alignment.BottomStart).padding(10.dp), style = sans(800, 11.sp, Acid, tracking = 1.4.sp))
                     }
                 }
             }
