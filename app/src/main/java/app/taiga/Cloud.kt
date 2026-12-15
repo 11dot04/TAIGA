@@ -95,38 +95,7 @@ object Cloud {
             if (s != null) onChange(
                 s.documents.mapNotNull { d ->
                     val id = d.id.toLongOrNull() ?: return@mapNotNull null
-                    val scores = (d.get("scores") as? Map<*, *>)?.entries?.associate {
-                        it.key.toString() to ((it.value as? Number)?.toInt() ?: 0)
-                    } ?: emptyMap()
-                    val order = (d.get("order") as? List<*>)?.map { it.toString() } ?: emptyList()
-                    val events = (d.get("events") as? List<*>)?.mapNotNull { raw ->
-                        val m = raw as? Map<*, *> ?: return@mapNotNull null
-                        MatchEvent(
-                            id = m["id"]?.toString() ?: "",
-                            kind = m["kind"]?.toString() ?: "",
-                            who = m["who"]?.toString() ?: "",
-                            target = m["target"]?.toString() ?: "",
-                            note = m["note"]?.toString() ?: "",
-                            at = (m["at"] as? Number)?.toLong() ?: id,
-                            frame = (m["frame"] as? Number)?.toInt() ?: 0,
-                        )
-                    } ?: emptyList()
-                    LoggedMatch(
-                        id = id,
-                        game = d.getString("game") ?: "",
-                        title = d.getString("title") ?: "",
-                        date = d.getString("date") ?: "",
-                        whenLabel = d.getString("whenLabel") ?: "",
-                        scores = scores,
-                        order = order,
-                        winner = d.getString("winner") ?: "",
-                        margin = d.getString("margin") ?: "",
-                        notes = d.getString("notes") ?: "",
-                        events = events,
-                        source = d.getString("source") ?: "manual",
-                        by = d.getString("by") ?: "",
-                        at = d.getLong("at") ?: id,
-                    )
+                    d.data?.let { matchFrom(id, it) }
                 },
             )
         }
@@ -143,24 +112,60 @@ object Cloud {
         "frame" to e.frame,
     )
 
-    fun addMatch(m: LoggedMatch) {
-        db.collection("matches").document(m.id.toString()).set(
-            mapOf(
-                "game" to m.game,
-                "title" to m.title,
-                "date" to m.date,
-                "whenLabel" to m.whenLabel,
-                "scores" to m.scores,
-                "order" to m.order,
-                "winner" to m.winner,
-                "margin" to m.margin,
-                "notes" to m.notes,
-                "events" to m.events.map(::eventMap),
-                "source" to m.source,
-                "by" to m.by,
-                "at" to m.at,
-            ),
+    fun matchFrom(id: Long, d: Map<String, Any?>): LoggedMatch {
+        fun text(k: String) = d[k] as? String ?: ""
+        val scores = (d["scores"] as? Map<*, *>)?.entries?.associate {
+            it.key.toString() to ((it.value as? Number)?.toInt() ?: 0)
+        } ?: emptyMap()
+        val order = (d["order"] as? List<*>)?.map { it.toString() } ?: emptyList()
+        val events = (d["events"] as? List<*>)?.mapNotNull { raw ->
+            val m = raw as? Map<*, *> ?: return@mapNotNull null
+            MatchEvent(
+                id = m["id"]?.toString() ?: "",
+                kind = m["kind"]?.toString() ?: "",
+                who = m["who"]?.toString() ?: "",
+                target = m["target"]?.toString() ?: "",
+                note = m["note"]?.toString() ?: "",
+                at = (m["at"] as? Number)?.toLong() ?: id,
+                frame = (m["frame"] as? Number)?.toInt() ?: 0,
+            )
+        } ?: emptyList()
+        return LoggedMatch(
+            id = id,
+            game = text("game"),
+            title = text("title"),
+            date = text("date"),
+            whenLabel = text("whenLabel"),
+            scores = scores,
+            order = order,
+            winner = text("winner"),
+            margin = text("margin"),
+            notes = text("notes"),
+            events = events,
+            source = d["source"] as? String ?: "manual",
+            by = text("by"),
+            at = (d["at"] as? Number)?.toLong() ?: id,
         )
+    }
+
+    private fun matchMap(m: LoggedMatch): Map<String, Any> = mapOf(
+        "game" to m.game,
+        "title" to m.title,
+        "date" to m.date,
+        "whenLabel" to m.whenLabel,
+        "scores" to m.scores,
+        "order" to m.order,
+        "winner" to m.winner,
+        "margin" to m.margin,
+        "notes" to m.notes,
+        "events" to m.events.map(::eventMap),
+        "source" to m.source,
+        "by" to m.by,
+        "at" to m.at,
+    )
+
+    fun addMatch(m: LoggedMatch) {
+        db.collection("matches").document(m.id.toString()).set(matchMap(m))
     }
 
     fun appendMatchEvent(matchId: Long, event: MatchEvent) {
@@ -168,8 +173,77 @@ object Cloud {
             .update("events", FieldValue.arrayUnion(eventMap(event)))
     }
 
-    fun removeMatch(id: Long) {
-        db.collection("matches").document(id.toString()).delete()
+    // ---- proposals: changes that wait for others to agree (numbers in Votes.kt and firestore.rules) ----
+
+    private fun proposal(id: String) = db.collection("proposals").document(id)
+
+    fun listenProposals(onChange: (List<Proposal>) -> Unit): () -> Unit {
+        val r = db.collection("proposals").addSnapshotListener { s, _ ->
+            if (s != null) onChange(
+                s.documents.mapNotNull { d ->
+                    @Suppress("UNCHECKED_CAST")
+                    Proposal(
+                        action = d.getString("action") ?: return@mapNotNull null,
+                        target = d.getString("target") ?: return@mapNotNull null,
+                        game = d.getString("game") ?: "",
+                        match = d.getLong("match") ?: 0L,
+                        by = d.getString("by") ?: "",
+                        cut = d.getLong("cut") ?: 0L,
+                        approvals = (d.get("approvals") as? Map<*, *>)?.keys?.map { it.toString() }?.toSet() ?: emptySet(),
+                        after = d.get("after") as? Map<String, Any?>,
+                    )
+                },
+            )
+        }
+        return { r.remove() }
+    }
+
+    fun propose(p: Proposal) {
+        // a second edit of the same session replaces the one still waiting
+        if (p.action == "edit") proposal(p.id).delete()
+        val doc = mutableMapOf<String, Any>(
+            "action" to p.action,
+            "target" to p.target,
+            "game" to p.game,
+            "match" to p.match,
+            "by" to p.by,
+            "cut" to p.cut,
+            "approvals" to mapOf(p.by to true),
+        )
+        p.after?.let { doc["after"] = it }
+        proposal(p.id).set(doc)
+    }
+
+    fun proposeEdit(m: LoggedMatch, by: String) =
+        propose(Proposal("edit", m.id.toString(), m.game, m.id, by, after = matchMap(m)))
+
+    /** The approval that reaches the number also carries the change out. */
+    fun approve(p: Proposal, me: String) {
+        proposal(p.id).update(FieldPath.of("approvals", me), true)
+            .addOnSuccessListener { if (p.approvals.size + 1 >= p.need) carryOut(p) }
+    }
+
+    fun withdraw(p: Proposal, me: String) {
+        if (p.approvals == setOf(me)) proposal(p.id).delete()
+        else proposal(p.id).update(FieldPath.of("approvals", me), FieldValue.delete())
+    }
+
+    fun reject(p: Proposal) {
+        proposal(p.id).delete()
+    }
+
+    fun carryOut(p: Proposal) {
+        // a passed end is the season break itself: it stays where it is
+        if (p.action == "end") return
+        val b = db.batch()
+        val match = db.collection("matches").document(p.target)
+        when (p.action) {
+            "delete" -> b.delete(match)
+            "edit" -> b.set(match, p.after ?: return)
+            "reopen" -> b.delete(proposal(p.target))
+        }
+        b.delete(proposal(p.id))
+        b.commit()
     }
 
     // ---- stories: the app only asks; a scheduled job writes them (see tools/story) ----

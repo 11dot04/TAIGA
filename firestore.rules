@@ -61,12 +61,53 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Logged matches & match events: any verified member can read, log, append events, or delete.
+    // Changes that need others to agree. Editing or deleting takes 2 of the 4; ending or
+    // reopening a season takes 3. The same numbers are in Votes.kt.
+    function proposalPath(pid) { return /databases/$(database)/documents/proposals/$(pid); }
+    function agreed(pid, n) { return exists(proposalPath(pid)) && get(proposalPath(pid)).data.approvals.size() >= n; }
+
+    match /proposals/{pid} {
+      function isSeason(d) { return d.action == 'end' || d.action == 'reopen'; }
+      function open(d) { return d.approvals.size() < 2 || (isSeason(d) && d.approvals.size() < 3); }
+
+      allow read: if isMember();
+      // you can only propose in your own name, with your own approval and nobody else's
+      allow create: if isMember()
+        && request.resource.data.action in ['delete', 'edit', 'end', 'reopen']
+        && pid == request.resource.data.action + '_' + request.resource.data.target
+        && request.resource.data.by == me()
+        && request.resource.data.approvals.keys().hasOnly([me()]);
+      // afterwards only approvals change, and only your own
+      allow update: if isMember() && open(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvals'])
+        && request.resource.data.approvals.diff(resource.data.approvals).affectedKeys().hasOnly([me()]);
+      // a season break that has passed can only go through an agreed reopen
+      allow delete: if isMember()
+        && (resource.data.action != 'end' || open(resource.data) || agreed('reopen_' + pid, 3));
+    }
+
+    // Logged matches: any member can read, log and add events. Changing or removing one needs a second.
     match /matches/{id} {
+      function onlyAddsEvents() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['events'])
+          && request.resource.data.events.hasAll(resource.data.events);
+      }
+      // the bloob.io logger saves the same session again as frames come in; it may only grow
+      function loggerGrew() {
+        return resource.data.source == 'bloob.io'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'scores', 'winner', 'events', 'notes'])
+          && request.resource.data.events.size() >= resource.data.events.size()
+          && request.resource.data.notes.size() >= resource.data.notes.size();
+      }
+      function agreedEdit() {
+        return agreed('edit_' + id, 2) && request.resource.data == get(proposalPath('edit_' + id)).data.after;
+      }
+
       allow read: if isMember();
       allow create: if isMember()
         && request.resource.data.by == me();
-      allow update, delete: if isMember();
+      allow update: if isMember() && (onlyAddsEvents() || loggerGrew() || agreedEdit());
+      allow delete: if isMember() && agreed('delete_' + id, 2);
     }
   }
 }

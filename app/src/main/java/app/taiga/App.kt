@@ -102,18 +102,20 @@ fun App(sil: Sil, art: Art) {
     // Stories are written by a scheduled job; the app asks for one and shows it once it exists.
     var stories by remember { mutableStateOf(emptyMap<Long, MatchStory>()) }
     var storyStatus by remember { mutableStateOf(emptyMap<Long, String>()) }
+    var proposals by remember { mutableStateOf(emptyList<Proposal>()) }
     val storiesOn = cloud && verified
     DisposableEffect(storiesOn) {
         val stops = if (storiesOn) listOf(
             Cloud.listenStories { list -> stories = list.associateBy { it.id } },
             Cloud.listenStoryRequests { storyStatus = it },
+            Cloud.listenProposals { proposals = it },
         ) else emptyList()
         onDispose { stops.forEach { it() } }
     }
 
     val rootHaze = rememberHazeState()
     val tabHaze = rememberHazeState()
-    CompositionLocalProvider(LocalArt provides art) {
+    CompositionLocalProvider(LocalArt provides art, LocalVotes provides Votes(proposals, if (storiesOn) who else null)) {
     Box(Modifier.fillMaxSize().background(Black)) {
         Box(Modifier.fillMaxSize().hazeSource(rootHaze)) {
         Column(Modifier.fillMaxSize()) {

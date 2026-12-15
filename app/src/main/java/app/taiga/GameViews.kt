@@ -77,8 +77,18 @@ private fun Entry(l1: String, l2: String, name: String, text: String, ink: Color
 // ───────── Cutthroat Pool ─────────
 
 @Composable
-fun PoolView(matches: List<LoggedMatch> = emptyList()) {
-    val pool = remember(matches) { livePool(matches) }
+fun PoolView(season: Season) {
+    val pool = remember(season.days) { season.days.map { m -> Sess(m.date, ORDER.map { p -> m.scores[p] }) } }
+    val ids = season.days.map { it.id }
+    val openDay = LocalOpenDay.current
+    if (pool.isEmpty()) {
+        Sec(Black) {
+            Head("Season", seasonNumber(season.n), Paper)
+            Spacer(Modifier.height(12.dp))
+            Body("Nothing played yet. The table starts level.", Paper)
+        }
+        return
+    }
     var at by remember(pool.size) { mutableStateOf<Int?>(null) }
     var trace by remember { mutableStateOf<Int?>(null) }
     val series = ORDER.indices.map { i ->
@@ -95,9 +105,11 @@ fun PoolView(matches: List<LoggedMatch> = emptyList()) {
     val ticks = generateSequence(0f) { it + step }.takeWhile { it <= max }.map { it to it.toInt().toString() }.toList()
 
     Sec(Black) {
+        Label("Season ${seasonNumber(season.n)}", Orange)
+        Spacer(Modifier.height(8.dp))
         Head("Cutthroat", "the race", Paper)
         Spacer(Modifier.height(12.dp))
-        Body("Cutthroat is the game for three, and the only one on this list where being ahead makes you the target. ${series.sumOf { it.last().toInt() }} frames across ${pool.size} sessions.", Paper)
+        Body("Cutthroat is the game for three, and the only one on this list where being ahead makes you the target. ${series.sumOf { it.last().toInt() }} frames across ${pool.size} ${if (pool.size == 1) "session" else "sessions"}.", Paper)
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth()) {
             ORDER.forEachIndexed { i, n ->
@@ -117,7 +129,7 @@ fun PoolView(matches: List<LoggedMatch> = emptyList()) {
             style = sans(400, 14.sp, Paper.copy(alpha = 0.8f), line = 20.sp),
         )
     }
-    Sec(Paper) {
+    if (season.n == 1) Sec(Paper) {
         PullQuote(QUOTES[2], ink = Black, rule = Orange)
     }
 
@@ -126,21 +138,25 @@ fun PoolView(matches: List<LoggedMatch> = emptyList()) {
     Sec(Paper) {
         Head("Every", "session", Black, 1)
         Spacer(Modifier.height(18.dp))
-        days.forEach { d ->
+        days.forEachIndexed { at, d ->
             val list = pool.filter { it.d == d }
             val tot = ORDER.indices.map { i -> list.sumOf { it.v[i] ?: 0 } }
             val win = ORDER.filterIndexed { i, _ -> tot[i] == tot.max() }
+            val sessions = pool.indices.filter { pool[it].d == d }
+            val month = d.take(7)
+            if (at == 0 || days[at - 1].take(7) != month) MonthBreak(month, pool.count { it.d.take(7) == month })
             Spacer(Modifier.fillMaxWidth().height(2.dp).background(Black))
             Spacer(Modifier.height(10.dp))
             BasicText(dayLabel(d), style = sans(800, 26.sp, Black, tracking = (-0.8).sp))
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().pointerInput(ids[sessions[0]]) { detectTapGestures { openDay(ids[sessions[0]]) } }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicText("MAN OF\nTHE DAY", style = sans(800, 12.sp, Black, tracking = (-0.2).sp, line = 13.sp))
                 BasicText(win.joinToString(" & "), Modifier.weight(1f), style = sans(300, 44.sp, Black, tracking = 2.sp).copy(textAlign = TextAlign.End), maxLines = 1)
             }
             list.forEachIndexed { k, s ->
                 val best = s.v.filterNotNull().maxOrNull() ?: 0
                 Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.2f)))
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val id = ids[sessions[k]]
+                Row(Modifier.fillMaxWidth().pointerInput(id) { detectTapGestures { openDay(id) } }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicText("NO. ${k + 1}", Modifier.width(46.dp), style = sans(400, 12.sp, Black))
                     s.v.forEachIndexed { i, x ->
                         val w = x != null && x == best && best > 0
@@ -175,6 +191,21 @@ fun PoolView(matches: List<LoggedMatch> = emptyList()) {
     }
 }
 
+/** Where one month gives way to the next in the list of sessions: its name, on its side. */
+@Composable
+private fun MonthBreak(month: String, count: Int) {
+    val name = MONTH_NAMES.getOrElse((month.drop(5).toIntOrNull() ?: 1) - 1) { month }
+    Row(Modifier.fillMaxWidth().padding(bottom = 18.dp), verticalAlignment = Alignment.Bottom) {
+        Box(Modifier.background(Orange).padding(horizontal = 6.dp, vertical = 10.dp)) {
+            SidewaysText(name, sans(900, 34.sp, Black, tracking = (-1).sp))
+        }
+        Spacer(Modifier.width(10.dp))
+        BasicText("${month.take(4)}\n$count ${if (count == 1) "SESSION" else "SESSIONS"}", style = sans(800, 11.sp, Black, tracking = 0.8.sp, line = 15.sp))
+    }
+}
+
+private val MONTH_NAMES = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+
 @Composable
 fun StatTable(cols: List<String>, rows: List<Pair<String, List<String>>>, ink: Color) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -202,20 +233,35 @@ fun StatTable(cols: List<String>, rows: List<Pair<String, List<String>>>, ink: C
 // ───────── Ludo ─────────
 
 @Composable
-fun LudoView(who: String?, matches: List<LoggedMatch> = emptyList()) {
+fun LudoView(who: String?, season: Season) {
     val ctx = LocalContext.current
-    val ludo = remember(matches) { liveLudo(loadLudo(ctx), matches) }
+    val first = season.n == 1
+    // Season 01 is the built-in record; later ones start from nothing
+    val ludo = remember(season.days) {
+        if (first) loadLudo(ctx)
+        else liveLudo(Ludo(emptyList(), STAND.associateWith { emptyList<Int>() }, STAND.associateWith { emptyList<Int>() }), season.days)
+    }
+    val ids = if (first) season.days.map { it.id } else season.days.filter { it.order.size >= 2 }.map { it.id }
+    val openDay = LocalOpenDay.current
+    if (ludo.md.isEmpty()) {
+        Sec(Black) {
+            Head("Season", seasonNumber(season.n), Paper)
+            Spacer(Modifier.height(12.dp))
+            Body("No matchdays yet. Everyone is on nought.", Paper)
+        }
+        return
+    }
     var sel by remember { mutableStateOf(if (who != null && who in STAND) who else "ARYR") }
     val hi = STAND.indexOf(sel)
     var at by remember(ludo.md.size) { mutableStateOf(ludo.md.size - 1) }
     val maxMd = maxOf(0, ludo.md.size - 1)
     val pts = STAND.associateWith { ludo.cum.getValue(it)[at] }
     val topN = ludo.md[at].overall[0]
-    val maxPts = maxOf(28f, ludo.cum.values.flatten().maxOrNull()?.toFloat() ?: 28f)
+    val maxPts = maxOf(8f, ludo.cum.values.flatten().maxOrNull()?.toFloat() ?: 8f)
     Sec(Black) {
-        Head("Season", "01", Paper)
+        Head("Season", seasonNumber(season.n), Paper)
         Spacer(Modifier.height(12.dp))
-        Body("${ludo.md.size} matchdays on the board. ARYR ${pts["ARYR"]}, NIKK ${pts["NIKK"]}, ARYK ${pts["ARYK"]}, AYUR ${pts["AYUR"]}.", Paper)
+        Body("${ludo.md.size} ${if (ludo.md.size == 1) "matchday" else "matchdays"} on the board. ARYR ${pts["ARYR"]}, NIKK ${pts["NIKK"]}, ARYK ${pts["ARYK"]}, AYUR ${pts["AYUR"]}.", Paper)
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth()) {
             STAND.forEachIndexed { i, n ->
@@ -241,7 +287,7 @@ fun LudoView(who: String?, matches: List<LoggedMatch> = emptyList()) {
         Spacer(Modifier.height(6.dp))
         LineChart(
             STAND.map { n -> ludo.cum.getValue(n).map { it.toFloat() } }, hi, at,
-            { 1f - it / maxPts }, listOf(0f, 10f, 20f, maxPts).distinct().map { it to it.toInt().toString() },
+            { 1f - it / maxPts }, listOf(0f, 10f, 20f, maxPts).filter { it <= maxPts }.distinct().map { it to it.toInt().toString() },
         )
         Scrubber(at, maxMd) { at = it }
         val md = ludo.md[at]
@@ -280,12 +326,11 @@ fun LudoView(who: String?, matches: List<LoggedMatch> = emptyList()) {
     }
 
     Sec(Paper) {
-        Head(numWord(ludo.md.size), "days", Black, 1)
+        Head(numWord(ludo.md.size), if (ludo.md.size == 1) "day" else "days", Black, 1)
         Spacer(Modifier.height(14.dp))
-        var open by remember { mutableStateOf<Int?>(null) }
         ludo.md.indices.reversed().forEach { i ->
             val m = ludo.md[i]
-            Column(Modifier.fillMaxWidth().pointerInput(i) { detectTapGestures { open = if (open == i) null else i } }) {
+            Column(Modifier.fillMaxWidth().pointerInput(ids[i]) { detectTapGestures { openDay(ids[i]) } }) {
                 Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
                 Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicText("${i + 1}", Modifier.width(40.dp), style = sans(800, 24.sp, Black, tracking = (-0.8).sp))
@@ -295,25 +340,11 @@ fun LudoView(who: String?, matches: List<LoggedMatch> = emptyList()) {
                     }
                     BasicText(m.order[0], style = sans(800, 13.sp, Orange, tracking = 0.6.sp))
                 }
-                AnimatedVisibility(open == i) {
-                    Column(Modifier.padding(start = 40.dp, bottom = 16.dp)) {
-                        Body(m.x, Black)
-                        Spacer(Modifier.height(10.dp))
-                        Row(Modifier.fillMaxWidth()) {
-                            m.order.forEachIndexed { k, n ->
-                                Column(Modifier.weight(1f)) {
-                                    BasicText("${k + 1}", style = sans(300, 28.sp, if (k == 0) Orange else Black, tracking = (-1).sp))
-                                    BasicText(n, style = sans(700, 11.sp, Black, tracking = 0.4.sp))
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
     }
 
-    Sec(Black) {
+    if (first) Sec(Black) {
         Head("Matchday", "fifteen", Paper)
         Spacer(Modifier.height(12.dp))
         Body("NIKK went out in a blaze of glory: five wins, two more than the champion himself. Perhaps that was the line of separation. Consistency against chaos.", Paper)

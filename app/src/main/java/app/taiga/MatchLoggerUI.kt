@@ -1002,7 +1002,7 @@ fun MatchLogDialog(
                                 source = editing?.source ?: built.source,
                                 by = editing?.by?.takeIf { it.isNotBlank() } ?: built.by,
                             )
-                            repo.add(match)
+                            if (editing != null) repo.edit(match) else repo.add(match)
                             onDismiss()
                         }
                     }

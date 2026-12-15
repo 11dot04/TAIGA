@@ -126,7 +126,7 @@ fun HeadToHeadScreen(matches: List<LoggedMatch> = emptyList(), onBack: () -> Uni
 
             val lt = ludoTally(ludo, a, b)
             Meeting(
-                "Ludo, Season 01", a, b, lt.a, lt.b,
+                "Ludo", a, b, lt.a, lt.b,
                 (if (lt.a >= lt.b) "$a finished ahead of $b on ${lt.a} of ${lt.total} matchdays." else "$b finished ahead of $a on ${lt.b} of ${lt.total} matchdays."),
             )
             val (pt, fr) = poolTally(pool, a, b)

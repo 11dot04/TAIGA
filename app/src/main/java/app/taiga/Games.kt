@@ -1,5 +1,10 @@
 package app.taiga
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -239,13 +244,13 @@ fun GameBody(
     onAutoPool: () -> Unit = {},
     onAutoLudo: () -> Unit = {},
     onOpenLog: (Long?) -> Unit = {},
+    onOpenSeason: (Int) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(Black).verticalScroll(rememberScrollState(), enabled = scrollable)) {
         Spacer(Modifier.statusBarsPadding())
         Spacer(Modifier.height(24.dp))
         when (key) {
-            "pool" -> PoolView(matches)
-            "ludo" -> LudoView(who, matches)
+            "pool", "ludo" -> SeasonedGame(key, who, matches, onOpenSeason)
             "race1" -> F1View(matches)
             "among" -> AmongView(matches)
             "rps" -> RpsView()
@@ -295,22 +300,84 @@ fun GameDetail(
     val haptic = LocalHapticFeedback.current
     var logOpen by remember { mutableStateOf(false) }
     var dayId by remember { mutableStateOf<Long?>(null) }
+    var seasonOpen by remember { mutableStateOf<Int?>(null) }
+    val ctx = LocalContext.current
+    val votes = LocalVotes.current
+    CompositionLocalProvider(LocalOpenDay provides { id: Long -> dayId = id }) {
     Box(
         Modifier.fillMaxSize().background(Black).pointerInput(key) {
             // holding any quiet part of the page opens the deck on this game
             detectTapGestures(onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold(key) }) { }
         },
     ) {
-        GameBody(key, who, true, matches, repo, onLog, onAutoPool, onAutoLudo) { id -> if (id == null) { logOpen = true } else { dayId = id } }
+        GameBody(
+            key, who, true, matches, repo, onLog, onAutoPool, onAutoLudo,
+            onOpenLog = { id -> if (id == null) { logOpen = true } else { dayId = id } },
+            onOpenSeason = { seasonOpen = it },
+        )
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
         LogPill({ onLog(key) }, Modifier.align(Alignment.BottomEnd))
         if (logOpen) {
             MatchLogScreen(key, matches, { onLog(key) }, { dayId = it }) { logOpen = false }
         }
+        seasonOpen?.let { n -> SeasonScreen(key, n, who, matches) { seasonOpen = null } }
         // a deleted session drops out of the list, which closes its page
-        matches.firstOrNull { it.id == dayId && it.game == key }?.let { m ->
+        dayId?.let { id -> record(ctx, key, matches).firstOrNull { it.id == id } }?.let { m ->
             MatchdayScreen(m, matches, repo, onEdit, stories, storyStatus, onStory) { dayId = null }
         }
         if (wipe) WipeCurtain(GAMES.firstOrNull { it.key == key }?.name ?: key)
+    }
+    }
+}
+
+/** Ludo and pool: what is waiting for a vote, the running season, then the shelf of past ones. */
+@Composable
+private fun SeasonedGame(key: String, who: String?, matches: List<LoggedMatch>, onOpenSeason: (Int) -> Unit) {
+    val ctx = LocalContext.current
+    val votes = LocalVotes.current
+    val open = LocalOpenDay.current
+    val seasons = remember(key, matches, votes.proposals) { seasonsOf(key, record(ctx, key, matches), votes.proposals) }
+    val waiting = votes.proposals.filter { it.game == key && !(it.action == "end" && it.passed) }
+    if (waiting.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        waiting.forEach { p ->
+            Column(Modifier.fillMaxWidth().pointerInput(p.id) { detectTapGestures { open(p.match) } }.padding(bottom = 12.dp)) {
+                BasicText("WAITING · ${p.approvals.size} OF ${p.need}", style = sans(800, 10.sp, Orange, tracking = 1.4.sp))
+                BasicText(p.headline(), style = sans(700, 15.sp, Paper, line = 19.sp))
+            }
+        }
+    }
+    val current = seasons.last()
+    if (key == "ludo") LudoView(who, current) else PoolView(current)
+    SeasonSpines(seasons.dropLast(1), onOpenSeason)
+}
+
+/** A finished season on its own page, led by its champion. */
+@Composable
+private fun SeasonScreen(key: String, n: Int, who: String?, matches: List<LoggedMatch>, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val ctx = LocalContext.current
+    val votes = LocalVotes.current
+    val season = seasonsOf(key, record(ctx, key, matches), votes.proposals).firstOrNull { it.n == n && it.closed } ?: return
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val posterHeight = remember { intArrayOf(0) }
+    Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            Box(Modifier.onSizeChanged { posterHeight[0] = it.height }) {
+                WinnerPoster(
+                    kicker = "CHAMPION",
+                    winners = championsOf(season),
+                    side = listOf(
+                        GAMES.firstOrNull { it.key == key }?.name ?: key,
+                        "${season.days.size} " + (if (key == "ludo") "matchday" else "session") + if (season.days.size == 1) "" else "s",
+                    ),
+                    number = seasonNumber(n),
+                    unit = "SEASON",
+                ) { scope.launch { scroll.animateScrollTo(posterHeight[0]) } }
+            }
+            if (key == "ludo") LudoView(who, season) else PoolView(season)
+            Spacer(Modifier.height(96.dp))
+        }
+        BackPill(onBack, Modifier.align(Alignment.BottomStart))
     }
 }

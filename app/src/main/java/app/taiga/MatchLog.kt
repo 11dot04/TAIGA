@@ -220,6 +220,7 @@ class MatchStore(ctx: Context) {
 interface MatchRepo {
     fun listen(onChange: (List<LoggedMatch>) -> Unit): () -> Unit
     fun add(match: LoggedMatch)
+    fun edit(match: LoggedMatch)
     fun appendEvent(matchId: Long, event: MatchEvent)
     fun remove(matchId: Long)
 }
@@ -246,6 +247,8 @@ class LocalMatchRepo(ctx: Context, private val who: String) : MatchRepo {
         list = listOf(m) + list.filterNot { it.id == m.id }
         push()
     }
+
+    override fun edit(match: LoggedMatch) = add(match)
 
     override fun appendEvent(matchId: Long, event: MatchEvent) {
         list = store.load()
@@ -279,12 +282,24 @@ class CloudMatchRepo(private val ctx: Context, private val who: String) : MatchR
         Cloud.addMatch(m)
     }
 
+    /** Only adding events is one person's call; any other change waits for a second. */
+    override fun edit(match: LoggedMatch) {
+        val old = store.load().firstOrNull { it.id == match.id }
+        when {
+            old == null -> add(match)
+            old == match -> Unit
+            old.copy(events = match.events) == match && match.events.containsAll(old.events) -> Cloud.addMatch(match)
+            else -> Cloud.proposeEdit(match, who)
+        }
+    }
+
     override fun appendEvent(matchId: Long, event: MatchEvent) {
         Cloud.appendMatchEvent(matchId, event)
     }
 
     override fun remove(matchId: Long) {
-        Cloud.removeMatch(matchId)
+        val m = store.load().firstOrNull { it.id == matchId } ?: return
+        Cloud.propose(Proposal("delete", matchId.toString(), m.game, matchId, who))
     }
 }
 
