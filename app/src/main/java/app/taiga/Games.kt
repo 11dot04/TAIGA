@@ -324,11 +324,16 @@ fun GameDetail(
         if (pastOpen) {
             val past = seasonsOf(key, record(ctx, key, matches), votes.proposals).filter { it.closed }
             PastSeasonsScreen(key, past, { seasonOpen = it }) { pastOpen = false }
+            NameWall(listOf("SEASONS"))
         }
-        seasonOpen?.let { n -> SeasonScreen(key, n, who, matches) { seasonOpen = null } }
+        seasonOpen?.let { n ->
+            SeasonScreen(key, n, who, matches) { seasonOpen = null }
+            NameWall(listOf("SEASON"))
+        }
         // a deleted session drops out of the list, which closes its page
         dayId?.let { id -> record(ctx, key, matches).firstOrNull { it.id == id } }?.let { m ->
             MatchdayScreen(m, matches, repo, onEdit, stories, storyStatus, onStory) { dayId = null }
+            NameWall(winnersOf(m).ifEmpty { listOf(GAMES.firstOrNull { it.key == key }?.name ?: key) })
         }
         if (wipe) WipeCurtain(GAMES.firstOrNull { it.key == key }?.name ?: key)
     }

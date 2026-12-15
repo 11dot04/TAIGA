@@ -311,6 +311,7 @@ private fun StoryBlock(m: LoggedMatch, story: MatchStory?, status: String?, onSt
         Spacer(Modifier.height(8.dp))
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
+        if (working) { BarLoader(Orange); Spacer(Modifier.width(10.dp)) }
         val label = when {
             working -> "WRITING · THIS CAN TAKE A FEW MINUTES"
             failed -> "COULDN'T WRITE IT · TRY AGAIN"
