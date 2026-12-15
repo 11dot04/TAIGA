@@ -57,7 +57,9 @@ object Cloud {
                 s.documents.mapNotNull { d ->
                     val id = d.id.toLongOrNull() ?: return@mapNotNull null
                     val votes = (d.get("votes") as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value.toString() } ?: emptyMap()
-                    Plan(id, d.getString("t") ?: "", d.getString("d") ?: "", votes)
+                    val ph = d.get("photo") as? Map<*, *>
+                    val photo = ph?.let { m -> (m["url"] as? String)?.let { PlanPhoto(it, m["by"] as? String ?: "", m["link"] as? String ?: "") } }
+                    Plan(id, d.getString("t") ?: "", d.getString("d") ?: "", votes, photo)
                 },
             )
         }

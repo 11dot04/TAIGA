@@ -1,5 +1,16 @@
 package app.taiga
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
@@ -51,6 +62,17 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private fun serif(size: Float, color: Color) = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal, fontSize = size.sp, color = color, letterSpacing = (-0.5).sp)
+
+private val photoCache = android.util.LruCache<String, ImageBitmap>(12)
+
+/** Fetches a picture from its link once and keeps it for the session. Null until it arrives. */
+@Composable
+private fun rememberRemote(url: String?): ImageBitmap? = produceState<ImageBitmap?>(url?.let { photoCache.get(it) }, url) {
+    if (url == null || value != null) return@produceState
+    value = withContext(Dispatchers.IO) {
+        runCatching { java.net.URL(url).openStream().use { BitmapFactory.decodeStream(it) }?.asImageBitmap() }.getOrNull()
+    }?.also { photoCache.put(url, it) }
+}.value
 
 /** A made-up barcode, running down the strip, that is the same every time for the same plan. */
 @Composable
@@ -155,21 +177,39 @@ private fun Ticket(p: Plan, who: String?, used: Boolean, onTear: () -> Unit, lab
                 style = sans(400, 7.sp, ink.copy(alpha = 0.6f), line = 9.sp),
             )
         }
-        // The window: where the photo of the place goes, a block of colour until then
-        Box(Modifier.width(128.dp).fillMaxHeight().padding(vertical = 14.dp).background(if (used) Black else Orange).padding(10.dp)) {
-            BasicText("TAIGA\nHANGOUT", style = sans(700, 8.sp, if (used) Paper else Black, tracking = 1.sp, line = 10.sp))
-            Column(Modifier.align(Alignment.BottomStart)) {
-                BasicText(
-                    if (ins.isEmpty()) "Nobody in yet" else ins.joinToString(" "),
-                    style = sans(700, 9.sp, if (used) Orange else Black, tracking = 0.6.sp),
-                )
-                BasicText(p.t, style = serif(17f, if (used) Paper else Black).copy(lineHeight = 18.sp), maxLines = 3)
+        // The window: the photo for the plan when the photo job has found one, a block of colour until then
+        val photo = rememberRemote(p.photo?.url)
+        val onPhoto = photo != null
+        val uri = LocalUriHandler.current
+        val textInk = if (onPhoto || used) Paper else Black
+        Box(Modifier.width(128.dp).fillMaxHeight().padding(vertical = 14.dp).background(if (used) Black else Orange).clipToBounds()) {
+            if (photo != null) {
+                Image(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
             }
-            if (used) {
-                BasicText(
-                    "USED",
-                    Modifier.align(Alignment.TopEnd).rotate(-8f).border(1.5.dp, Orange).padding(horizontal = 5.dp, vertical = 1.dp),
-                    style = sans(900, 10.sp, Orange, tracking = 1.5.sp),
+            Box(Modifier.fillMaxSize().padding(10.dp)) {
+                BasicText("TAIGA\nHANGOUT", style = sans(700, 8.sp, textInk, tracking = 1.sp, line = 10.sp))
+                Column(Modifier.align(Alignment.BottomStart)) {
+                    BasicText(
+                        if (ins.isEmpty()) "Nobody in yet" else ins.joinToString(" "),
+                        style = sans(700, 9.sp, if (used) Orange else if (onPhoto) Paper else Black, tracking = 0.6.sp),
+                    )
+                    BasicText(p.t, style = serif(17f, textInk).copy(lineHeight = 18.sp), maxLines = 3)
+                }
+                if (used) {
+                    BasicText(
+                        "USED",
+                        Modifier.align(Alignment.TopEnd).rotate(-8f).border(1.5.dp, Orange).padding(horizontal = 5.dp, vertical = 1.dp),
+                        style = sans(900, 10.sp, Orange, tracking = 1.5.sp),
+                    )
+                }
+            }
+            p.photo?.let { ph ->
+                if (onPhoto) BasicText(
+                    "${ph.by} / Unsplash",
+                    Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp)
+                        .pointerInput(ph.link) { detectTapGestures { runCatching { uri.openUri(ph.link) } } },
+                    style = sans(500, 6.sp, Paper.copy(alpha = 0.85f)), maxLines = 1,
                 )
             }
         }

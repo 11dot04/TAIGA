@@ -63,7 +63,10 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /** A pitched plan. [votes] maps a name to "in" or "out". */
-class Plan(val id: Long, val t: String, val d: String, val votes: Map<String, String>)
+/** A photo for a plan's ticket, found by the photo job: the picture, who took it, and their Unsplash page. */
+class PlanPhoto(val url: String, val by: String, val link: String)
+
+class Plan(val id: Long, val t: String, val d: String, val votes: Map<String, String>, val photo: PlanPhoto? = null)
 
 /**
  * Local store for plans and free days. Everything goes through here so it can be swapped
@@ -116,7 +119,7 @@ class LocalRepo(ctx: Context, private val who: String) : PlanRepo {
         return { onP = {}; onF = {} }
     }
     override fun add(p: Plan) { plans = listOf(p) + plans; push() }
-    override fun vote(id: Long, v: String) { plans = plans.map { if (it.id == id) Plan(it.id, it.t, it.d, it.votes + (who to v)) else it }; push() }
+    override fun vote(id: Long, v: String) { plans = plans.map { if (it.id == id) Plan(it.id, it.t, it.d, it.votes + (who to v), it.photo) else it }; push() }
     override fun remove(id: Long) { plans = plans.filter { it.id != id }; push() }
     override fun setFree(days: Set<String>) { store.saveFree(days); onF(mapOf(who to days)) }
 }
