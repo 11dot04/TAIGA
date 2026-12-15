@@ -4,6 +4,7 @@ import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -325,6 +326,56 @@ object Cloud {
                     id to (d.getString("status") ?: "pending")
                 }.toMap(),
             )
+        }
+        return { r.remove() }
+    }
+
+    // ---- live games: the phone that is logging one describes it, the others can follow ----
+
+    fun publishLive(s: LiveSession) {
+        db.collection("live").document(s.id).set(
+            mapOf(
+                "game" to s.game,
+                "title" to s.title,
+                "by" to s.by,
+                "frames" to s.frames,
+                "ballsLeft" to s.ballsLeft,
+                "frameNo" to s.frameNo,
+                "state" to s.state,
+                "startedAt" to s.startedAt,
+                "updatedAt" to s.updatedAt,
+            ),
+        )
+    }
+
+    private fun liveFrom(d: DocumentSnapshot): LiveSession? {
+        val state = d.getString("state") ?: return null
+        fun counts(key: String): Map<String, Int> =
+            (d.get(key) as? Map<*, *>)?.entries?.associate { it.key.toString() to ((it.value as? Number)?.toInt() ?: 0) } ?: emptyMap()
+        return LiveSession(
+            id = d.id,
+            game = d.getString("game") ?: "pool",
+            title = d.getString("title") ?: "",
+            by = d.getString("by") ?: "",
+            frames = counts("frames"),
+            ballsLeft = counts("ballsLeft"),
+            frameNo = (d.getLong("frameNo") ?: 1L).toInt(),
+            state = state,
+            startedAt = d.getLong("startedAt") ?: 0L,
+            updatedAt = d.getLong("updatedAt") ?: 0L,
+        )
+    }
+
+    fun listenLive(onChange: (List<LiveSession>) -> Unit): () -> Unit {
+        val r = db.collection("live").addSnapshotListener { s, _ ->
+            if (s != null) onChange(s.documents.mapNotNull { liveFrom(it) })
+        }
+        return { r.remove() }
+    }
+
+    fun listenLiveDoc(id: String, onChange: (LiveSession?) -> Unit): () -> Unit {
+        val r = db.collection("live").document(id).addSnapshotListener { d, _ ->
+            if (d != null) onChange(if (d.exists()) liveFrom(d) else null)
         }
         return { r.remove() }
     }

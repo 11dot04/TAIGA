@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +54,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 
 private const val BLOOB_JS = """
@@ -202,6 +206,15 @@ private const val BLOOB_JS = """
     for (var id in seats) arr.push({ id: id, name: nameOf(id) });
     safe(function() { B.onRoster(JSON.stringify(arr)); });
   }
+  var ballsT = null;
+  function sendBalls() {
+    clearTimeout(ballsT);
+    ballsT = setTimeout(function() {
+      var o = {};
+      for (var id in seats) o[nameOf(id)] = points[id] || 0;
+      safe(function() { B.onBalls(JSON.stringify(o)); });
+    }, 1200);
+  }
   function ev(kind, whoId, targetId, note) {
     safe(function() { B.onPoolEvent(kind, nameOf(whoId), targetId ? nameOf(targetId) : '', note || ''); });
   }
@@ -227,6 +240,7 @@ private const val BLOOB_JS = """
           for (var k = 0; k < prev - d.points; k++) ev('Pot', lastShooter, id, '');
         }
       }
+      sendBalls();
     }
     if (d.eliminated === true && !eliminated[id]) {
       eliminated[id] = true;
@@ -388,6 +402,7 @@ private class TaigaBloobBridge(
     private val onPool: (kind: String, who: String, target: String, note: String) -> Unit,
     private val onEnd: (winnersJson: String, summaryJson: String, type: String) -> Unit,
     private val onGame: (id: String, matchType: String) -> Unit,
+    private val onBalls: (json: String) -> Unit,
     private val onDbg: (String) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -410,6 +425,11 @@ private class TaigaBloobBridge(
     @JavascriptInterface
     fun onGame(id: String, matchType: String) {
         main.post { onGame(id, matchType) }
+    }
+
+    @JavascriptInterface
+    fun onBalls(json: String) {
+        main.post { onBalls(json) }
     }
 
     @JavascriptInterface
@@ -445,6 +465,11 @@ fun BloobPoolScreen(
     var sessionGameId by remember { mutableStateOf<String?>(null) }
     var botGame by remember { mutableStateOf(false) }
     var dirty by remember { mutableStateOf(false) }
+    val ballsLeft = remember { mutableStateMapOf<String, Int>() }
+    val liveScope = rememberCoroutineScope()
+    var livePushJob by remember { mutableStateOf<Job?>(null) }
+    var liveStarted by remember { mutableStateOf(0L) }
+    var livePublished by remember { mutableStateOf(false) }
     val webHolder = remember { arrayOfNulls<WebView>(1) }
     val whoNow by rememberUpdatedState(who)
     val debugRing = remember { DebugRing() }
@@ -477,9 +502,38 @@ fun BloobPoolScreen(
             else -> AliasStore.resolvePlayer(ctx, "bloob.io", r)
         }
     }
+    // Tell the others what is happening, so a friend who plays in a browser can follow the score.
+    fun livePush(state: String = "live", now: Boolean = false) {
+        val id = gameId ?: return
+        val me = who ?: return
+        if (repo == null || botGame || !Cloud.available(ctx)) return
+        livePushJob?.cancel()
+        val send = {
+            if (liveStarted == 0L) liveStarted = System.currentTimeMillis()
+            livePublished = true
+            Cloud.publishLive(
+                LiveSession(
+                    id = id,
+                    game = "pool",
+                    title = "Cutthroat Pool",
+                    by = me,
+                    frames = frames.filter { it.value > 0 || it.key in ballsLeft }.toMap(),
+                    ballsLeft = ballsLeft.toMap(),
+                    frameNo = frameNotes.size + 1,
+                    state = state,
+                    startedAt = liveStarted,
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+        if (now) send() else livePushJob = liveScope.launch { delay(1500); send() }
+    }
+    DisposableEffect(Unit) { onDispose { if (livePublished) livePush("ended", now = true) } }
+
     fun markActivity() {
         dirty = true
         if (sessionGameId == null) sessionGameId = gameId
+        livePush()
     }
     fun handlePool(raw: PoolRaw): Boolean {
         val w = resolve(raw.who)
@@ -524,6 +578,7 @@ fun BloobPoolScreen(
                     emptyList()
                 }
                 refreshRoster(names)
+                livePush()
             },
             onPool = { kind, who, target, note ->
                 val raw = PoolRaw(kind, who, target, note, frameNotes.size + 1)
@@ -535,6 +590,7 @@ fun BloobPoolScreen(
                 }
             },
             onEnd = { winnersJson, summaryJson, type ->
+                ballsLeft.clear()
                 try {
                     val w = JSONArray(winnersJson)
                     (0 until w.length()).map { w.getString(it) }.forEach { n ->
@@ -568,7 +624,22 @@ fun BloobPoolScreen(
                     sessionGameId = null
                 }
                 gameId = id
+                livePush()
                 if (dirty && sessionGameId != null && sessionGameId != id) status = "NEW MATCH: SAVE THE LAST ONE FIRST"
+            },
+            onBalls = { json ->
+                try {
+                    val o = org.json.JSONObject(json)
+                    val m = mutableMapOf<String, Int>()
+                    o.keys().forEach { k ->
+                        val p = resolve(k)
+                        if (!p.isNullOrEmpty()) m[p] = o.optInt(k, 0)
+                    }
+                    ballsLeft.clear()
+                    ballsLeft.putAll(m)
+                    livePush()
+                } catch (e: Exception) {
+                }
             },
             onDbg = { debugRing.add(it) },
         )

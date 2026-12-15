@@ -1,7 +1,12 @@
 package app.taiga
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -118,6 +123,26 @@ fun App(sil: Sil, art: Art) {
             Cloud.listenProposals { proposals = it },
         ) else emptyList()
         onDispose { stops.forEach { it() } }
+    }
+
+    // Games being logged right now by someone else: a slim strip offers to follow the score in a notification.
+    var live by remember { mutableStateOf(emptyList<LiveSession>()) }
+    var liveClock by remember { mutableStateOf(System.currentTimeMillis()) }
+    DisposableEffect(storiesOn) {
+        val stop = if (storiesOn) Cloud.listenLive { live = it } else null
+        onDispose { stop?.invoke() }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            liveClock = System.currentTimeMillis()
+        }
+    }
+    var pendingFollow by remember { mutableStateOf<String?>(null) }
+    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val id = pendingFollow
+        pendingFollow = null
+        if (ok && id != null) LiveFollowService.start(ctx, id)
     }
 
     val rootHaze = rememberHazeState()
@@ -244,6 +269,23 @@ fun App(sil: Sil, art: Art) {
         }
         // the web view in the pool screen cannot be blurred, and its controls reach the edges
         if (!bloobPool) EdgeBlur(rootHaze)
+        if (!bloobPool) {
+            val shown = live.filter { it.liveAt(liveClock) && it.by != who }.maxByOrNull { it.updatedAt }
+            if (shown != null) {
+                LiveStrip(shown, following = LiveFollow.id == shown.id) {
+                    if (LiveFollow.id == shown.id) {
+                        LiveFollowService.stop(ctx)
+                    } else if (Build.VERSION.SDK_INT >= 33 &&
+                        ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        pendingFollow = shown.id
+                        notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        LiveFollowService.start(ctx, shown.id)
+                    }
+                }
+            }
+        }
         AutoStatusIcons()
     }
     }
