@@ -77,7 +77,7 @@ private fun Entry(l1: String, l2: String, name: String, text: String, ink: Color
 // ───────── Cutthroat Pool ─────────
 
 @Composable
-fun PoolView(season: Season) {
+fun PoolView(season: GameSeason) {
     val pool = remember(season.days) { season.days.map { m -> Sess(m.date, ORDER.map { p -> m.scores[p] }) } }
     val ids = season.days.map { it.id }
     val openDay = LocalOpenDay.current
@@ -233,7 +233,7 @@ fun StatTable(cols: List<String>, rows: List<Pair<String, List<String>>>, ink: C
 // ───────── Ludo ─────────
 
 @Composable
-fun LudoView(who: String?, season: Season) {
+fun LudoView(who: String?, season: GameSeason) {
     val ctx = LocalContext.current
     val first = season.n == 1
     // Season 01 is the built-in record; later ones start from nothing

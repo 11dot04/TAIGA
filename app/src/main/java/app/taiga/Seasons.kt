@@ -37,7 +37,7 @@ val SEASONED = setOf("ludo", "pool")
 /** Opens a session's page. */
 val LocalOpenDay = compositionLocalOf<(Long) -> Unit> { {} }
 
-class Season(val n: Int, val days: List<LoggedMatch>, val closed: Boolean, val endId: String? = null)
+class GameSeason(val n: Int, val days: List<LoggedMatch>, val closed: Boolean, val endId: String? = null)
 
 /** Every day of one game, oldest first. Built-in days get negative ids. */
 fun record(ctx: Context, game: String, matches: List<LoggedMatch>): List<LoggedMatch> {
@@ -62,28 +62,28 @@ fun record(ctx: Context, game: String, matches: List<LoggedMatch>): List<LoggedM
 }
 
 /** The last season in the list is the one being played; it may still be empty. */
-fun seasonsOf(game: String, record: List<LoggedMatch>, proposals: List<Proposal>): List<Season> {
-    val out = mutableListOf<Season>()
+fun seasonsOf(game: String, record: List<LoggedMatch>, proposals: List<Proposal>): List<GameSeason> {
+    val out = mutableListOf<GameSeason>()
     var rest = record
     var n = 1
     if (game == "ludo") {
         // Season 01 was called at matchday fifteen, before the app
-        out.add(Season(n++, rest.filter { it.source == RECORD }, closed = true))
+        out.add(GameSeason(n++, rest.filter { it.source == RECORD }, closed = true))
         rest = rest.filter { it.source != RECORD }
     }
     proposals.filter { it.action == "end" && it.game == game && it.passed }.sortedBy { it.cut }.forEach { end ->
         val (inside, after) = rest.partition { it.at <= end.cut }
         if (inside.isNotEmpty()) {
-            out.add(Season(n++, inside, closed = true, endId = end.id))
+            out.add(GameSeason(n++, inside, closed = true, endId = end.id))
             rest = after
         }
     }
-    out.add(Season(n, rest, closed = false))
+    out.add(GameSeason(n, rest, closed = false))
     return out
 }
 
 /** Ludo goes to the most points, pool to the most frames. */
-fun championsOf(season: Season): List<String> {
+fun championsOf(season: GameSeason): List<String> {
     val totals = ORDER.associateWith { p ->
         season.days.sumOf { m -> if (m.order.isNotEmpty()) ludoPointsForOrder(m.order)[p] ?: 0 else m.scores[p] ?: 0 }
     }
@@ -111,7 +111,7 @@ fun SidewaysText(text: String, style: TextStyle, modifier: Modifier = Modifier) 
 
 /** Past seasons, standing on a shelf like book spines. */
 @Composable
-fun SeasonSpines(past: List<Season>, onOpen: (Int) -> Unit) {
+fun SeasonSpines(past: List<GameSeason>, onOpen: (Int) -> Unit) {
     if (past.isEmpty()) return
     Sec(Black) {
         Head("Past", "seasons", Paper, 1)

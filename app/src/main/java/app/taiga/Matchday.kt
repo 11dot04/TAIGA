@@ -210,7 +210,7 @@ fun MatchdayScreen(
 
 /** "The season ended here" on a day of the running season; "reopen" on the day one was ended. */
 @Composable
-private fun SeasonBreak(m: LoggedMatch, season: Season, votes: Votes) {
+private fun SeasonBreak(m: LoggedMatch, season: GameSeason, votes: Votes) {
     val me = votes.me ?: return
     val ends = votes.proposals.filter { it.action == "end" && it.game == m.game }
     val here = ends.firstOrNull { it.id == season.endId && it.match == m.id }
