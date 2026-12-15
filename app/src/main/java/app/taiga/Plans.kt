@@ -160,7 +160,7 @@ private val OWED = listOf(
 @Composable
 fun PlansScreen(
     who: String?, verified: Boolean, active: Boolean, onWho: () -> Unit, onForReal: () -> Unit,
-    preset: String? = null, onPreset: () -> Unit = {},
+    preset: String? = null, onPreset: () -> Unit = {}, onSketch: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val cloud = remember { Cloud.available(ctx) }
@@ -211,6 +211,15 @@ fun PlansScreen(
                 BasicText("TGA", style = sans(800, 15.sp, Black, tracking = (-0.3).sp))
             }
         }
+
+        if (cloud) WeatherBand(
+            who, verified, onWho,
+            onPlan = {
+                pdate = today()
+                add("Aaj raat ka plan")
+            },
+            onSketch = onSketch,
+        )
 
         // When are you free?
         Sec(Black) {

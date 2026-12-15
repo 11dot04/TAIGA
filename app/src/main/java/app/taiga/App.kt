@@ -87,6 +87,13 @@ fun App(sil: Sil, art: Art) {
     var editMatch by remember { mutableStateOf<LoggedMatch?>(null) }
     var bloobPool by remember { mutableStateOf(false) }
     var ludoWatcher by remember { mutableStateOf(false) }
+    var sketch by remember { mutableStateOf(false) }
+    LaunchedEffect(Opened.target) {
+        val t = Opened.target ?: return@LaunchedEffect
+        tab = 2
+        sketch = t == "sketch"
+        Opened.target = null
+    }
 
     LaunchedEffect(Unit) { Updater.check(ctx, quiet = true) }
 
@@ -150,7 +157,7 @@ fun App(sil: Sil, art: Art) {
                         onAutoPool = { bloobPool = true },
                         onAutoLudo = { ludoWatcher = true },
                     )
-                    2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null })
+                    2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null }, onSketch = { sketch = true })
                     3 -> MuseumScreen(
                         active = room == null && game == null && !forReal && !about && !playlist && !h2h,
                         onOpen = { k ->
@@ -217,6 +224,7 @@ fun App(sil: Sil, art: Art) {
         }
         if (forReal) ForRealScreen(onBack = { forReal = false }, onPlans = { forReal = false; tab = 2 })
         profile?.let { n -> ProfileScreen(n, art, profileFrom) { profile = null } }
+        if (sketch) SketchScreen(who, verified) { sketch = false }
         if (picking) WhoDialog(
             current = who,
             cloud = cloud,

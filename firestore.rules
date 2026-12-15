@@ -46,6 +46,18 @@ service cloud.firestore {
       allow write: if isMember() && name == me();
     }
 
+    // Each person's town, typed by them, for the weather.
+    match /places/{name} {
+      allow read: if isMember();
+      allow write: if isMember() && name == me();
+    }
+
+    // The sheet everyone draws on, one per day.
+    match /sketch/{day} {
+      allow read: if isMember();
+      allow create, update: if isMember() && request.resource.data.keys().hasOnly(['s']);
+    }
+
     // Stories: members ask for one by saving a request; only the story job (which bypasses these rules) writes the result.
     match /storyRequests/{id} {
       allow read: if isMember();

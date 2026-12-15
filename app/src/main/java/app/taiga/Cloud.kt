@@ -7,6 +7,7 @@ import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
 
 /**
  * Shared backend (Firebase). Identity works like this: every phone signs in anonymously, then
@@ -171,6 +172,52 @@ object Cloud {
     fun appendMatchEvent(matchId: Long, event: MatchEvent) {
         db.collection("matches").document(matchId.toString())
             .update("events", FieldValue.arrayUnion(eventMap(event)))
+    }
+
+    // ---- places and the daily sheet ----
+
+    fun placeFrom(d: Map<String, Any?>) = Place(
+        d["town"] as? String ?: "",
+        (d["lat"] as? Number)?.toDouble() ?: 0.0,
+        (d["lon"] as? Number)?.toDouble() ?: 0.0,
+        d["up"] as? String ?: "",
+    )
+
+    fun placesTask() = db.collection("places").get()
+
+    fun listenPlaces(onChange: (Map<String, Place>) -> Unit): () -> Unit {
+        val r = db.collection("places").addSnapshotListener { s, _ ->
+            if (s != null) onChange(s.documents.mapNotNull { d -> d.data?.let { d.id to placeFrom(it) } }.toMap())
+        }
+        return { r.remove() }
+    }
+
+    fun setPlace(name: String, p: Place) {
+        db.collection("places").document(name).set(mapOf("town" to p.town, "lat" to p.lat, "lon" to p.lon, "up" to p.up))
+    }
+
+    private fun sheet(day: String) = db.collection("sketch").document(day)
+
+    private fun strokeMap(s: Stroke4) = mapOf("by" to s.by, "p" to s.points, "at" to s.at)
+
+    fun strokesFrom(d: Map<String, Any?>?): List<Stroke4> = (d?.get("s") as? List<*>)?.mapNotNull { raw ->
+        val m = raw as? Map<*, *> ?: return@mapNotNull null
+        Stroke4(m["by"]?.toString() ?: "", m["p"]?.toString() ?: "", (m["at"] as? Number)?.toLong() ?: 0L)
+    } ?: emptyList()
+
+    fun sketchTask(day: String) = sheet(day).get()
+
+    fun listenSketch(day: String, onChange: (List<Stroke4>) -> Unit): () -> Unit {
+        val r = sheet(day).addSnapshotListener { s, _ -> if (s != null) onChange(strokesFrom(s.data)) }
+        return { r.remove() }
+    }
+
+    fun addStroke(day: String, s: Stroke4) {
+        sheet(day).set(mapOf("s" to FieldValue.arrayUnion(strokeMap(s))), SetOptions.merge())
+    }
+
+    fun removeStroke(day: String, s: Stroke4) {
+        sheet(day).update("s", FieldValue.arrayRemove(strokeMap(s)))
     }
 
     // ---- proposals: changes that wait for others to agree (numbers in Votes.kt and firestore.rules) ----
