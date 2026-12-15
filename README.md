@@ -1,33 +1,40 @@
-# Taiga (Android, Jetpack Compose)
+# TAIGA
 
-Native port of the Taiga Home prototype. This first cut is **Home only**: the leading screen with the
-docking wordmark, four silhouettes, name labels, segmented story rings, stories, and pull quotes.
-Games, Plans and Archive are placeholders.
+The record book of four friends, ARYR, ARYK, NIKK and AYUR: what they played, who won, and when
+they are meeting next. A native Android app built with Jetpack Compose.
 
-## Build it with GitHub Actions
-1. Create a new empty GitHub repo.
-2. On the repo page choose **Add file → Upload files** and drop in the *contents* of this folder
-   (including the hidden `.github` folder; if the web uploader skips it, create the file
-   `.github/workflows/android.yml` by hand and paste it in).
-3. Open the **Actions** tab, pick **Build APK**, press **Run workflow** (it also runs on every push).
-4. When it finishes, open the run and download the **taiga-apk** artifact. Unzip it and install
-   `app-release.apk` on your phone (allow "install unknown apps" for your browser/files app).
-5. If the build fails, open the failed step, copy the red lines and send them back.
+It is made for those four. You are welcome to look around, but the shared records open only to
+members with an invite.
 
-Tag a commit `v0.1.0` and the release APK is attached to a GitHub Release, which is easier to
-download on a phone.
+## What is in it
 
-## Updates
-The app updates itself from the latest GitHub Release. To ship one, push a new tag (say `v0.4.0`):
-CI builds it, attaches `taiga-<build>.apk`, and installed apps offer it at next launch (or from
-About). This needs the signing secrets set, so every build carries the same key.
+**Home.** Four silhouettes, a page for each player, stories and lines worth quoting.
 
-## Layout
-- `app/src/main/assets/sil.json` – wordmark and silhouette paths (SVG path data, composite space).
-- `Home.kt` – leading screen; the scroll value drives wordmark travel, shrink and fades.
-- `Stories.kt` – story viewer (segments, tap zones, hold to pause).
-- `Quote.kt` – pull-quote component.
-- `Data.kt` – stories, quotes, achievements. Everything here moves to a database later.
-- `res/font` – Inter Tight and Fraunces (variable), Mr Dafoe.
+**Games.** Eleven games on file, from Ludo and Cutthroat Pool to pen fights from school days, with
+the standings for each. Ludo and Pool are played in seasons: the running one is up front and the
+finished ones stand on a shelf below it.
 
-Versions are pinned on purpose: AGP 9.5.3, Kotlin 2.4.10 (via the Compose compiler plugin; AGP 9 has built-in Kotlin), Compose BOM 2026.11.01, Gradle 9.6.0, JDK 17.
+**A page for every session.** The winner in halftone, the number of the day, the result and whatever
+happened in it. Sessions can be logged by hand, picked up from a game of pool on bloob.io, or read
+off the screen during a game of Ludo King. A logged session can also be written up as a short story.
+
+**Plans.** Mark the days you are free, see who else is, and pitch the next game night.
+
+**Museum.** The group icons over the years, the trophy shelf, head to head between any two players,
+the playlist and the story of one particular hangout.
+
+## Agreeing on the record
+
+Logging a session takes one person. Changing or deleting one takes two, and ending a season takes
+three of the four.
+
+## Getting it
+
+Download the APK from the [latest release](https://github.com/11dot04/TAIGA/releases/latest) and
+allow your browser or file manager to install unknown apps. Android 8 or newer. After that the app
+tells you when there is an update and installs it itself.
+
+## Building it
+
+GitHub Actions builds every push to `main`; a `v*` tag publishes a release. To build elsewhere you
+need JDK 17 and Gradle 9.6.0, and your own Firebase project for anything shared.
