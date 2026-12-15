@@ -41,6 +41,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import kotlinx.coroutines.launch
 
 /*
@@ -117,8 +120,17 @@ internal fun WinnerPoster(
             ) {
                 BasicText(kicker, style = sans(800, 12.sp, Black, tracking = 1.sp))
                 Spacer(Modifier.height(4.dp))
-                val name = if (winners.isEmpty()) "—" else winners.joinToString(" ") + "."
-                val big = when (winners.size) { 0, 1 -> 88.sp; 2 -> 58.sp; else -> 40.sp }
+                val big = when (winners.size) { 0, 1 -> 88.sp; 2 -> 54.sp; else -> 40.sp }
+                val name = buildAnnotatedString {
+                    if (winners.isEmpty()) append("—")
+                    winners.forEachIndexed { i, w ->
+                        if (i > 0) {
+                            withStyle(SpanStyle(fontSize = big * 0.62f, letterSpacing = 0.sp)) { append(" + ") }
+                        }
+                        append(w)
+                    }
+                    if (winners.isNotEmpty()) append(".")
+                }
                 BasicText(name, style = sans(800, big, Black, tracking = (-4).sp, line = big))
             }
 

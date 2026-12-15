@@ -59,8 +59,8 @@ fun inkOf(name: String): Color = when (name) {
 
 fun today(): String = LocalDate.now().toString()
 
-/** A stroke as evenly spaced dots, x and y in turn: the halftone brush. */
-fun dotsOf(points: String, step: Float = 17f): FloatArray {
+/** A stroke as closely spaced dots, x and y in turn, close enough to read as one line. */
+fun dotsOf(points: String, step: Float = 5f): FloatArray {
     val v = points.split(' ', ',').mapNotNull { it.toFloatOrNull() }
     if (v.size < 2) return FloatArray(0)
     val out = ArrayList<Float>()
