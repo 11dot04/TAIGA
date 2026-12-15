@@ -271,6 +271,7 @@ fun App(sil: Sil, art: Art) {
         }
         // the web view in the pool screen cannot be blurred, and its controls reach the edges
         if (!bloobPool) EdgeBlur(rootHaze)
+        TopChromeRow()
         if (!bloobPool) {
             val shown = live.filter { it.liveAt(liveClock) && it.by != who }.maxByOrNull { it.updatedAt }
             if (shown != null) {

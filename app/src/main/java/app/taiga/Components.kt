@@ -1,5 +1,10 @@
 package app.taiga
 
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.layout.boundsInWindow
@@ -131,6 +136,35 @@ fun LogPill(onLog: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /**
+ * What the status-bar fade of the page in front wants written in its top row. The row itself is
+ * drawn by [TopChromeRow] above the edge blur, so the title and the way back to the top stay sharp.
+ */
+class TopEntry {
+    var title by mutableStateOf("")
+    var k by mutableFloatStateOf(0f)
+    var onTop: () -> Unit = {}
+}
+
+object TopChrome { val stack = mutableStateListOf<TopEntry>() }
+
+/** Draws the title and TOP of the frontmost page's fade. Put it after the edge blur, in the root Box. */
+@Composable
+fun BoxScope.TopChromeRow() {
+    val e = TopChrome.stack.lastOrNull() ?: return
+    if (e.k <= 0.01f) return
+    Row(
+        Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().height(34.dp).graphicsLayer { alpha = e.k }
+            .padding(horizontal = 18.dp)
+            .pointerInput(e) { detectTapGestures { e.onTop() } },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(e.title, style = sans(800, 11.sp, Paper, tracking = 1.4.sp))
+        Spacer(Modifier.weight(1f))
+        ArrowLabel("TOP", Dir.N, sans(700, 10.sp, Paper.copy(alpha = 0.6f), tracking = 1.2.sp), Paper.copy(alpha = 0.6f), 20.dp)
+    }
+}
+
+/**
  * For a page whose sections scroll up under the status bar. At the very top it does nothing (dark
  * icons on the page's own colour). Once content starts to pass under the status bar, a black bar
  * (with a short soft edge, so it never smears over a bright section) comes in behind the icons (so they stay readable over any section colour), carrying a small
@@ -144,6 +178,19 @@ fun StatusBarFade(scroll: ScrollState, title: String, active: Boolean = true) {
     val haptic = LocalHapticFeedback.current
     val ramp = with(density) { 90.dp.toPx() }
     val k by remember { derivedStateOf { ((scroll.value - statusPx * 0.9f) / ramp).coerceIn(0f, 1f) } }
+    val entry = remember { TopEntry() }
+    DisposableEffect(active) {
+        if (active) TopChrome.stack.add(entry)
+        onDispose { TopChrome.stack.remove(entry) }
+    }
+    SideEffect {
+        entry.title = title
+        entry.k = k
+        entry.onTop = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            scope.launch { scroll.animateScrollTo(0) }
+        }
+    }
     if (k > 0.01f) {
         val statusDp = with(density) { statusPx.toDp() }
         val solid = (statusDp + 34.dp).value / (statusDp + 46.dp).value
@@ -154,20 +201,6 @@ fun StatusBarFade(scroll: ScrollState, title: String, active: Boolean = true) {
                 .graphicsLayer { alpha = k }
                 .background(Brush.verticalGradient(0f to Black.copy(alpha = 0.97f), solid to Black.copy(alpha = 0.97f), 1f to Color.Transparent)),
         ) {
-            Row(
-                Modifier.fillMaxWidth().statusBarsPadding().height(34.dp).padding(horizontal = 18.dp)
-                    .pointerInput(Unit) {
-                        detectTapGestures {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            scope.launch { scroll.animateScrollTo(0) }
-                        }
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(title, style = sans(800, 11.sp, Paper, tracking = 1.4.sp))
-                Spacer(Modifier.weight(1f))
-                ArrowLabel("TOP", Dir.N, sans(700, 10.sp, Paper.copy(alpha = 0.6f), tracking = 1.2.sp), Paper.copy(alpha = 0.6f), 20.dp)
-            }
         }
     }
 }
