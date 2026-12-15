@@ -295,6 +295,9 @@ internal fun MatchDetail(
     }
 }
 
+/** Which voice the next story is written in. Kept for the session. */
+object StoryVoice { var slang by mutableStateOf(false) }
+
 @Composable
 private fun StoryBlock(m: LoggedMatch, story: MatchStory?, status: String?, onStory: (LoggedMatch) -> Unit) {
     val working = status == "pending" || status == "writing"
@@ -323,6 +326,18 @@ private fun StoryBlock(m: LoggedMatch, story: MatchStory?, status: String?, onSt
             style = sans(800, 10.sp, if (working) Paper.copy(alpha = 0.5f) else Orange, tracking = 1.sp),
             maxLines = 1,
         )
+    }
+    if (!working) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicText("VOICE", Modifier.padding(end = 10.dp), style = sans(700, 9.sp, Paper.copy(alpha = 0.45f), tracking = 1.sp))
+            listOf(false to "JOURNAL", true to "SLANG").forEach { (slang, name) ->
+                BasicText(
+                    name,
+                    Modifier.pointerInput(slang) { detectTapGestures { StoryVoice.slang = slang } }.padding(end = 14.dp, top = 4.dp, bottom = 6.dp),
+                    style = sans(800, 10.sp, if (StoryVoice.slang == slang) Orange else Paper.copy(alpha = 0.5f), tracking = 1.sp),
+                )
+            }
+        }
     }
 }
 

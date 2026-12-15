@@ -225,7 +225,7 @@ fun App(sil: Sil, art: Art) {
                 storyStatus = storyStatus,
                 onStory = { m ->
                     val facts = storyFacts(m)
-                    Cloud.requestStory(m, facts, facts.hashCode().toString(), who ?: "")
+                    Cloud.requestStory(m, facts, facts.hashCode().toString(), who ?: "", if (StoryVoice.slang) "slang" else "journal")
                 },
                 onHold = { game = null; wipe = false; deck = it },
             ) { game = null }

@@ -380,13 +380,14 @@ object Cloud {
         return { r.remove() }
     }
 
-    fun requestStory(m: LoggedMatch, facts: String, hash: String, by: String) {
+    fun requestStory(m: LoggedMatch, facts: String, hash: String, by: String, voice: String = "journal") {
         db.collection("storyRequests").document(m.id.toString()).set(
             mapOf(
                 "game" to m.game,
                 "title" to m.title,
                 "facts" to facts,
                 "hash" to hash,
+                "voice" to voice,
                 "by" to by,
                 "status" to "pending",
                 "requestedAt" to System.currentTimeMillis(),

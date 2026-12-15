@@ -11,6 +11,8 @@ import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SYSTEM = readFileSync(join(here, 'system-prompt.md'), 'utf8');
+const SLANG = SYSTEM + readFileSync(join(here, 'voice-slang.md'), 'utf8');
+const systemFor = (voice) => (voice === 'slang' ? SLANG : SYSTEM);
 
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY || '';
 const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
@@ -18,12 +20,12 @@ const MODEL_OVERRIDE = (process.env.STORY_MODEL || '').trim();
 const MAX_PER_RUN = 4;
 const STALE_MS = 10 * 60 * 1000;
 
-export async function writeWithClaude(facts) {
+export async function writeWithClaude(facts, voice = 'journal') {
   const model = MODEL_OVERRIDE || 'claude-sonnet-5-5';
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': ANTHROPIC_KEY, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model, max_tokens: 1500, system: SYSTEM, messages: [{ role: 'user', content: facts }] }),
+    body: JSON.stringify({ model, max_tokens: 1500, system: systemFor(voice), messages: [{ role: 'user', content: facts }] }),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`Claude ${res.status}: ${JSON.stringify(json).slice(0, 300)}`);
@@ -31,12 +33,12 @@ export async function writeWithClaude(facts) {
   return { text, model, info: `stop=${json.stop_reason} out=${json.usage?.output_tokens}` };
 }
 
-async function geminiCall(model, facts, extraConfig) {
+async function geminiCall(model, facts, extraConfig, voice) {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM }] },
+      systemInstruction: { parts: [{ text: systemFor(voice) }] },
       contents: [{ role: 'user', parts: [{ text: facts }] }],
       // Gemini's "thinking" counts against this limit, so it has to be generous or the story gets squeezed out
       generationConfig: { maxOutputTokens: 8192, temperature: 0.9, ...extraConfig },
@@ -46,13 +48,13 @@ async function geminiCall(model, facts, extraConfig) {
   return { res, json };
 }
 
-export async function writeWithGemini(facts) {
+export async function writeWithGemini(facts, voice = 'journal') {
   const models = [MODEL_OVERRIDE, 'gemini-4-hydrogen', 'gemini-flash-latest'].filter(Boolean);
   let lastError = '';
   for (const model of models) {
     // first without touching the thinking settings; if the answer comes back empty, once more with thinking switched off
     for (const extra of [{}, { thinkingConfig: { thinkingBudget: 0 } }]) {
-      const { res, json } = await geminiCall(model, facts, extra);
+      const { res, json } = await geminiCall(model, facts, extra, voice);
       if (!res.ok) {
         lastError = `Gemini ${model} ${res.status}: ${JSON.stringify(json).slice(0, 300)}`;
         if (res.status === 404) break; // no such model: try the next one
@@ -75,9 +77,9 @@ const BANNED = /\b(relentless(ly)?|insurmountable|cushion|dominan(t|ce)|mastercl
 const WORDS = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
 
 /** Things the prompt forbids that are cheap to catch: stock phrases, and numbers FACTS never mentions. */
-export function lint(body, facts) {
+export function lint(body, facts, voice = 'journal') {
   const problems = [];
-  const bad = body.match(BANNED);
+  const bad = voice === 'slang' ? null : body.match(BANNED);
   if (bad) problems.push(`it uses "${bad[0]}", which is on the banned list`);
   const known = new Set((facts.match(/\d+(?:\.\d+)?/g) || []).map(Number));
   for (const m of facts.toLowerCase().matchAll(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b/g)) known.add(WORDS[m[1]]);
@@ -98,8 +100,8 @@ export function splitStory(raw) {
   return { title, body };
 }
 
-export function buildRequest(facts) {
-  return { system: SYSTEM, user: String(facts) };
+export function buildRequest(facts, voice = 'journal') {
+  return { system: systemFor(voice), user: String(facts) };
 }
 
 async function main() {
@@ -131,12 +133,13 @@ async function main() {
       const facts = String(doc.get('facts') || '');
       if (facts.length < 20) throw new Error('request has no facts');
       const write = ANTHROPIC_KEY ? writeWithClaude : writeWithGemini;
-      let { text, model, info } = await write(facts);
+      const voice = doc.get('voice') === 'slang' ? 'slang' : 'journal';
+      let { text, model, info } = await write(facts, voice);
       let { title, body } = splitStory(text);
-      const problems = lint(body, facts);
+      const problems = lint(body, facts, voice);
       if (problems.length) {
         console.log(`Story ${doc.id}: first draft had problems (${problems.join('; ')}); asking for one rewrite.`);
-        const again = await write(`${facts}\n\nREVISION NOTE: your previous draft had these problems: ${problems.join('; ')}. Write the piece again, fixing exactly those, and obey every rule in the instructions.`);
+        const again = await write(`${facts}\n\nREVISION NOTE: your previous draft had these problems: ${problems.join('; ')}. Write the piece again, fixing exactly those, and obey every rule in the instructions.`, voice);
         const second = splitStory(again.text);
         if (second.body.length >= 40) ({ text, model, info } = again), ({ title, body } = second);
       }
@@ -147,6 +150,7 @@ async function main() {
         model,
         hash: String(doc.get('hash') || ''),
         by: String(doc.get('by') || ''),
+        voice,
         at: Date.now(),
       });
       await ref.update({ status: 'done', finishedAt: Date.now() });
