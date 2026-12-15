@@ -248,7 +248,7 @@ fun App(sil: Sil, art: Art) {
             )
         }
         if (forReal) ForRealScreen(onBack = { forReal = false }, onPlans = { forReal = false; tab = 2 })
-        profile?.let { n -> ProfileScreen(n, art, profileFrom) { profile = null } }
+        profile?.let { n -> ProfileScreen(n, art, profileFrom, matches) { profile = null } }
         if (sketch) SketchScreen(who, verified) { sketch = false }
         if (picking) WhoDialog(
             current = who,

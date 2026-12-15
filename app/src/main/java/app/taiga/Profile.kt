@@ -6,6 +6,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -75,7 +76,7 @@ import kotlin.random.Random
  * portrait to run it again), then the trophy cabinet, the signature pen and the numbers.
  */
 @Composable
-fun ProfileScreen(name: String, art: Art, from: Offset, onBack: () -> Unit) {
+fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatch> = emptyList(), onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val p = PROFILES.getValue(name)
     val scroll = rememberScrollState()
@@ -92,9 +93,14 @@ fun ProfileScreen(name: String, art: Art, from: Offset, onBack: () -> Unit) {
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = reveal.value }.background(Black).pointerInput(Unit) { detectTapGestures { } }) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             Hero(name, p, art, from, g)
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val days = remember(name, matches) { daysOf(ctx, name, matches) }
             Cabinet(p)
+            Chapter("02", "Form") { FormBlocks(days) }
+            Chapter("03", "Numbers") { LiveNumbers(name, days) }
+            Chapter("04", "Rivals") { Rivals(name, days) }
+            Chapter("05", "Their days") { TheirDays(days) }
             PenSection(name, p.pen)
-            Numbers(p)
             Spacer(Modifier.height(110.dp).navigationBarsPadding())
         }
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
@@ -313,8 +319,10 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo) {
 @Composable
 private fun SectionTitle(light: String, bold: String, serifLead: Boolean = false) {
     Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.Bottom) {
-        BasicText(light, style = sans(300, 30.sp, Paper, tracking = (-0.9).sp))
-        Spacer(Modifier.width(8.dp))
+        if (light.isNotEmpty()) {
+            BasicText(light, style = sans(300, 30.sp, Paper, tracking = (-0.9).sp))
+            Spacer(Modifier.width(8.dp))
+        }
         BasicText(bold, style = sans(800, 30.sp, Paper, tracking = (-0.9).sp))
     }
 }
@@ -323,6 +331,7 @@ private fun SectionTitle(light: String, bold: String, serifLead: Boolean = false
 private fun Cabinet(p: Profile) {
     val total = p.shelves.sumOf { it.seasons.size }
     Column(Modifier.padding(top = 40.dp)) {
+        BasicText("01", Modifier.padding(horizontal = 18.dp), style = sans(800, 11.sp, Orange, tracking = 1.4.sp))
         SectionTitle("The", "CABINET", serifLead = true)
         Spacer(Modifier.height(6.dp))
         BasicText(
@@ -370,6 +379,7 @@ private fun ShelfRow(s: Shelf) {
 @Composable
 private fun PenSection(name: String, pen: PenInfo) {
     Column(Modifier.padding(top = 28.dp)) {
+        BasicText("06", Modifier.padding(horizontal = 18.dp), style = sans(800, 11.sp, Orange, tracking = 1.4.sp))
         SectionTitle("Signature", "PEN")
         Spacer(Modifier.height(14.dp))
         assetBitmap("pens/${name.lowercase()}.webp")?.let {
@@ -419,6 +429,141 @@ private fun NumRow(title: String, note: String, value: Int) {
                 BasicText(note, style = sans(400, 13.sp, Paper.copy(alpha = 0.65f), line = 17.sp))
             }
             BasicText("$value", style = sans(300, 52.sp, Paper, tracking = (-2).sp))
+        }
+    }
+}
+
+
+// ---- Chapters drawn from the log -------------------------------------------------------------
+
+/** One logged day this person played in, oldest first: the day, whether they took it, and the scores. */
+private class PDay(val game: String, val m: LoggedMatch, val won: Boolean)
+
+private fun daysOf(ctx: android.content.Context, name: String, matches: List<LoggedMatch>): List<PDay> =
+    listOf("ludo", "pool").flatMap { g ->
+        record(ctx, g, matches).filter { name in it.scores.keys || name in it.order }
+            .map { PDay(g, it, name in winnersOf(it)) }
+    }.sortedBy { it.m.at }
+
+@Composable
+private fun Chapter(number: String, title: String, content: @Composable () -> Unit) {
+    Column(Modifier.padding(top = 36.dp)) {
+        BasicText(number, Modifier.padding(horizontal = 18.dp), style = sans(800, 11.sp, Orange, tracking = 1.4.sp))
+        SectionTitle("", title.uppercase())
+        Spacer(Modifier.height(16.dp))
+        content()
+    }
+}
+
+/** The last ten days as blocks, orange where they took it, and how many in a row they are on. */
+@Composable
+private fun FormBlocks(days: List<PDay>) {
+    val last = days.takeLast(10)
+    val streak = days.reversed().takeWhile { it.won }.size
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            repeat(10 - last.size) {
+                Spacer(Modifier.weight(1f).height(34.dp).border(1.dp, Paper.copy(alpha = 0.15f)))
+            }
+            last.forEach { d ->
+                Box(
+                    Modifier.weight(1f).height(34.dp)
+                        .then(if (d.won) Modifier.background(Orange) else Modifier.border(1.5.dp, Paper.copy(alpha = 0.5f))),
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            BasicText("$streak", style = sans(300, 52.sp, Paper, tracking = (-2).sp))
+            Spacer(Modifier.width(10.dp))
+            BasicText(
+                if (streak == 1) "DAY RUNNING AS MAN OF THE DAY" else "DAYS RUNNING AS MAN OF THE DAY",
+                Modifier.padding(bottom = 10.dp), style = sans(700, 10.sp, Paper.copy(alpha = 0.65f), tracking = 1.sp),
+            )
+        }
+    }
+}
+
+/** Giant figures in bands, worked out from the log. */
+@Composable
+private fun LiveNumbers(name: String, days: List<PDay>) {
+    val ludo = days.filter { it.game == "ludo" }
+    val pool = days.filter { it.game == "pool" }
+    val bands = listOf(
+        Triple(days.count { it.won }, "Days as man of the day", "of ${days.size} played"),
+        Triple(ludo.sumOf { it.m.scores[name] ?: 0 }, "Ludo points", "over ${ludo.size} matchdays"),
+        Triple(pool.sumOf { it.m.scores[name] ?: 0 }, "Pool frames", "over ${pool.size} sessions"),
+    )
+    bands.forEachIndexed { i, (value, label, note) ->
+        val ground = if (i % 2 == 0) Orange else Paper
+        Column(Modifier.fillMaxWidth().background(ground).padding(horizontal = 18.dp, vertical = 22.dp)) {
+            BasicText("$value", style = sans(900, 96.sp, Black, tracking = (-4).sp, line = 92.sp))
+            BasicText(label.uppercase(), style = sans(800, 12.sp, Black, tracking = 1.sp))
+            BasicText(note, style = sans(500, 13.sp, Black.copy(alpha = 0.7f)))
+        }
+    }
+}
+
+/** Who they are ahead of and who is ahead of them, over every day they shared. */
+@Composable
+private fun Rivals(name: String, days: List<PDay>) {
+    val rows = ORDER.filter { it != name }.map { r ->
+        var ahead = 0
+        var behind = 0
+        days.forEach { d ->
+            val a = d.m.scores[name]
+            val b = d.m.scores[r]
+            if (a != null && b != null) { if (a > b) ahead++ else if (a < b) behind++ }
+        }
+        Triple(r, ahead, behind)
+    }
+    val up = rows.filter { it.second >= it.third }.sortedByDescending { it.second - it.third }
+    val down = rows.filter { it.second < it.third }.sortedBy { it.second - it.third }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        listOf("AHEAD OF" to up, "BEHIND" to down).forEach { (title, list) ->
+            Column(Modifier.weight(1f)) {
+                BasicText(title, style = sans(800, 10.sp, Orange, tracking = 1.4.sp))
+                Spacer(Modifier.height(6.dp))
+                if (list.isEmpty()) BasicText("Nobody", style = sans(300, 22.sp, Paper.copy(alpha = 0.4f)))
+                list.forEach { (r, a, b) ->
+                    Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
+                    Column(Modifier.padding(vertical = 10.dp)) {
+                        BasicText(r, style = sans(800, 26.sp, Paper, tracking = (-1).sp))
+                        BasicText("$a to $b on shared days", style = sans(400, 12.sp, Paper.copy(alpha = 0.65f)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The days they took, newest first. */
+@Composable
+private fun TheirDays(days: List<PDay>) {
+    val won = days.filter { it.won }.reversed().take(8)
+    if (won.isEmpty()) {
+        BasicText("None yet.", Modifier.padding(horizontal = 18.dp), style = sans(300, 22.sp, Paper.copy(alpha = 0.5f)))
+        return
+    }
+    won.forEach { d ->
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    BasicText(
+                        d.m.title.ifBlank { (GAMES.firstOrNull { it.key == d.game }?.name ?: d.game) },
+                        style = sans(700, 15.sp, Paper, line = 18.sp),
+                    )
+                    BasicText(
+                        (GAMES.firstOrNull { it.key == d.game }?.name ?: d.game).uppercase(),
+                        style = sans(600, 10.sp, Paper.copy(alpha = 0.55f), tracking = 1.sp),
+                    )
+                }
+                BasicText(
+                    if (d.m.date.isBlank()) d.m.whenLabel else labelForDate(d.m.date),
+                    style = geo(500, 11.sp, Paper.copy(alpha = 0.7f), tracking = 0.4.sp),
+                )
+            }
         }
     }
 }

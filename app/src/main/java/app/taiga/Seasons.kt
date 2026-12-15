@@ -149,7 +149,7 @@ fun PastSeasonsScreen(game: String, past: List<GameSeason>, onOpen: (Int) -> Uni
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 val tallest = maxHeight - 110.dp
                 val n = past.size
-                val col = if (n <= 3) (maxWidth - 36.dp - 8.dp * (n - 1)) / n else 132.dp
+                val col = 132.dp
                 Row(
                     Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 96.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
