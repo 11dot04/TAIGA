@@ -117,14 +117,19 @@ internal fun WinnerPoster(
             ) {
                 BasicText(kicker, style = sans(800, 12.sp, Black, tracking = 1.sp))
                 Spacer(Modifier.height(4.dp))
-                val name = if (winners.isEmpty()) "—" else winners.joinToString("\n") + "."
-                val big = if (winners.size > 1) 56.sp else 88.sp
+                val name = if (winners.isEmpty()) "—" else winners.joinToString(" ") + "."
+                val big = when (winners.size) { 0, 1 -> 88.sp; 2 -> 58.sp; else -> 40.sp }
                 BasicText(name, style = sans(800, big, Black, tracking = (-4).sp, line = big))
             }
 
+            // never runs down into the square: shrinks to the room there is
+            val room = blockTop - 8.dp - (under + 12.dp)
             Row(Modifier.offset(x = 18.dp, y = under + 12.dp)) {
                 side.reversed().forEachIndexed { i, line ->
-                    SidewaysText(line.uppercase(), sans(if (i == side.lastIndex) 800 else 500, 11.sp, Black, tracking = 0.6.sp))
+                    val chars = line.length.coerceAtLeast(1)
+                    val want = 11f
+                    val fits = (room.value / (chars * 0.66f + 1f)).coerceIn(7f, want)
+                    SidewaysText(line.uppercase(), sans(if (i == side.lastIndex) 800 else 500, fits.sp, Black, tracking = 0.4.sp))
                 }
             }
 
@@ -135,17 +140,25 @@ internal fun WinnerPoster(
                 contentAlignment = Alignment.Center,
             ) { Arrow(Dir.S, 22.dp, Paper) }
 
-            // Figures whose cap height is the square's width, so both edges line up with it
+            // Label over figures, both turned a quarter and starting at the same end. Together they are
+            // exactly as wide as the square. Sized to the room between the square and the foot.
             val measurer = rememberTextMeasurer()
-            val size = with(density) { (46.dp / 0.727f).toSp() }
-            val big = measurer.measure(number, sans(900, size, Black, tracking = (-1).sp), softWrap = false)
-            val small = measurer.measure(unit, sans(800, 11.sp, Black, tracking = 2.sp), softWrap = false)
-            val gap = with(density) { 10.dp.toPx() }
-            val length = with(density) { (big.size.width + gap + small.size.width).toDp() }
+            val label = measurer.measure(unit, sans(800, 10.sp, Black, tracking = 2.sp), softWrap = false)
+            val room = h - foot - 14.dp - (blockTop + 46.dp + 14.dp)
+            val roomPx = with(density) { room.toPx() }
+            var fs = with(density) { (31.dp / 0.727f).toSp() }
+            var big = measurer.measure(number, sans(900, fs, Black, tracking = (-1).sp), softWrap = false)
+            if (big.size.width > roomPx) {
+                fs = fs * (roomPx / big.size.width)
+                big = measurer.measure(number, sans(900, fs, Black, tracking = (-1).sp), softWrap = false)
+            }
+            val labelBase = with(density) { 39.dp.toPx() }
+            val length = with(density) { maxOf(big.size.width, label.size.width).toDp() }
             Canvas(Modifier.offset(x = 18.dp, y = h - foot - 14.dp - length).size(46.dp, length)) {
+                // rotated a quarter clockwise: the text's top lands on the right, its start at the top
                 rotate(90f, Offset.Zero) {
+                    drawText(label, topLeft = Offset(0f, -labelBase - label.firstBaseline))
                     drawText(big, topLeft = Offset(0f, -big.firstBaseline))
-                    drawText(small, topLeft = Offset(big.size.width + gap, -small.firstBaseline))
                 }
             }
         }
@@ -199,6 +212,15 @@ fun MatchdayScreen(
                 }
                 votes.proposals.filter { it.match == m.id && it.game == m.game && !(it.action == "end" && it.passed) }
                     .forEach { VoteStrip(it) }
+                if (m.game == "ludo" && season?.n == 1 && number == 15) {
+                    BasicText("MATCHDAY FIFTEEN", style = sans(800, 12.sp, Orange, tracking = 1.2.sp))
+                    Spacer(Modifier.height(8.dp))
+                    BasicText(
+                        "NIKK went out in a blaze of glory: five wins, two more than the champion himself. Perhaps that was the line of separation. Consistency against chaos.",
+                        style = sans(500, 16.sp, Paper, line = 23.sp),
+                    )
+                    Spacer(Modifier.height(24.dp))
+                }
                 MatchDetail(m, m.game, if (past) null else repo, onEdit, if (past) null else stories, storyStatus, onStory)
                 if (season != null) SeasonBreak(m, season, votes)
                 Spacer(Modifier.height(110.dp))

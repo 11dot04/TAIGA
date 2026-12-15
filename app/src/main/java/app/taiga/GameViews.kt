@@ -344,12 +344,6 @@ fun LudoView(who: String?, season: GameSeason) {
         }
     }
 
-    if (first) Sec(Black) {
-        Head("Matchday", "fifteen", Paper)
-        Spacer(Modifier.height(12.dp))
-        Body("NIKK went out in a blaze of glory: five wins, two more than the champion himself. Perhaps that was the line of separation. Consistency against chaos.", Paper)
-    }
-
     Sec(Orange) {
         Head("By the", "numbers", Black, 1)
         Spacer(Modifier.height(16.dp))
