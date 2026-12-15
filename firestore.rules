@@ -98,6 +98,18 @@ service cloud.firestore {
         && (resource.data.action != 'end' || open(resource.data) || agreed('reopen_' + pid, 3));
     }
 
+    // Live games: the phone that is logging one describes it as it goes, everyone else can follow along.
+    match /live/{id} {
+      allow read: if isMember();
+      allow create: if isMember()
+        && request.resource.data.by == me()
+        && request.resource.data.state in ['live', 'ended'];
+      allow update: if isMember()
+        && request.resource.data.game == resource.data.game
+        && request.resource.data.state in ['live', 'ended'];
+      allow delete: if isMember() && resource.data.by == me();
+    }
+
     // Logged matches: any member can read, log and add events. Changing or removing one needs a second.
     match /matches/{id} {
       function onlyAddsEvents() {
