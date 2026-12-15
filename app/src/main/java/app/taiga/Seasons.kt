@@ -1,6 +1,13 @@
 package app.taiga
 
-import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -133,61 +140,49 @@ fun PastSeasonsEntry(past: List<GameSeason>, onOpen: () -> Unit) {
     }
 }
 
+/** Text that reads upward, from the bottom. Its box is as wide as the line is tall. */
+@Composable
+private fun UpText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val r = measurer.measure(text, style, softWrap = false)
+    Canvas(modifier.size(with(density) { r.size.height.toDp() }, with(density) { r.size.width.toDp() })) {
+        rotate(-90f, Offset.Zero) { drawText(r, topLeft = Offset(-r.size.width.toFloat(), 0f)) }
+    }
+}
+
 /**
- * Every finished season as a column of its own, stepping up toward the latest one. Yellow is the
- * season colour; the days stay orange.
+ * Every finished season on one yellow screen: the season and its champion as two huge lines that
+ * read upward from the bottom edge, one longer than the other. Tap a pair to open that season.
  */
 @Composable
 fun PastSeasonsScreen(game: String, past: List<GameSeason>, onOpen: (Int) -> Unit, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
-    val unit = if (game == "ludo") "matchday" else "session"
-    Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().padding(top = 28.dp)) {
-            Column(Modifier.padding(horizontal = 18.dp)) {
-                BasicText("${GAMES.firstOrNull { it.key == game }?.name ?: game}".uppercase(), style = sans(800, 11.sp, Acid, tracking = 1.4.sp))
-                BasicText("Past seasons", style = sans(800, 44.sp, Paper, tracking = (-2).sp, line = 44.sp))
+    val big = sans(900, 62.sp, Black, tracking = (-2.6).sp, line = 56.sp)
+    Box(Modifier.fillMaxSize().background(Acid).pointerInput(Unit) { detectTapGestures { } }) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 18.dp, vertical = 22.dp),
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top,
+        ) {
+            ArrowsMark(30.dp, Black)
+            Column(horizontalAlignment = Alignment.End) {
+                BasicText("${GAMES.firstOrNull { it.key == game }?.name ?: game}".uppercase(), style = sans(800, 11.sp, Black, tracking = 1.4.sp))
+                BasicText("PAST SEASONS", style = sans(800, 11.sp, Black.copy(alpha = 0.6f), tracking = 1.4.sp))
             }
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                val tallest = maxHeight - 110.dp
-                val n = past.size
-                val col = 132.dp
+        }
+        Row(
+            Modifier.fillMaxSize().horizontalScroll(rememberScrollState(), reverseScrolling = true)
+                .padding(start = 18.dp, end = 18.dp, bottom = 110.dp),
+            horizontalArrangement = Arrangement.spacedBy(34.dp, Alignment.End),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            past.forEach { s ->
                 Row(
-                    Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 96.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.Bottom,
+                    Modifier.pointerInput(s.n) { detectTapGestures { onOpen(s.n) } },
+                    horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom,
                 ) {
-                    past.forEachIndexed { i, s ->
-                        val h = tallest * (0.42f + 0.58f * (if (n == 1) 1f else i / (n - 1f)))
-                        Box(
-                            Modifier.width(col).height(h).background(Acid).pointerInput(s.n) { detectTapGestures { onOpen(s.n) } },
-                        ) {
-                            SidewaysText(
-                                "SEASON ${seasonNumber(s.n)}",
-                                sans(900, 38.sp, Black, tracking = (-1).sp),
-                                Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 12.dp),
-                            )
-                            Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
-                                BasicText(
-                                    championsOf(s).joinToString("\n").ifBlank { "—" },
-                                    style = sans(800, 18.sp, Black, tracking = (-0.4).sp, line = 19.sp),
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                BasicText(
-                                    "${s.days.size} $unit" + if (s.days.size == 1) "" else "s",
-                                    style = sans(700, 10.sp, Black.copy(alpha = 0.7f), tracking = 0.6.sp),
-                                )
-                            }
-                        }
-                    }
-                    // The season being played now: an empty column to grow into
-                    Box(Modifier.width(col).height(tallest).border(1.5.dp, Acid)) {
-                        SidewaysText(
-                            "SEASON ${seasonNumber((past.maxOfOrNull { it.n } ?: 0) + 1)}",
-                            sans(900, 38.sp, Acid, tracking = (-1).sp),
-                            Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 12.dp),
-                        )
-                        BasicText("RUNNING", Modifier.align(Alignment.BottomStart).padding(10.dp), style = sans(800, 11.sp, Acid, tracking = 1.4.sp))
-                    }
+                    UpText("SEASON ${seasonNumber(s.n)}", big)
+                    UpText(championsOf(s).joinToString(" + ").ifBlank { "—" }, big)
                 }
             }
         }
