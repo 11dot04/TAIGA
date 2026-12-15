@@ -82,6 +82,7 @@ fun App(sil: Sil, art: Art) {
     var deck by remember { mutableStateOf<String?>(null) }
     var wipe by remember { mutableStateOf(true) }
     var forReal by remember { mutableStateOf(false) }
+    var tickets by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     var playlist by remember { mutableStateOf(false) }
     var h2h by remember { mutableStateOf(false) }
@@ -182,7 +183,7 @@ fun App(sil: Sil, art: Art) {
                         onAutoPool = { bloobPool = true },
                         onAutoLudo = { ludoWatcher = true },
                     )
-                    2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null }, onSketch = { sketch = true })
+                    2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null }, onSketch = { sketch = true }, onTickets = { tickets = true })
                     3 -> MuseumScreen(
                         active = room == null && game == null && !forReal && !about && !playlist && !h2h,
                         onOpen = { k ->
@@ -247,6 +248,7 @@ fun App(sil: Sil, art: Art) {
                 editing = editMatch,
             )
         }
+        if (tickets) TicketsScreen(who, verified, onBack = { tickets = false }, onForReal = { forReal = true })
         if (forReal) ForRealScreen(onBack = { forReal = false }, onPlans = { forReal = false; tab = 2 })
         profile?.let { n -> ProfileScreen(n, art, profileFrom, matches) { profile = null } }
         if (sketch) SketchScreen(who, verified) { sketch = false }

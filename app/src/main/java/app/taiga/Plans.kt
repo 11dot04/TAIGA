@@ -160,7 +160,7 @@ private val OWED = listOf(
 @Composable
 fun PlansScreen(
     who: String?, verified: Boolean, active: Boolean, onWho: () -> Unit, onForReal: () -> Unit,
-    preset: String? = null, onPreset: () -> Unit = {}, onSketch: () -> Unit = {},
+    preset: String? = null, onPreset: () -> Unit = {}, onSketch: () -> Unit = {}, onTickets: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val cloud = remember { Cloud.available(ctx) }
@@ -209,6 +209,27 @@ fun PlansScreen(
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 26.dp), verticalAlignment = Alignment.Bottom) {
                 BasicText("FREE DAYS, PITCHES, AND THE PLACES YOU’VE ALREADY BEEN.", Modifier.weight(1f), style = sans(700, 15.sp, Black, tracking = (-0.3).sp, line = 19.sp))
                 BasicText("TGA", style = sans(800, 15.sp, Black, tracking = (-0.3).sp))
+            }
+            // The next hangout, as a sheet of its own; tapping it opens the tickets
+            val next = plans.filter { it.d.isNotEmpty() && it.d >= today() }.minByOrNull { it.d } ?: plans.firstOrNull()
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 26.dp)
+                    .pointerInput(Unit) { detectTapGestures { onTickets() } },
+            ) {
+                Spacer(Modifier.fillMaxWidth().height(2.dp).background(Black))
+                Spacer(Modifier.height(12.dp))
+                BasicText(if (next == null) "NOTHING BOOKED" else "NEXT UP", style = sans(800, 11.sp, Black, tracking = 1.4.sp))
+                if (next != null) {
+                    BasicText(next.t, Modifier.padding(top = 6.dp), style = sans(800, 44.sp, Black, tracking = (-1.8).sp, line = 44.sp))
+                    val d = runCatching { LocalDate.parse(next.d) }.getOrNull()
+                    val ins = next.votes.count { it.value == "in" }
+                    BasicText(
+                        (if (d == null) "Date to be agreed" else "${d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.UK)} ${d.dayOfMonth} ${d.month.getDisplayName(TextStyle.FULL, Locale.UK)}") + ", $ins of 4 in",
+                        Modifier.padding(top = 8.dp), style = sans(600, 15.sp, Black),
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                ArrowLabel("TICKETS", Dir.NE, sans(800, 11.sp, Black, tracking = 1.2.sp), Black, 22.dp)
             }
         }
 
