@@ -1,0 +1,27 @@
+name: Find ticket photos
+
+# New plans get a photo for their ticket. The Unsplash key lives only here, as a repo secret.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: photos
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install
+        run: npm install --prefix tools/photos --no-audit --no-fund
+      - name: Find photos for new plans
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+        run: node tools/photos/worker.mjs
