@@ -123,12 +123,12 @@ internal fun WinnerPoster(
             }
 
             // never runs down into the square: shrinks to the room there is
-            val room = blockTop - 8.dp - (under + 12.dp)
+            val captionRoom = blockTop - 8.dp - (under + 12.dp)
             Row(Modifier.offset(x = 18.dp, y = under + 12.dp)) {
                 side.reversed().forEachIndexed { i, line ->
                     val chars = line.length.coerceAtLeast(1)
                     val want = 11f
-                    val fits = (room.value / (chars * 0.66f + 1f)).coerceIn(7f, want)
+                    val fits = (captionRoom.value / (chars * 0.66f + 1f)).coerceIn(7f, want)
                     SidewaysText(line.uppercase(), sans(if (i == side.lastIndex) 800 else 500, fits.sp, Black, tracking = 0.4.sp))
                 }
             }
@@ -144,8 +144,8 @@ internal fun WinnerPoster(
             // exactly as wide as the square. Sized to the room between the square and the foot.
             val measurer = rememberTextMeasurer()
             val label = measurer.measure(unit, sans(800, 10.sp, Black, tracking = 2.sp), softWrap = false)
-            val room = h - foot - 14.dp - (blockTop + 46.dp + 14.dp)
-            val roomPx = with(density) { room.toPx() }
+            val digitRoom = h - foot - 14.dp - (blockTop + 46.dp + 14.dp)
+            val roomPx = with(density) { digitRoom.toPx() }
             var fs = with(density) { (31.dp / 0.727f).toSp() }
             var big = measurer.measure(number, sans(900, fs, Black, tracking = (-1).sp), softWrap = false)
             if (big.size.width > roomPx) {
