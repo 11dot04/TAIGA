@@ -132,8 +132,8 @@ fun LogPill(onLog: () -> Unit, modifier: Modifier = Modifier) {
 
 /**
  * For a page whose sections scroll up under the status bar. At the very top it does nothing (dark
- * icons on the page's own colour). Once content starts to pass under the status bar, a black fade
- * comes in behind the icons (so they stay readable over any section colour), carrying a small
+ * icons on the page's own colour). Once content starts to pass under the status bar, a black bar
+ * (with a short soft edge, so it never smears over a bright section) comes in behind the icons (so they stay readable over any section colour), carrying a small
  * title and a tap-to-top. Put it after the scrolling content, inside the same Box.
  */
 @Composable
@@ -146,13 +146,13 @@ fun StatusBarFade(scroll: ScrollState, title: String, active: Boolean = true) {
     val k by remember { derivedStateOf { ((scroll.value - statusPx * 0.9f) / ramp).coerceIn(0f, 1f) } }
     if (k > 0.01f) {
         val statusDp = with(density) { statusPx.toDp() }
-        val solid = (statusDp + 34.dp).value / (statusDp + 70.dp).value
+        val solid = (statusDp + 34.dp).value / (statusDp + 46.dp).value
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(statusDp + 70.dp)
+                .height(statusDp + 46.dp)
                 .graphicsLayer { alpha = k }
-                .background(Brush.verticalGradient(0f to Black.copy(alpha = 0.95f), solid to Black.copy(alpha = 0.88f), 1f to Color.Transparent)),
+                .background(Brush.verticalGradient(0f to Black.copy(alpha = 0.97f), solid to Black.copy(alpha = 0.97f), 1f to Color.Transparent)),
         ) {
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().height(34.dp).padding(horizontal = 18.dp)
