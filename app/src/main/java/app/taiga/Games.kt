@@ -244,13 +244,13 @@ fun GameBody(
     onAutoPool: () -> Unit = {},
     onAutoLudo: () -> Unit = {},
     onOpenLog: (Long?) -> Unit = {},
-    onOpenSeason: (Int) -> Unit = {},
+    onOpenPast: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(Black).verticalScroll(rememberScrollState(), enabled = scrollable)) {
         Spacer(Modifier.statusBarsPadding())
         Spacer(Modifier.height(24.dp))
         when (key) {
-            "pool", "ludo" -> SeasonedGame(key, who, matches, onOpenSeason)
+            "pool", "ludo" -> SeasonedGame(key, who, matches, onOpenPast)
             "race1" -> F1View(matches)
             "among" -> AmongView(matches)
             "rps" -> RpsView()
@@ -301,6 +301,7 @@ fun GameDetail(
     var logOpen by remember { mutableStateOf(false) }
     var dayId by remember { mutableStateOf<Long?>(null) }
     var seasonOpen by remember { mutableStateOf<Int?>(null) }
+    var pastOpen by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     val votes = LocalVotes.current
     CompositionLocalProvider(LocalOpenDay provides { id: Long -> dayId = id }) {
@@ -313,12 +314,16 @@ fun GameDetail(
         GameBody(
             key, who, true, matches, repo, onLog, onAutoPool, onAutoLudo,
             onOpenLog = { id -> if (id == null) { logOpen = true } else { dayId = id } },
-            onOpenSeason = { seasonOpen = it },
+            onOpenPast = { pastOpen = true },
         )
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
         LogPill({ onLog(key) }, Modifier.align(Alignment.BottomEnd))
         if (logOpen) {
             MatchLogScreen(key, matches, { onLog(key) }, { dayId = it }) { logOpen = false }
+        }
+        if (pastOpen) {
+            val past = seasonsOf(key, record(ctx, key, matches), votes.proposals).filter { it.closed }
+            PastSeasonsScreen(key, past, { seasonOpen = it }) { pastOpen = false }
         }
         seasonOpen?.let { n -> SeasonScreen(key, n, who, matches) { seasonOpen = null } }
         // a deleted session drops out of the list, which closes its page
@@ -332,7 +337,7 @@ fun GameDetail(
 
 /** Ludo and pool: what is waiting for a vote, the running season, then the shelf of past ones. */
 @Composable
-private fun SeasonedGame(key: String, who: String?, matches: List<LoggedMatch>, onOpenSeason: (Int) -> Unit) {
+private fun SeasonedGame(key: String, who: String?, matches: List<LoggedMatch>, onOpenPast: () -> Unit) {
     val ctx = LocalContext.current
     val votes = LocalVotes.current
     val open = LocalOpenDay.current
@@ -348,7 +353,7 @@ private fun SeasonedGame(key: String, who: String?, matches: List<LoggedMatch>, 
     }
     val current = seasons.last()
     if (key == "ludo") LudoView(who, current) else PoolView(current)
-    SeasonSpines(seasons.dropLast(1), onOpenSeason)
+    PastSeasonsEntry(seasons.dropLast(1), onOpenPast)
 }
 
 /** A finished season on its own page, led by its champion. */

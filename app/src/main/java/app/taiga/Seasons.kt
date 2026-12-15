@@ -1,6 +1,13 @@
 package app.taiga
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -109,34 +116,71 @@ fun SidewaysText(text: String, style: TextStyle, modifier: Modifier = Modifier) 
     )
 }
 
-/** Past seasons, standing on a shelf like book spines. */
+/** The way into the past seasons from a game's page: one yellow band. */
 @Composable
-fun SeasonSpines(past: List<GameSeason>, onOpen: (Int) -> Unit) {
+fun PastSeasonsEntry(past: List<GameSeason>, onOpen: () -> Unit) {
     if (past.isEmpty()) return
-    Sec(Black) {
-        Head("Past", "seasons", Paper, 1)
-        Row(
-            Modifier.padding(top = 18.dp).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            past.reversed().forEach { s ->
-                val fill = if (s.n % 2 == 1) Orange else Paper
-                Box(
-                    Modifier.width(78.dp).height(280.dp).background(fill)
-                        .pointerInput(s.n) { detectTapGestures { onOpen(s.n) } },
+    Box(
+        Modifier.fillMaxWidth().background(Acid).pointerInput(past.size) { detectTapGestures { onOpen() } }
+            .padding(horizontal = 18.dp, vertical = 30.dp),
+    ) {
+        Column {
+            BasicText("${past.size} FINISHED", style = sans(800, 11.sp, Black, tracking = 1.4.sp))
+            BasicText("Past\nseasons", style = sans(800, 54.sp, Black, tracking = (-2.4).sp, line = 50.sp))
+        }
+        Box(Modifier.align(Alignment.BottomEnd)) { Arrow(Dir.E, 34.dp, Black) }
+    }
+}
+
+/**
+ * Every finished season as a column of its own, stepping up toward the latest one. Yellow is the
+ * season colour; the days stay orange.
+ */
+@Composable
+fun PastSeasonsScreen(game: String, past: List<GameSeason>, onOpen: (Int) -> Unit, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val unit = if (game == "ludo") "matchday" else "session"
+    Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(top = 28.dp)) {
+            Column(Modifier.padding(horizontal = 18.dp)) {
+                BasicText("${GAMES.firstOrNull { it.key == game }?.name ?: game}".uppercase(), style = sans(800, 11.sp, Acid, tracking = 1.4.sp))
+                BasicText("Past seasons", style = sans(800, 44.sp, Paper, tracking = (-2).sp, line = 44.sp))
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                val tallest = maxHeight - 110.dp
+                val n = past.size
+                val col = if (n <= 3) (maxWidth - 36.dp - 8.dp * (n - 1)) / n else 132.dp
+                Row(
+                    Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 96.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Bottom,
                 ) {
-                    SidewaysText(
-                        "SEASON ${seasonNumber(s.n)}",
-                        sans(900, 34.sp, Black, tracking = (-1).sp),
-                        Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
-                    )
-                    BasicText(
-                        championsOf(s).joinToString("\n"),
-                        Modifier.align(Alignment.BottomStart).padding(8.dp),
-                        style = sans(800, 14.sp, Black, tracking = (-0.2).sp, line = 16.sp),
-                    )
+                    past.forEachIndexed { i, s ->
+                        val h = tallest * (0.42f + 0.58f * (if (n == 1) 1f else i / (n - 1f)))
+                        Box(
+                            Modifier.width(col).height(h).background(Acid).pointerInput(s.n) { detectTapGestures { onOpen(s.n) } },
+                        ) {
+                            SidewaysText(
+                                "SEASON ${seasonNumber(s.n)}",
+                                sans(900, 38.sp, Black, tracking = (-1).sp),
+                                Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 12.dp),
+                            )
+                            Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+                                BasicText(
+                                    championsOf(s).joinToString("\n").ifBlank { "—" },
+                                    style = sans(800, 18.sp, Black, tracking = (-0.4).sp, line = 19.sp),
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                BasicText(
+                                    "${s.days.size} $unit" + if (s.days.size == 1) "" else "s",
+                                    style = sans(700, 10.sp, Black.copy(alpha = 0.7f), tracking = 0.6.sp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
+        BackPill(onBack, Modifier.align(Alignment.BottomStart))
     }
 }
