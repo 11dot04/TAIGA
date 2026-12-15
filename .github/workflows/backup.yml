@@ -1,0 +1,29 @@
+name: Back up Firestore
+
+# Every night: save the whole database as one encrypted file, kept for 30 days as a workflow artifact.
+on:
+  schedule:
+    - cron: '23 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install
+        run: npm install --prefix tools/backup --no-audit --no-fund
+      - name: Dump and encrypt
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: node tools/backup/backup.mjs
+      - uses: actions/upload-artifact@v7
+        if: ${{ hashFiles('tools/backup/out/*.bak') != '' }}
+        with:
+          name: taiga-firestore-backup
+          path: tools/backup/out/*.bak
+          retention-days: 30
