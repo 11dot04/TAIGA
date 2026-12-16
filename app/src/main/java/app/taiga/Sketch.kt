@@ -54,7 +54,7 @@ fun inkOf(name: String): Color = when (name) {
     "ARYR" -> Color(0xFF14D9C4)   // teal
     "ARYK" -> Color(0xFFFF2D55)   // red
     "NIKK" -> Paper
-    else -> Color(0xFF6FB6FF)
+    else -> Acid                  // AYUR: the second theme colour
 }
 
 fun today(): String = LocalDate.now().toString()
