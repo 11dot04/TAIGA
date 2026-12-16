@@ -44,7 +44,7 @@ object HandLive { var open by mutableStateOf(false) }
 
 private enum class Phase { PLAY, REVEAL, BREAK, RESULT }
 
-private class Ball(val inn: Int, val no: Int, val batter: String, val bowler: String, val bat: Int, val bowl: Int)
+private class HandBall(val inn: Int, val no: Int, val batter: String, val bowler: String, val bat: Int, val bowl: Int)
 
 private class Innings(val team: Int, val runs: Int, val wkts: Int, val balls: Int)
 
@@ -63,7 +63,7 @@ private class Game(val teams: List<List<String>>, val limit: Int, val firstBat: 
     var lastOut by mutableStateOf(false)
     var first: Innings? = null
     var second: Innings? = null
-    val log = ArrayList<Ball>()
+    val log = ArrayList<HandBall>()
 
     val bowlTeam get() = 1 - batTeam
     val batter get() = teams[batTeam][minOf(wkts, teams[batTeam].size - 1)]
@@ -82,7 +82,7 @@ private class Game(val teams: List<List<String>>, val limit: Int, val firstBat: 
         lastOut = a == b
         batGlyph = Hands.BY_NUMBER.getValue(a).random()
         bowlGlyph = Hands.BY_NUMBER.getValue(b).random()
-        log.add(Ball(inn, balls + 1, batter, bowler, a, b))
+        log.add(HandBall(inn, balls + 1, batter, bowler, a, b))
         if (lastOut) wkts++ else runs += a
         balls++
         phase = Phase.REVEAL
