@@ -51,8 +51,8 @@ val Acid = Color(0xFFECFF1F)
 data class Stroke4(val by: String, val points: String, val at: Long)
 
 fun inkOf(name: String): Color = when (name) {
-    "ARYR" -> Orange
-    "ARYK" -> Acid
+    "ARYR" -> Color(0xFF14D9C4)   // teal
+    "ARYK" -> Color(0xFFFF2D55)   // red
     "NIKK" -> Paper
     else -> Color(0xFF6FB6FF)
 }
