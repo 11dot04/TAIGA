@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 private class Room(val key: String, val title: String, val line: String)
 
 private val ROOMS = listOf(
+    Room("pour", "The Pour", "All four of us, in dots. Tilt it, shake it, hold it."),
     Room("covers", "The covers", "Twenty group icons, grouped by what they mark."),
     Room("shelf", "The shelf", "Everything filed so far, game by game."),
     Room("h2h", "Head to head", "Any two of the four, across the games."),

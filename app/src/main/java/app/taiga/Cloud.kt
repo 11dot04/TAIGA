@@ -199,6 +199,24 @@ object Cloud {
         db.collection("places").document(name).set(mapOf("town" to p.town, "lat" to p.lat, "lon" to p.lon, "up" to p.up))
     }
 
+    /** Where each of us has a finger on the Pour, as a fraction of the screen. */
+    fun listenTouch(onChange: (Map<String, Touch>) -> Unit): () -> Unit {
+        val r = db.collection("touch").addSnapshotListener { s, _ ->
+            if (s != null) onChange(
+                s.documents.mapNotNull { d ->
+                    val x = (d.get("x") as? Number)?.toFloat() ?: return@mapNotNull null
+                    val y = (d.get("y") as? Number)?.toFloat() ?: return@mapNotNull null
+                    d.id to Touch(x, y, d.getBoolean("on") == true, (d.get("at") as? Number)?.toLong() ?: 0L)
+                }.toMap(),
+            )
+        }
+        return { r.remove() }
+    }
+
+    fun setTouch(name: String, x: Float, y: Float, on: Boolean) {
+        db.collection("touch").document(name).set(mapOf("x" to x, "y" to y, "on" to on, "at" to System.currentTimeMillis()))
+    }
+
     private fun sheet(day: String) = db.collection("sketch").document(day)
 
     private fun strokeMap(s: Stroke4) = mapOf("by" to s.by, "p" to s.points, "at" to s.at)

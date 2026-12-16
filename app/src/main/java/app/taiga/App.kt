@@ -83,6 +83,7 @@ fun App(sil: Sil, art: Art) {
     var wipe by remember { mutableStateOf(true) }
     var forReal by remember { mutableStateOf(false) }
     var tickets by remember { mutableStateOf(false) }
+    var pour by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     var playlist by remember { mutableStateOf(false) }
     var h2h by remember { mutableStateOf(false) }
@@ -185,13 +186,14 @@ fun App(sil: Sil, art: Art) {
                     )
                     2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null }, onSketch = { sketch = true }, onTickets = { tickets = true })
                     3 -> MuseumScreen(
-                        active = room == null && game == null && !forReal && !about && !playlist && !h2h,
+                        active = room == null && game == null && !forReal && !about && !playlist && !h2h && !pour,
                         onOpen = { k ->
                             when (k) {
                                 "h2h" -> h2h = true
                                 "playlist" -> playlist = true
                                 "about" -> about = true
                                 "forreal" -> forReal = true
+                                "pour" -> pour = true
                                 else -> room = k
                             }
                         },
@@ -247,6 +249,10 @@ fun App(sil: Sil, art: Art) {
                 onDismiss = { logGame = null; editMatch = null },
                 editing = editMatch,
             )
+        }
+        if (pour) {
+            PourScreen(who, verified, art) { pour = false }
+            NameWall(ORDER)
         }
         if (tickets) {
             TicketsScreen(who, verified, onBack = { tickets = false }, onForReal = { forReal = true })

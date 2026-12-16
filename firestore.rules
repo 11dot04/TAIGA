@@ -47,6 +47,12 @@ service cloud.firestore {
     }
 
     // Each person's town, typed by them, for the weather.
+    // Fingers on the Pour: everyone reads, you write only yours.
+    match /touch/{name} {
+      allow read: if isMember();
+      allow write: if isMember() && name == me();
+    }
+
     match /places/{name} {
       allow read: if isMember();
       allow write: if isMember() && name == me();
