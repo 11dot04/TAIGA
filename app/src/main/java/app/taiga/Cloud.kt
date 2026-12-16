@@ -177,6 +177,38 @@ object Cloud {
             .update("events", FieldValue.arrayUnion(eventMap(event)))
     }
 
+    // ---- live hand cricket rooms (logic in HandCricket.kt, rule in firestore.rules) ----
+
+    private fun room(id: String) = db.collection("handlive").document(id)
+
+    fun listenRooms(onChange: (List<Pair<String, Map<String, Any?>>>) -> Unit): () -> Unit {
+        val r = db.collection("handlive").whereGreaterThan("at", System.currentTimeMillis() - 12L * 3600_000L)
+            .addSnapshotListener { s, _ ->
+                if (s != null) onChange(s.documents.mapNotNull { d -> d.data?.let { d.id to it } })
+            }
+        return { r.remove() }
+    }
+
+    fun listenRoom(id: String, onChange: (Map<String, Any?>?) -> Unit): () -> Unit {
+        val r = room(id).addSnapshotListener { s, _ -> if (s != null) onChange(s.data) }
+        return { r.remove() }
+    }
+
+    fun createRoom(id: String, data: Map<String, Any>) {
+        room(id).set(data)
+    }
+
+    /** Reads the room, lets [apply] say what changes, and writes it in one transaction so two throws cannot collide. */
+    fun roomUpdate(id: String, apply: (Map<String, Any?>) -> Map<String, Any>?) {
+        val ref = room(id)
+        db.runTransaction<Boolean> { tx ->
+            val cur = tx.get(ref).data ?: return@runTransaction false
+            val up = apply(cur) ?: return@runTransaction false
+            tx.update(ref, up)
+            true
+        }
+    }
+
     // ---- places and the daily sheet ----
 
     fun placeFrom(d: Map<String, Any?>) = Place(

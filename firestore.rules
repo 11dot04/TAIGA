@@ -48,6 +48,13 @@ service cloud.firestore {
 
     // Each person's town, typed by them, for the weather.
     // Fingers on the Pour: everyone reads, you write only yours.
+    // Live hand cricket rooms. Players write to their own match; the game logic is in the app.
+    match /handlive/{id} {
+      allow read: if isMember();
+      allow create: if isMember() && request.resource.data.host == me();
+      allow update: if isMember() && (me() in resource.data.t0 || me() in resource.data.t1);
+    }
+
     match /touch/{name} {
       allow read: if isMember();
       allow write: if isMember() && name == me();

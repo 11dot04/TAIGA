@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -119,30 +120,44 @@ private class Game(val teams: List<List<String>>, val limit: Int, val firstBat: 
 
     fun summary(i: Innings?) = if (i == null) "" else "${label(i.team)} ${i.runs}/${i.wkts} (${i.balls} balls)"
 
-    fun asMatch(by: String): LoggedMatch {
-        val all = teams.flatten()
-        val perRuns = all.associateWith { n -> log.filter { it.batter == n && it.bat != it.bowl }.sumOf { it.bat } }
-        val w = winner()
-        val id = System.currentTimeMillis()
-        return LoggedMatch(
-            id = id,
-            game = "handc",
-            title = if (teams[0].size == 1) "Hand cricket, ${teams[0][0]} v ${teams[1][0]}" else "Hand cricket, 2 v 2",
-            scores = perRuns,
-            winner = w?.let { teams[it].joinToString(" & ") } ?: "",
-            margin = margin(),
-            notes = "${summary(first)} v ${summary(second)}",
-            events = log.map { b ->
-                MatchEvent("${id}_${b.inn}_${b.no}", "ball", b.batter, b.bowler, "${b.bat},${b.bowl}", id + b.no, b.inn * 100 + b.no)
-            },
-            source = "live",
-            by = by,
-        )
-    }
+    fun asMatch(by: String): LoggedMatch = makeMatch(System.currentTimeMillis(), teams, log, first!!, second!!, by)
+}
+
+private fun winnerOf(a: Innings, b: Innings): Int? =
+    when { b.runs > a.runs -> b.team; b.runs < a.runs -> a.team; else -> null }
+
+private fun marginOf(teams: List<List<String>>, a: Innings, b: Innings): String = when {
+    b.runs > a.runs -> (teams[b.team].size - b.wkts).let { w -> "by $w wicket" + if (w == 1) "" else "s" }
+    b.runs < a.runs -> (a.runs - b.runs).let { r -> "by $r run" + if (r == 1) "" else "s" }
+    else -> "Tie"
+}
+
+private fun label(teams: List<List<String>>, t: Int) = teams[t].joinToString(" + ")
+
+private fun inningsLine(teams: List<List<String>>, i: Innings) = "${label(teams, i.team)} ${i.runs}/${i.wkts} (${i.balls} balls)"
+
+/** One finished match as it is logged, whether it was played on one phone or on four. */
+private fun makeMatch(id: Long, teams: List<List<String>>, log: List<HandBall>, a: Innings, b: Innings, by: String): LoggedMatch {
+    val perRuns = teams.flatten().associateWith { n -> log.filter { it.batter == n && it.bat != it.bowl }.sumOf { it.bat } }
+    val w = winnerOf(a, b)
+    return LoggedMatch(
+        id = id,
+        game = "handc",
+        title = if (teams[0].size == 1) "Hand cricket, ${teams[0][0]} v ${teams[1][0]}" else "Hand cricket, 2 v 2",
+        scores = perRuns,
+        winner = w?.let { teams[it].joinToString(" & ") } ?: "",
+        margin = marginOf(teams, a, b),
+        notes = "${inningsLine(teams, a)} v ${inningsLine(teams, b)}",
+        events = log.map { x ->
+            MatchEvent("${id}_${x.inn}_${x.no}", "ball", x.batter, x.bowler, "${x.bat},${x.bowl}", id + x.no, x.inn * 100 + x.no)
+        },
+        source = "live",
+        by = by,
+    )
 }
 
 @Composable
-fun HandCricketLive(who: String?, repo: MatchRepo?, onBack: () -> Unit) {
+private fun LocalLive(who: String?, repo: MatchRepo?, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val haptic = LocalHapticFeedback.current
     var game by remember { mutableStateOf<Game?>(null) }
@@ -352,23 +367,28 @@ private fun Pad(g: Game, batting: Boolean, modifier: Modifier) {
                 BasicText("LOCKED", style = sans(900, 40.sp, ink, tracking = (-1.5).sp))
             }
         } else {
-            // the six throws; the first hand listed for each number
-            Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1..3, 4..6).forEach { row ->
-                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { n ->
-                            Box(
-                                Modifier.weight(1f).fillMaxSize().border(1.5.dp, ink.copy(alpha = 0.6f))
-                                    .pointerInput(n, batting) { detectTapGestures { if (batting) g.throwBat(n) else g.throwBowl(n) } },
-                            ) {
-                                BasicText(
-                                    "$n", Modifier.align(Alignment.TopStart).padding(8.dp),
-                                    style = sans(300, 30.sp, if (n == 6) (if (batting) Black else Orange) else ink, tracking = (-1).sp, line = 30.sp),
-                                )
-                                Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
-                                    Hand(Hands.BY_NUMBER.getValue(n).first(), 64.dp, ink)
-                                }
-                            }
+            ThrowGrid(ink, if (batting) Black else Orange, Modifier.weight(1f)) { n -> if (batting) g.throwBat(n) else g.throwBowl(n) }
+        }
+    }
+}
+
+/** The six throws, the first hand listed for each number. Fills whatever room it is given. */
+@Composable
+private fun ThrowGrid(ink: Color, sixInk: Color, modifier: Modifier, onPick: (Int) -> Unit) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(1..3, 4..6).forEach { row ->
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { n ->
+                    Box(
+                        Modifier.weight(1f).fillMaxSize().border(1.5.dp, ink.copy(alpha = 0.6f))
+                            .pointerInput(n) { detectTapGestures { onPick(n) } },
+                    ) {
+                        BasicText(
+                            "$n", Modifier.align(Alignment.TopStart).padding(8.dp),
+                            style = sans(300, 30.sp, if (n == 6) sixInk else ink, tracking = (-1).sp, line = 30.sp),
+                        )
+                        Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
+                            Hand(Hands.BY_NUMBER.getValue(n).first(), 64.dp, ink)
                         }
                     }
                 }
@@ -430,4 +450,370 @@ fun HandStats(matches: List<LoggedMatch>) {
 @Composable
 private fun Para(text: String, ink: Color) {
     BasicText(text, style = sans(400, 14.sp, ink.copy(alpha = 0.85f), line = 20.sp))
+}
+
+// ---- Online: everyone on their own phone ----------------------------------------------------------
+//
+// A match lives in one Firestore document, handlive/{id}. Every throw is a small transaction on it, so the
+// game logic below is plain functions over the document's fields. Whoever completes the second throw of a
+// ball resolves it inside that same transaction. The opponent's throw sits in the document until then, so the
+// hiding is done by the screens, which is fine between friends.
+
+private fun Map<String, Any?>.rInt(k: String) = (this[k] as? Number)?.toInt() ?: 0
+private fun Map<String, Any?>.rStr(k: String) = this[k] as? String ?: ""
+private fun Map<String, Any?>.rNames(k: String): List<String> = (this[k] as? List<*>)?.map { it.toString() } ?: emptyList()
+private fun Map<String, Any?>.rTeams() = listOf(rNames("t0"), rNames("t1"))
+
+private object Rooms {
+    fun batter(m: Map<String, Any?>): String { val t = m.rTeams()[m.rInt("batTeam")]; return t[minOf(m.rInt("wkts"), t.size - 1)] }
+    fun bowler(m: Map<String, Any?>): String { val t = m.rTeams()[1 - m.rInt("batTeam")]; return t[m.rInt("balls") % t.size] }
+
+    fun fresh(host: String, t0: List<String>, t1: List<String>, limit: Int, firstBat: Int, id: Long): Map<String, Any> = mapOf(
+        "host" to host, "t0" to t0, "t1" to t1, "limit" to limit, "firstBat" to firstBat, "at" to id,
+        "status" to "lobby", "joined" to listOf(host), "inn" to 1, "batTeam" to firstBat,
+        "runs" to 0, "wkts" to 0, "balls" to 0, "ballNo" to 0, "pickBat" to 0, "pickBowl" to 0,
+        "lastBat" to 0, "lastBowl" to 0, "lastOut" to false, "log" to "",
+    )
+
+    fun join(m: Map<String, Any?>, name: String): Map<String, Any>? {
+        val t = m.rTeams()
+        val all = t[0] + t[1]
+        val joined = m.rNames("joined")
+        if (name !in all || name in joined) return null
+        val now = joined + name
+        val up = mutableMapOf<String, Any>("joined" to now)
+        if (now.size == all.size) up["status"] = "play"
+        return up
+    }
+
+    fun pick(m: Map<String, Any?>, name: String, v: Int): Map<String, Any>? {
+        if (m.rStr("status") != "play" || v !in 1..6) return null
+        var a = m.rInt("pickBat")
+        var b = m.rInt("pickBowl")
+        if (name == batter(m) && a == 0) a = v
+        else if (name == bowler(m) && b == 0) b = v
+        else return null
+        if (a == 0 || b == 0) return mapOf("pickBat" to a, "pickBowl" to b)
+
+        val t = m.rTeams()
+        val bt = m.rInt("batTeam")
+        val inn = m.rInt("inn")
+        val out = a == b
+        var runs = m.rInt("runs")
+        var wk = m.rInt("wkts")
+        val balls = m.rInt("balls") + 1
+        if (out) wk++ else runs += a
+        val up = mutableMapOf<String, Any>(
+            "pickBat" to 0, "pickBowl" to 0, "lastBat" to a, "lastBowl" to b, "lastOut" to out,
+            "ballNo" to m.rInt("ballNo") + 1, "runs" to runs, "wkts" to wk, "balls" to balls,
+            "log" to m.rStr("log") + "$inn|$balls|${batter(m)}|${bowler(m)}|$a|$b;",
+        )
+        val limit = m.rInt("limit")
+        val over = wk >= t[bt].size || (limit > 0 && balls >= limit) || (inn == 2 && runs > m.rInt("f_runs"))
+        if (over) {
+            val p = if (inn == 1) "f" else "s"
+            up["${p}_team"] = bt; up["${p}_runs"] = runs; up["${p}_wkts"] = wk; up["${p}_balls"] = balls
+            up["status"] = if (inn == 1) "break" else "done"
+        }
+        return up
+    }
+
+    fun chase(m: Map<String, Any?>): Map<String, Any>? =
+        if (m.rStr("status") != "break") null else mapOf(
+            "inn" to 2, "batTeam" to 1 - m.rInt("batTeam"), "runs" to 0, "wkts" to 0, "balls" to 0,
+            "pickBat" to 0, "pickBowl" to 0, "status" to "play",
+        )
+
+    fun innings(m: Map<String, Any?>, p: String) = Innings(m.rInt("${p}_team"), m.rInt("${p}_runs"), m.rInt("${p}_wkts"), m.rInt("${p}_balls"))
+
+    fun balls(m: Map<String, Any?>): List<HandBall> = m.rStr("log").split(';').filter { it.isNotBlank() }.map { e ->
+        val f = e.split('|')
+        HandBall(f[0].toInt(), f[1].toInt(), f[2], f[3], f[4].toInt(), f[5].toInt())
+    }
+
+    fun asMatch(id: String, m: Map<String, Any?>, by: String) =
+        makeMatch(id.toLong(), m.rTeams(), balls(m), innings(m, "f"), innings(m, "s"), by)
+}
+
+/** The first screen: one phone or online, and the online rooms that are still open. */
+@Composable
+fun HandCricketLive(who: String?, repo: MatchRepo?, verified: Boolean, onBack: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val canOnline = who != null && who in ORDER && verified && Cloud.available(ctx)
+    var mode by remember { mutableStateOf("") }
+    var openId by remember { mutableStateOf("") }
+    when (mode) {
+        "local" -> LocalLive(who, repo) { mode = "" }
+        "new" -> OnlineSetup(who ?: "", onCreate = { id, room -> Cloud.createRoom(id, room); openId = id; mode = "room" }) { mode = "" }
+        "room" -> OnlineRoom(openId, who ?: "", repo) { mode = "" }
+        else -> Chooser(who, canOnline, onLocal = { mode = "local" }, onNew = { mode = "new" }, onOpen = { openId = it; mode = "room" }, onBack = onBack)
+    }
+}
+
+@Composable
+private fun Chooser(who: String?, canOnline: Boolean, onLocal: () -> Unit, onNew: () -> Unit, onOpen: (String) -> Unit, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    var rooms by remember { mutableStateOf<List<Pair<String, Map<String, Any?>>>>(emptyList()) }
+    DisposableEffect(canOnline) {
+        val off: () -> Unit = if (canOnline) Cloud.listenRooms { rooms = it } else ({})
+        onDispose { off() }
+    }
+    val mine = rooms.filter { (_, m) -> m.rStr("status") != "done" && who in (m.rNames("t0") + m.rNames("t1")) }.sortedByDescending { it.first }
+    Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(top = 28.dp, bottom = 140.dp, start = 18.dp, end = 18.dp)) {
+            BasicText("HAND CRICKET", style = sans(800, 11.sp, Orange, tracking = 1.4.sp))
+            BasicText("Play live", style = sans(800, 54.sp, Paper, tracking = (-2.4).sp, line = 54.sp))
+            Spacer(Modifier.height(24.dp))
+            Column(
+                Modifier.fillMaxWidth().background(if (canOnline) Orange else Paper.copy(alpha = 0.15f))
+                    .pointerInput(canOnline) { detectTapGestures { if (canOnline) onNew() } }.padding(18.dp),
+            ) {
+                BasicText("ONLINE", style = sans(900, 30.sp, if (canOnline) Black else Paper.copy(alpha = 0.5f), tracking = (-1.2).sp))
+                Spacer(Modifier.height(6.dp))
+                BasicText(
+                    if (canOnline) "Everyone on their own phone, wherever they are. 1 v 1 or 2 v 2. You open a room, the others join it from here."
+                    else "Needs a signed-in account that has been verified with an invite code.",
+                    style = sans(500, 13.sp, if (canOnline) Black else Paper.copy(alpha = 0.5f), line = 18.sp),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Column(Modifier.fillMaxWidth().border(1.5.dp, Paper.copy(alpha = 0.5f)).pointerInput(Unit) { detectTapGestures { onLocal() } }.padding(18.dp)) {
+                BasicText("SAME PHONE", style = sans(900, 30.sp, Paper, tracking = (-1.2).sp))
+                Spacer(Modifier.height(6.dp))
+                BasicText("Two people face to face over one screen. Bowler on top, upside down.", style = sans(500, 13.sp, Paper.copy(alpha = 0.75f), line = 18.sp))
+            }
+            if (mine.isNotEmpty()) {
+                Spacer(Modifier.height(28.dp))
+                BasicText("OPEN ROOMS", style = sans(800, 10.sp, Paper.copy(alpha = 0.55f), tracking = 1.4.sp))
+                Spacer(Modifier.height(8.dp))
+                mine.forEach { (id, m) ->
+                    val t = m.rTeams()
+                    val st = when (m.rStr("status")) {
+                        "lobby" -> "WAITING ${m.rNames("joined").size}/${t[0].size + t[1].size}"
+                        "break" -> "INNINGS BREAK"
+                        else -> "PLAYING"
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp).border(1.5.dp, Orange)
+                            .pointerInput(id) { detectTapGestures { onOpen(id) } }.padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BasicText(label(t, 0) + "  v  " + label(t, 1), Modifier.weight(1f), style = sans(800, 15.sp, Paper, tracking = (-0.3).sp))
+                        BasicText(st, style = sans(800, 10.sp, Orange, tracking = 1.sp))
+                    }
+                }
+            }
+        }
+        BackPill(onBack, Modifier.align(Alignment.BottomStart))
+    }
+}
+
+@Composable
+private fun OnlineSetup(who: String, onCreate: (String, Map<String, Any>) -> Unit, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val others = ORDER.filter { it != who }
+    var doubles by remember { mutableStateOf(false) }
+    var pick by remember { mutableStateOf(others.first()) }
+    var limit by remember { mutableIntStateOf(6) }
+    Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(top = 28.dp, bottom = 140.dp, start = 18.dp, end = 18.dp)) {
+            BasicText("ONLINE", style = sans(800, 11.sp, Orange, tracking = 1.4.sp))
+            BasicText("Open a room", style = sans(800, 44.sp, Paper, tracking = (-2).sp, line = 44.sp))
+            Spacer(Modifier.height(22.dp))
+            BasicText("FORMAT", style = sans(800, 10.sp, Paper.copy(alpha = 0.55f), tracking = 1.4.sp))
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("1 v 1", !doubles) { doubles = false }
+                Chip("2 v 2", doubles) { doubles = true }
+            }
+            Spacer(Modifier.height(22.dp))
+            BasicText(if (doubles) "YOUR PARTNER" else "YOUR OPPONENT", style = sans(800, 10.sp, Paper.copy(alpha = 0.55f), tracking = 1.4.sp))
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { others.forEach { n -> Chip(n, pick == n) { pick = n } } }
+            if (doubles) {
+                Spacer(Modifier.height(8.dp))
+                BasicText("Against " + others.filter { it != pick }.joinToString(" + ") + ".", style = sans(400, 12.sp, Paper.copy(alpha = 0.55f), line = 17.sp))
+            }
+            Spacer(Modifier.height(22.dp))
+            BasicText("BALLS EACH", style = sans(800, 10.sp, Paper.copy(alpha = 0.55f), tracking = 1.4.sp))
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("6", limit == 6) { limit = 6 }
+                Chip("12", limit == 12) { limit = 12 }
+                Chip("UNTIL OUT", limit == 0) { limit = 0 }
+            }
+            Spacer(Modifier.height(10.dp))
+            BasicText("The others see the room in their list and join it. The match starts when everyone is in.", style = sans(400, 12.sp, Paper.copy(alpha = 0.55f), line = 17.sp))
+            Spacer(Modifier.height(30.dp))
+            Box(
+                Modifier.background(Orange).pointerInput(doubles, pick, limit) {
+                    detectTapGestures {
+                        val t0 = if (doubles) listOf(who, pick) else listOf(who)
+                        val t1 = if (doubles) others.filter { it != pick } else listOf(pick)
+                        val id = System.currentTimeMillis()
+                        onCreate(id.toString(), Rooms.fresh(who, t0, t1, limit, Random.nextInt(2), id))
+                    }
+                }.padding(horizontal = 22.dp, vertical = 15.dp),
+            ) { BasicText("OPEN THE ROOM", style = sans(800, 13.sp, Black, tracking = 1.2.sp)) }
+        }
+        BackPill(onBack, Modifier.align(Alignment.BottomStart))
+    }
+}
+
+@Composable
+private fun OnlineRoom(id: String, who: String, repo: MatchRepo?, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val haptic = LocalHapticFeedback.current
+    var room by remember { mutableStateOf<Map<String, Any?>?>(null) }
+    DisposableEffect(id) {
+        val off = Cloud.listenRoom(id) { room = it }
+        onDispose { off() }
+    }
+    val m = room
+    val ballNo = m?.rInt("ballNo") ?: 0
+    var seen by remember { mutableIntStateOf(-1) }
+    var showing by remember { mutableStateOf(false) }
+    LaunchedEffect(ballNo, m != null) {
+        if (m == null) return@LaunchedEffect
+        if (seen < 0) { seen = ballNo; return@LaunchedEffect }
+        if (ballNo > seen) {
+            showing = true
+            haptic.performHapticFeedback(if (m["lastOut"] == true) Hx.land else Hx.tick)
+            delay(1700)
+            showing = false
+            seen = ballNo
+        }
+    }
+    val status = m?.rStr("status") ?: ""
+    // every player's phone files the result; only the first write can land
+    LaunchedEffect(status) {
+        if (m != null && status == "done" && who in (m.rNames("t0") + m.rNames("t1"))) {
+            runCatching { repo?.add(Rooms.asMatch(id, m, who)) }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+        if (m == null) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().padding(18.dp)) {
+                BasicText("Opening the room", style = sans(800, 30.sp, Paper, tracking = (-1).sp))
+            }
+        } else if (showing) {
+            RoomReveal(m)
+        } else {
+            val t = m.rTeams()
+            when (status) {
+                "lobby" -> {
+                    val joined = m.rNames("joined")
+                    val total = t[0].size + t[1].size
+                    val waiting = (t[0] + t[1]).filter { it !in joined }
+                    Panel(
+                        "ROOM", label(t, 0) + " v " + label(t, 1), "${joined.size}/$total",
+                        if (waiting.isEmpty()) "Starting." else "Waiting for " + waiting.joinToString(" and ") + ". They join from Play live.",
+                        buildList<Pair<String, () -> Unit>> {
+                            if (who !in joined && who in (t[0] + t[1])) add("JOIN" to { Cloud.roomUpdate(id, { Rooms.join(it, who) }) })
+                            add("BACK" to onBack)
+                        },
+                    )
+                }
+                "break" -> {
+                    val f = Rooms.innings(m, "f")
+                    Panel(
+                        "INNINGS BREAK", inningsLine(t, f), "Target ${f.runs + 1}",
+                        label(t, 1 - f.team) + (if (m.rInt("limit") > 0) " chase it in ${m.rInt("limit")} balls." else " chase it."),
+                        listOf("START THE CHASE" to { Cloud.roomUpdate(id, { Rooms.chase(it) }) }, "BACK" to onBack),
+                    )
+                }
+                "done" -> {
+                    val a = Rooms.innings(m, "f")
+                    val b = Rooms.innings(m, "s")
+                    val w = winnerOf(a, b)
+                    Panel(
+                        marginOf(t, a, b).uppercase().let { if (w == null) "NOBODY WON" else it },
+                        if (w == null) "Tie." else label(t, w) + ".",
+                        "${a.runs} to ${b.runs}",
+                        inningsLine(t, a) + "\n" + inningsLine(t, b) + "\nLogged to the match history.",
+                        listOf("BACK" to onBack),
+                    )
+                }
+                else -> RoomPlay(m, who) { n -> Cloud.roomUpdate(id, { Rooms.pick(it, who, n) }) }
+            }
+        }
+        if (m == null || showing || status == "play") BackPill(onBack, Modifier.align(Alignment.BottomStart))
+    }
+}
+
+/** One ball, shown to everybody: the bowler's hand above, the batter's below. */
+@Composable
+private fun RoomReveal(m: Map<String, Any?>) {
+    val bat = m.rInt("lastBat")
+    val bowl = m.rInt("lastBowl")
+    val out = m["lastOut"] == true
+    val last = m.rStr("log").split(';').filter { it.isNotBlank() }.lastOrNull()?.split('|')
+    val batter = last?.getOrNull(2) ?: ""
+    val bowler = last?.getOrNull(3) ?: ""
+    val bg = remember(bat) { Hands.BY_NUMBER.getValue(bat.coerceIn(1, 6)).random() }
+    val bwg = remember(bowl) { Hands.BY_NUMBER.getValue(bowl.coerceIn(1, 6)).random() }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).fillMaxWidth().background(Black).statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            BasicText("BOWLING  $bowler", style = sans(800, 11.sp, Paper.copy(alpha = 0.7f), tracking = 1.2.sp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                BasicText("$bowl", style = sans(900, 64.sp, Paper, tracking = (-3).sp, line = 60.sp))
+                Hand(bwg, 112.dp, Paper)
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().background(Orange).navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                Hand(bg, 112.dp, Black)
+                BasicText(if (out) "OUT." else "+$bat", style = sans(900, 64.sp, Black, tracking = (-3).sp, line = 60.sp))
+            }
+            BasicText("BATTING  $batter", style = sans(800, 11.sp, Black.copy(alpha = 0.7f), tracking = 1.2.sp))
+        }
+    }
+}
+
+/** The live ball. Batter on orange, bowler on black, the rest watch. */
+@Composable
+private fun RoomPlay(m: Map<String, Any?>, who: String, onPick: (Int) -> Unit) {
+    val t = m.rTeams()
+    val bt = m.rInt("batTeam")
+    val batter = Rooms.batter(m)
+    val bowler = Rooms.bowler(m)
+    val role = when (who) { batter -> "bat"; bowler -> "bowl"; else -> "watch" }
+    val ground = if (role == "bat") Orange else Black
+    val ink = if (role == "bat") Black else Paper
+    val limit = m.rInt("limit")
+    val balls = m.rInt("balls")
+    val myPick = if (role == "bat") m.rInt("pickBat") else if (role == "bowl") m.rInt("pickBowl") else 0
+    val thrown = (if (m.rInt("pickBat") > 0) 1 else 0) + (if (m.rInt("pickBowl") > 0) 1 else 0)
+    Column(Modifier.fillMaxSize().background(ground).statusBarsPadding().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 64.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+            Column {
+                BasicText(
+                    when (role) { "bat" -> "YOU ARE BATTING"; "bowl" -> "YOU ARE BOWLING"; else -> "WATCHING" },
+                    style = sans(800, 10.sp, ink.copy(alpha = 0.6f), tracking = 1.4.sp),
+                )
+                BasicText(if (role == "watch") "$batter v $bowler" else if (role == "bat") "v $bowler" else "v $batter", style = sans(900, 28.sp, ink, tracking = (-1.1).sp, line = 28.sp))
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                BasicText("${label(t, bt)} ${m.rInt("runs")}/${m.rInt("wkts")}", style = sans(800, 16.sp, ink, tracking = (-0.4).sp))
+                val left = if (limit > 0) " · ${(limit - balls).coerceAtLeast(0)} LEFT" else ""
+                BasicText("BALL ${balls + 1}$left", style = sans(700, 10.sp, ink.copy(alpha = 0.6f), tracking = 1.sp))
+                if (m.rInt("inn") == 2) BasicText("NEED ${(m.rInt("f_runs") + 1 - m.rInt("runs")).coerceAtLeast(0)}", style = sans(800, 10.sp, ink, tracking = 1.sp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            when {
+                role == "watch" -> BasicText(
+                    if (thrown == 0) "Nobody has thrown." else "$thrown of 2 thrown.",
+                    style = sans(900, 32.sp, ink, tracking = (-1.2).sp),
+                )
+                myPick > 0 -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BasicText("LOCKED", style = sans(900, 40.sp, ink, tracking = (-1.5).sp))
+                    BasicText("Waiting for " + (if (role == "bat") bowler else batter) + ".", style = sans(500, 13.sp, ink.copy(alpha = 0.7f)))
+                }
+                else -> ThrowGrid(ink, if (role == "bat") Black else Orange, Modifier.fillMaxSize(), onPick)
+            }
+        }
+    }
 }
