@@ -21,7 +21,7 @@ private const val TICK = "app.taiga.WIDGET_TICK"
  */
 abstract class TaigaWidget : AppWidgetProvider() {
     /** Fetches and draws. Runs off the main thread. */
-    abstract fun views(ctx: Context): RemoteViews
+    abstract fun views(ctx: Context, compact: Boolean): RemoteViews
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == TICK) {
@@ -42,14 +42,23 @@ abstract class TaigaWidget : AppWidgetProvider() {
         val pending = goAsync()
         thread {
             try {
-                val v = views(app)
-                ids.forEach { manager.updateAppWidget(it, v) }
+                val made = HashMap<Boolean, RemoteViews>()
+                ids.forEach { id ->
+                    // two cells wide or less (under about 180dp) gets the small layout
+                    val w = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+                    val compact = w < 180
+                    manager.updateAppWidget(id, made.getOrPut(compact) { views(app, compact) })
+                }
             } catch (e: Exception) {
                 // no signal or not signed in yet: keep what is showing
             } finally {
                 pending?.finish()
             }
         }
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: android.os.Bundle) {
+        onUpdate(context, manager, intArrayOf(id))
     }
 
     override fun onDisabled(context: Context) {
@@ -70,16 +79,20 @@ abstract class TaigaWidget : AppWidgetProvider() {
 }
 
 class WeatherWidget : TaigaWidget() {
-    override fun views(ctx: Context): RemoteViews {
+    override fun views(ctx: Context, compact: Boolean): RemoteViews {
         val places = Tasks.await(Cloud.placesTask(), 5, TimeUnit.SECONDS).documents
             .mapNotNull { d -> d.data?.let { d.id to Cloud.placeFrom(it) } }.toMap()
         val skies = places.mapNotNull { (n, p) -> Weather.now(p)?.let { n to it } }.toMap()
-        val v = RemoteViews(ctx.packageName, R.layout.widget_weather)
+        val v = RemoteViews(ctx.packageName, if (compact) R.layout.widget_weather_small else R.layout.widget_weather)
         v.setTextViewText(R.id.line, weatherLine(skies))
         v.setTextViewText(
             R.id.temps,
-            ORDER.mapNotNull { n -> skies[n]?.let { "$n ${it.temp}° ${it.word}" } }.chunked(2)
-                .joinToString("\n") { it.joinToString("    ") },
+            if (compact) {
+                ORDER.mapNotNull { n -> skies[n]?.let { "$n ${it.temp}°" } }.chunked(2).joinToString("\n") { it.joinToString("   ") }
+            } else {
+                ORDER.mapNotNull { n -> skies[n]?.let { "$n ${it.temp}° ${it.word}" } }.chunked(2)
+                    .joinToString("\n") { it.joinToString("    ") }
+            },
         )
         v.setOnClickPendingIntent(R.id.root, open(ctx, "weather", 1))
         return v
@@ -87,7 +100,7 @@ class WeatherWidget : TaigaWidget() {
 }
 
 class SketchWidget : TaigaWidget() {
-    override fun views(ctx: Context): RemoteViews {
+    override fun views(ctx: Context, compact: Boolean): RemoteViews {
         val doc = Tasks.await(Cloud.sketchTask(today()), 7, TimeUnit.SECONDS)
         val v = RemoteViews(ctx.packageName, R.layout.widget_sketch)
         v.setImageViewBitmap(R.id.sheet, sketchBitmap(Cloud.strokesFrom(doc.data)))
