@@ -257,7 +257,7 @@ fun GameBody(
             "bingo" -> BingoView(matches)
             "cricket" -> CricketView(matches)
             "pfl" -> PflView()
-            "handc" -> HandView()
+            "handc" -> { HandView(); HandStats(matches) }
             "digit" -> DigitView()
             "duel" -> DuelView(matches)
         }
@@ -269,9 +269,10 @@ fun GameBody(
             onAutoLaunch = when (key) {
                 "pool" -> onAutoPool
                 "ludo" -> onAutoLudo
+                "handc" -> ({ HandLive.open = true })
                 else -> null
             },
-            autoLabel = if (key == "pool") "BLOOB.IO" else "WATCH LUDO",
+            autoLabel = when (key) { "pool" -> "BLOOB.IO"; "handc" -> "PLAY LIVE"; else -> "WATCH LUDO" },
             onOpenLog = onOpenLog,
         )
         Spacer(Modifier.height(96.dp))

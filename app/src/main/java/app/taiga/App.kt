@@ -250,6 +250,7 @@ fun App(sil: Sil, art: Art) {
                 editing = editMatch,
             )
         }
+        if (HandLive.open) HandCricketLive(who, matchRepo) { HandLive.open = false }
         if (pour) {
             PourScreen(who, verified, art) { pour = false }
             NameWall(ORDER)

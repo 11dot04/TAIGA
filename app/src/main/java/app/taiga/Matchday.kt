@@ -54,6 +54,7 @@ import kotlinx.coroutines.launch
 
 /** Who took the day; more than one on a tie. */
 internal fun winnersOf(m: LoggedMatch): List<String> {
+    if (m.source == "live") return m.winner.split("&", ",").map { it.trim() }.filter { it in ORDER }
     m.order.firstOrNull()?.let { return listOf(it) }
     val best = m.scores.values.maxOrNull() ?: 0
     if (best > 0) return ORDER.filter { m.scores[it] == best }
