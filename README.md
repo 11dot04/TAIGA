@@ -30,7 +30,7 @@ three of the four.
 
 ## Getting it
 
-Download the APK from the [latest release](https://github.com/11dot04/TAIGA/releases/latest) and
+Download the APK from the [latest release](https://github.com/theaary198/taiga-releases/releases/latest) and
 allow your browser or file manager to install unknown apps. Android 8 or newer. After that the app
 tells you when there is an update and installs it itself.
 

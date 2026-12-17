@@ -20,12 +20,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /*
- * The built-in updater. The newest GitHub release holds one APK named taiga-<build>.apk, where
+ * The built-in updater. The newest GitHub release in the releases repo holds one APK named taiga-<build>.apk, where
  * <build> is the CI run number, which is also the app's versionCode. A higher number than ours
  * means there is something to install. Releases are made by pushing a v* tag.
  */
 
-private const val LATEST = "https://api.github.com/repos/11dot04/TAIGA/releases/latest"
+// The code lives in a private repo. Release APKs are published to this public one by CI.
+private const val LATEST = "https://api.github.com/repos/theaary198/taiga-releases/releases/latest"
 private val APK_NAME = Regex("""taiga-(\d+)\.apk""")
 
 data class Release(val build: Long, val name: String, val url: String, val size: Long)

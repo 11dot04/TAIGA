@@ -21,8 +21,10 @@ Do it again before committing. The other person may have pushed, and files are s
 through the GitHub web page, so `main` can move at any moment. If the pull is not a fast-forward,
 stop and show your user what differs. Never overwrite, never force-push, never rewrite `main`.
 
-No copy of the repo yet: `git clone https://github.com/11dot04/TAIGA.git` (public, so reading needs
-no access grant).
+No copy of the repo yet: `git clone https://github.com/11dot04/TAIGA.git`. The repo is private, so the
+owner of the Claude account in use has to have connected GitHub and given the Claude GitHub App
+access to it (or added you as a collaborator). Release APKs are published to the public
+`theaary198/taiga-releases` repo by CI; that is what the app updates from.
 
 ## Building and releasing
 
