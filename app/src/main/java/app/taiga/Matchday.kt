@@ -86,6 +86,7 @@ internal fun WinnerPoster(
     side: List<String>,
     number: String,
     unit: String,
+    game: String = "",
     onDown: () -> Unit,
 ) {
     val art = LocalArt.current
@@ -151,7 +152,7 @@ internal fun WinnerPoster(
                 Modifier.offset(x = 18.dp, y = blockTop).size(46.dp).background(Black)
                     .pointerInput(Unit) { detectTapGestures { onDown() } },
                 contentAlignment = Alignment.Center,
-            ) { Arrow(Dir.S, 22.dp, Paper) }
+            ) { if (game in GLYPHS) Glyph(game, 26.dp, Paper) else Arrow(Dir.S, 22.dp, Paper) }
 
             // Label over figures, both turned a quarter and starting at the same end. Together they are
             // exactly as wide as the square. Sized to the room between the square and the foot.
@@ -215,6 +216,7 @@ fun MatchdayScreen(
                     ),
                     number = number.toString().padStart(3, '0'),
                     unit = if (m.game == "ludo") "MATCHDAY" else "SESSION",
+                    game = m.game,
                 ) { scope.launch { scroll.animateScrollTo(posterHeight[0]) } }
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {

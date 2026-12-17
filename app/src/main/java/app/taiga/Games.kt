@@ -384,6 +384,7 @@ private fun SeasonScreen(key: String, n: Int, who: String?, matches: List<Logged
                     ),
                     number = seasonNumber(n),
                     unit = "SEASON",
+                    game = key,
                 ) { scope.launch { scroll.animateScrollTo(posterHeight[0]) } }
             }
             if (key == "ludo") LudoView(who, season) else PoolView(season)

@@ -280,8 +280,10 @@ fun App(sil: Sil, art: Art) {
         )
         }
         // the web view in the pool screen cannot be blurred, and its controls reach the edges
-        if (!bloobPool) EdgeBlur(rootHaze)
-        TopChromeRow()
+        // full-screen play and drawing screens are flat: no edge blur and no page title laid over them
+        val flat = HandLive.open || pour || sketch
+        if (!bloobPool && !flat) EdgeBlur(rootHaze)
+        if (!flat) TopChromeRow()
         if (!bloobPool) {
             val shown = live.filter { it.liveAt(liveClock) && it.by != who }.maxByOrNull { it.updatedAt }
             if (shown != null) {
