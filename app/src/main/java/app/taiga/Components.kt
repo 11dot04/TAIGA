@@ -1,5 +1,7 @@
 package app.taiga
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.composed
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -203,4 +205,21 @@ fun StatusBarFade(scroll: ScrollState, title: String, active: Boolean = true) {
         ) {
         }
     }
+}
+
+
+/** A tap with the app's feel: a small squeeze while the finger is down and a light tick on release. Put it first in the chain so the background squeezes too. */
+fun Modifier.press(key: Any? = Unit, onTap: () -> Unit): Modifier = composed {
+    val haptic = LocalHapticFeedback.current
+    val tap = rememberUpdatedState(onTap)
+    var down by remember { mutableStateOf(false) }
+    val sc by animateFloatAsState(if (down) 0.96f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "press")
+    this
+        .graphicsLayer { scaleX = sc; scaleY = sc }
+        .pointerInput(key) {
+            detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) {
+                haptic.performHapticFeedback(Hx.tick)
+                tap.value()
+            }
+        }
 }

@@ -82,7 +82,8 @@ object Cloud {
     }
 
     fun vote(id: Long, name: String, v: String) {
-        db.collection("plans").document(id.toString()).update(FieldPath.of("votes", name), v)
+        db.collection("plans").document(id.toString())
+            .update(FieldPath.of("votes", name), if (v.isEmpty()) FieldValue.delete() else v)
     }
 
     fun removePlan(id: Long) {

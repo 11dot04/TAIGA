@@ -1,5 +1,6 @@
 package app.taiga
 
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.Brush
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -102,6 +103,7 @@ interface PlanRepo {
     /** Starts listening; returns a function that stops. Callbacks fire right away with current data. */
     fun listen(onPlans: (List<Plan>) -> Unit, onFree: (Map<String, Set<String>>) -> Unit): () -> Unit
     fun add(p: Plan)
+    /** An empty [v] takes your vote back. */
     fun vote(id: Long, v: String)
     fun remove(id: Long)
     fun setFree(days: Set<String>)
@@ -119,7 +121,7 @@ class LocalRepo(ctx: Context, private val who: String) : PlanRepo {
         return { onP = {}; onF = {} }
     }
     override fun add(p: Plan) { plans = listOf(p) + plans; push() }
-    override fun vote(id: Long, v: String) { plans = plans.map { if (it.id == id) Plan(it.id, it.t, it.d, it.votes + (who to v), it.photo) else it }; push() }
+    override fun vote(id: Long, v: String) { plans = plans.map { if (it.id == id) Plan(it.id, it.t, it.d, if (v.isEmpty()) it.votes - who else it.votes + (who to v), it.photo) else it }; push() }
     override fun remove(id: Long) { plans = plans.filter { it.id != id }; push() }
     override fun setFree(days: Set<String>) { store.saveFree(days); onF(mapOf(who to days)) }
 }
@@ -338,17 +340,19 @@ fun PlansScreen(
                                 Modifier.border(1.5.dp, Black).background(if (mine == v) Black else Color.Transparent)
                                     .pointerInput(p.id, who) {
                                         detectTapGestures {
-                                            if (who == null || repo == null) onWho() else repo.vote(p.id, v)
+                                            if (who == null || repo == null) onWho() else repo.vote(p.id, if (mine == v) "" else v)
                                         }
                                     }
                                     .padding(horizontal = 18.dp, vertical = 11.dp),
                             ) { BasicText(l, style = sans(700, 12.sp, if (mine == v) Orange else Black, tracking = 0.8.sp)) }
                         }
                         Spacer(Modifier.weight(1f))
+                        var sure by remember(p.id) { mutableStateOf(false) }
+                        LaunchedEffect(sure) { if (sure) { delay(3000); sure = false } }
                         BasicText(
-                            "REMOVE",
-                            Modifier.pointerInput(p.id) { detectTapGestures { repo?.remove(p.id) } }.padding(8.dp),
-                            style = sans(700, 11.sp, Black.copy(alpha = 0.6f), tracking = 0.8.sp),
+                            if (sure) "SURE? TAP AGAIN" else "REMOVE",
+                            Modifier.pointerInput(p.id) { detectTapGestures { if (sure) repo?.remove(p.id) else sure = true } }.padding(8.dp),
+                            style = sans(700, 11.sp, if (sure) Black else Black.copy(alpha = 0.6f), tracking = 0.8.sp),
                         )
                     }
                 }

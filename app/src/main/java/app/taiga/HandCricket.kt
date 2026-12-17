@@ -217,8 +217,7 @@ private fun LocalLive(who: String?, repo: MatchRepo?, onBack: () -> Unit) {
 @Composable
 private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.then(if (on) Modifier.background(Orange) else Modifier.border(1.5.dp, Paper.copy(alpha = 0.5f)))
-            .pointerInput(label) { detectTapGestures { onClick() } }
+        Modifier.press(label) { onClick() }.then(if (on) Modifier.background(Orange) else Modifier.border(1.5.dp, Paper.copy(alpha = 0.5f)))
             .padding(horizontal = 16.dp, vertical = 11.dp),
     ) { BasicText(label, style = sans(800, 12.sp, if (on) Black else Paper, tracking = 1.sp), maxLines = 1, softWrap = false) }
 }
@@ -315,8 +314,7 @@ private fun Panel(label: String, head: String, big: String, line: String, button
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             buttons.forEachIndexed { i, (text, act) ->
                 Box(
-                    Modifier.then(if (i == 0) Modifier.background(Black) else Modifier.border(1.5.dp, Black))
-                        .pointerInput(text) { detectTapGestures { act() } }
+                    Modifier.press(text) { act() }.then(if (i == 0) Modifier.background(Black) else Modifier.border(1.5.dp, Black))
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) { BasicText(text, style = sans(800, 12.sp, if (i == 0) Orange else Black, tracking = 1.sp), maxLines = 1, softWrap = false) }
             }
@@ -380,8 +378,7 @@ private fun ThrowGrid(ink: Color, sixInk: Color, modifier: Modifier, onPick: (In
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { n ->
                     Box(
-                        Modifier.weight(1f).fillMaxSize().border(1.5.dp, ink.copy(alpha = 0.6f))
-                            .pointerInput(n) { detectTapGestures { onPick(n) } },
+                        Modifier.weight(1f).fillMaxSize().press(n) { onPick(n) }.border(1.5.dp, ink.copy(alpha = 0.6f)),
                     ) {
                         BasicText(
                             "$n", Modifier.align(Alignment.TopStart).padding(8.dp),
@@ -565,8 +562,8 @@ private fun Chooser(who: String?, canOnline: Boolean, onLocal: () -> Unit, onNew
             BasicText("Play live", style = sans(800, 54.sp, Paper, tracking = (-2.4).sp, line = 54.sp))
             Spacer(Modifier.height(24.dp))
             Column(
-                Modifier.fillMaxWidth().background(if (canOnline) Orange else Paper.copy(alpha = 0.15f))
-                    .pointerInput(canOnline) { detectTapGestures { if (canOnline) onNew() } }.padding(18.dp),
+                Modifier.fillMaxWidth().press(canOnline) { if (canOnline) onNew() }.background(if (canOnline) Orange else Paper.copy(alpha = 0.15f))
+                    .padding(18.dp),
             ) {
                 BasicText("ONLINE", style = sans(900, 30.sp, if (canOnline) Black else Paper.copy(alpha = 0.5f), tracking = (-1.2).sp))
                 Spacer(Modifier.height(6.dp))
@@ -577,7 +574,7 @@ private fun Chooser(who: String?, canOnline: Boolean, onLocal: () -> Unit, onNew
                 )
             }
             Spacer(Modifier.height(10.dp))
-            Column(Modifier.fillMaxWidth().border(1.5.dp, Paper.copy(alpha = 0.5f)).pointerInput(Unit) { detectTapGestures { onLocal() } }.padding(18.dp)) {
+            Column(Modifier.fillMaxWidth().press { onLocal() }.border(1.5.dp, Paper.copy(alpha = 0.5f)).padding(18.dp)) {
                 BasicText("SAME PHONE", style = sans(900, 30.sp, Paper, tracking = (-1.2).sp))
                 Spacer(Modifier.height(6.dp))
                 BasicText("Two people face to face over one screen. Bowler on top, upside down.", style = sans(500, 13.sp, Paper.copy(alpha = 0.75f), line = 18.sp))
@@ -594,8 +591,7 @@ private fun Chooser(who: String?, canOnline: Boolean, onLocal: () -> Unit, onNew
                         else -> "PLAYING"
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(bottom = 8.dp).border(1.5.dp, Orange)
-                            .pointerInput(id) { detectTapGestures { onOpen(id) } }.padding(14.dp),
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp).press(id) { onOpen(id) }.border(1.5.dp, Orange).padding(14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
                     ) {
                         BasicText(label(t, 0) + "  v  " + label(t, 1), Modifier.weight(1f), style = sans(800, 15.sp, Paper, tracking = (-0.3).sp))
