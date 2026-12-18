@@ -681,7 +681,9 @@ fun PflView() {
     SeasonSix()
     Sec(Paper) {
         Head("House", "rules", Black, 1)
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(18.dp))
+        PenDiagram()
+        Spacer(Modifier.height(10.dp))
         listOf(
             "No tampering with a pen’s internal ballast.",
             "A heavy pen that flies off a thin one has lost. No protests.",
