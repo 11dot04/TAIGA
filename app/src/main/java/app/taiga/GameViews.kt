@@ -233,7 +233,7 @@ fun StatTable(cols: List<String>, rows: List<Pair<String, List<String>>>, ink: C
 // ───────── Ludo ─────────
 
 @Composable
-fun LudoView(who: String?, season: GameSeason) {
+fun LudoView(who: String?, season: GameSeason, onPlay: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val first = season.n == 1
     // Season 01 is the built-in record; later ones start from nothing
@@ -247,6 +247,10 @@ fun LudoView(who: String?, season: GameSeason) {
         Sec(Black) {
             Head("Season", seasonNumber(season.n), Paper)
             Spacer(Modifier.height(12.dp))
+            if (onPlay != null) {
+                PlayLudoAction(onPlay)
+                Spacer(Modifier.height(14.dp))
+            }
             Body("No matchdays yet. Everyone is on nought.", Paper)
         }
         return
@@ -261,6 +265,10 @@ fun LudoView(who: String?, season: GameSeason) {
     Sec(Black) {
         Head("Season", seasonNumber(season.n), Paper)
         Spacer(Modifier.height(12.dp))
+        if (onPlay != null) {
+            PlayLudoAction(onPlay)
+            Spacer(Modifier.height(14.dp))
+        }
         Body("${ludo.md.size} ${if (ludo.md.size == 1) "matchday" else "matchdays"} on the board. ARYR ${pts["ARYR"]}, NIKK ${pts["NIKK"]}, ARYK ${pts["ARYK"]}, AYUR ${pts["AYUR"]}.", Paper)
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth()) {
@@ -354,6 +362,13 @@ fun LudoView(who: String?, season: GameSeason) {
             "Last place" to STAND.map { n -> ludo.res.getValue(n).count { it == 4 }.toString() },
         )
         StatTable(STAND, rows, Black)
+    }
+}
+
+@Composable
+private fun PlayLudoAction(onPlay: () -> Unit) {
+    Box(Modifier.fillMaxWidth().background(Orange).press("play-ludo", onPlay).padding(horizontal = 16.dp, vertical = 13.dp)) {
+        BasicText("PLAY LUDO · SAME PHONE", style = sans(800, 12.sp, Black, tracking = 0.8.sp))
     }
 }
 
