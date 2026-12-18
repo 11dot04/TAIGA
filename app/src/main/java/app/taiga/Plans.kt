@@ -263,7 +263,8 @@ fun PlansScreen(
                             Modifier.weight(1f)
                                 .border(1.5.dp, if (on) Orange else Dim)
                                 .background(if (on) Orange else Color.Transparent)
-                                .pointerInput(key) {
+                                // keyed on the set too, or the tap works from a stale copy of it and undoes other days
+                                .pointerInput(key, free, repo != null) {
                                     detectTapGestures {
                                         if (repo == null) { onWho(); return@detectTapGestures }
                                         val nf = if (key in free) free - key else free + key
@@ -338,7 +339,7 @@ fun PlansScreen(
                         listOf("in" to "I’M IN", "out" to "CAN’T").forEach { (v, l) ->
                             Box(
                                 Modifier.border(1.5.dp, Black).background(if (mine == v) Black else Color.Transparent)
-                                    .pointerInput(p.id, who) {
+                                    .pointerInput(p.id, who, mine) {
                                         detectTapGestures {
                                             if (who == null || repo == null) onWho() else repo.vote(p.id, if (mine == v) "" else v)
                                         }
@@ -351,7 +352,7 @@ fun PlansScreen(
                         LaunchedEffect(sure) { if (sure) { delay(3000); sure = false } }
                         BasicText(
                             if (sure) "SURE? TAP AGAIN" else "REMOVE",
-                            Modifier.pointerInput(p.id) { detectTapGestures { if (sure) repo?.remove(p.id) else sure = true } }.padding(8.dp),
+                            Modifier.pointerInput(p.id, sure) { detectTapGestures { if (sure) repo?.remove(p.id) else sure = true } }.padding(8.dp),
                             style = sans(700, 11.sp, if (sure) Black else Black.copy(alpha = 0.6f), tracking = 0.8.sp),
                         )
                     }
