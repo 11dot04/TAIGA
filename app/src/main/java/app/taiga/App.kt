@@ -71,6 +71,14 @@ fun App(sil: Sil, art: Art) {
     var profile by remember { mutableStateOf<String?>(null) }
     var profileFrom by remember { mutableStateOf(Offset.Zero) }
     var swiped by remember { mutableStateOf(false) }
+    // A new install gets the tour. An older install gets every release since the last version it saw.
+    val curVer = remember { Updater.versionName(ctx) }
+    var tour by remember { mutableStateOf(prefs.getString("seenVer", null) == null && prefs.getString("who", null) == null) }
+    var news by remember {
+        val seen = prefs.getString("seenVer", null) ?: if (prefs.getString("who", null) != null) "0.9.0" else null
+        mutableStateOf(if (seen == null) emptyList() else News.since(ctx, seen, curVer))
+    }
+    LaunchedEffect(tour, news) { if (!tour && news.isEmpty() && curVer.firstOrNull()?.isDigit() == true) prefs.edit().putString("seenVer", curVer).apply() }
     var who by remember { mutableStateOf(prefs.getString("who", null)) }
     var picking by remember { mutableStateOf(false) }
     val cloud = remember { Cloud.available(ctx) }
@@ -187,6 +195,7 @@ fun App(sil: Sil, art: Art) {
                         onAbout = { about = true },
                         onPlaylist = { playlist = true },
                         onH2H = { h2h = true },
+                        onPlay = { HandLive.open = true },
                     )
                     1 -> GamesScreen(
                         who = who,
@@ -250,7 +259,10 @@ fun App(sil: Sil, art: Art) {
                 onHold = { game = null; wipe = false; deck = it },
             ) { game = null }
         }
-        if (about) AboutScreen { about = false }
+        if (about) AboutScreen(
+            onTour = { about = false; tour = true },
+            onNews = { about = false; news = News.all(ctx).take(3) },
+        ) { about = false }
         if (playlist) PlaylistScreen { playlist = false }
         if (chain) ChainScreen { chain = false }
         if (h2h) HeadToHeadScreen(matches = matches) { h2h = false }
@@ -292,6 +304,8 @@ fun App(sil: Sil, art: Art) {
             }
         }
         if (sketch) SketchScreen(who, verified) { sketch = false }
+        if (tour) TourScreen { tour = false }
+        else if (news.isNotEmpty()) WhatsNewScreen(news) { news = emptyList() }
         if (picking) WhoDialog(
             current = who,
             cloud = cloud,
@@ -316,6 +330,10 @@ fun App(sil: Sil, art: Art) {
         // Home draws its own header, and the blur would smear its text
         if (!bloobPool && !flat && tab != 0) EdgeBlur(rootHaze)
         if (!flat) TopChromeRow()
+        RoomInviteStrip(who, verified, hidden = HandLive.open || tour || news.isNotEmpty()) { id ->
+            HandLive.target = id
+            HandLive.open = true
+        }
         if (!bloobPool) {
             val shown = live.filter { it.liveAt(liveClock) && it.by != who }.maxByOrNull { it.updatedAt }
             if (shown != null) {

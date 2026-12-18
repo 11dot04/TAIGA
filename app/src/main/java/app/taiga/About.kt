@@ -82,7 +82,7 @@ private fun Prose(text: String) {
 }
 
 @Composable
-fun AboutScreen(onBack: () -> Unit) {
+fun AboutScreen(onTour: () -> Unit = {}, onNews: () -> Unit = {}, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val ctx = LocalContext.current
     val a = remember { Animatable(0f) }
@@ -147,6 +147,40 @@ fun AboutScreen(onBack: () -> Unit) {
                         Tiny("VERSION ${Updater.versionName(ctx)}")
                         Spacer(Modifier.height(6.dp))
                         BasicText(updateLine(Updater.state), style = sans(800, 12.sp, Black, tracking = 0.2.sp, line = 15.sp))
+                    }
+                },
+            )
+            GridRow(
+                300.dp,
+                1f to { Tiny("(G)") },
+                2f to {
+                    Column {
+                        Tiny("EVERY SCREEN", strong = true)
+                        Spacer(Modifier.height(8.dp))
+                        IndexLine("HOME", "STORIES, THE FOUR, PLAY")
+                        IndexLine("GAMES", "EACH GAME, ITS LOG")
+                        IndexLine("HAND CRICKET", "GAMES, OR PLAY ON HOME")
+                        IndexLine("PLANS", "FREE DAYS, PITCHES, VOTES")
+                        IndexLine("TICKETS", "PLANS, NEXT UP")
+                        IndexLine("MUSEUM", "EVERYTHING ELSE")
+                        IndexLine("THE POUR", "MUSEUM, ROOM 1")
+                        IndexLine("THE SHELF", "MUSEUM, ROOM 3")
+                        IndexLine("HEAD TO HEAD", "MUSEUM, ROOM 4")
+                        IndexLine("THE CHAIN", "MUSEUM, ROOM 5")
+                        IndexLine("THE PLAYLIST", "MUSEUM, ROOM 6")
+                        IndexLine("FOR REAL", "MUSEUM, ROOM 7")
+                        IndexLine("PROFILES", "TAP A FACE, SWIPE ON")
+                    }
+                },
+            )
+            GridRow(
+                64.dp,
+                1f to { Tiny("(H)") },
+                2f to {
+                    Column {
+                        BasicText("TAKE THE TOUR AGAIN", Modifier.press("tour") { onTour() }, style = sans(800, 12.sp, Black, tracking = 0.2.sp, line = 15.sp))
+                        Spacer(Modifier.height(10.dp))
+                        BasicText("WHAT’S NEW", Modifier.press("news") { onNews() }, style = sans(800, 12.sp, Black, tracking = 0.2.sp, line = 15.sp))
                     }
                 },
             )

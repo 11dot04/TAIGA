@@ -261,7 +261,11 @@ fun GameBody(
             "bingo" -> BingoView(matches)
             "cricket" -> CricketView(matches)
             "pfl" -> PflView()
-            "handc" -> { HandView(); HandStats(matches) }
+            "handc" -> {
+                PlayTile(Modifier.padding(horizontal = 18.dp), "handc") { HandLive.open = true }
+                Spacer(Modifier.height(24.dp))
+                HandView(); HandStats(matches)
+            }
             "digit" -> DigitView()
             "duel" -> DuelView(matches)
         }

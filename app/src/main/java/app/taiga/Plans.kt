@@ -219,7 +219,7 @@ fun PlansScreen(
             val next = plans.filter { it.d.isNotEmpty() && it.d >= today() }.minByOrNull { it.d } ?: plans.firstOrNull()
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 26.dp)
-                    .pointerInput(Unit) { detectTapGestures { onTickets() } },
+                    .pointerInput(Unit) { detectTapGestures { Fresh.mark(ctx, "tickets"); onTickets() } },
             ) {
                 Spacer(Modifier.fillMaxWidth().height(2.dp).background(Black))
                 Spacer(Modifier.height(12.dp))
@@ -234,7 +234,11 @@ fun PlansScreen(
                     )
                 }
                 Spacer(Modifier.height(14.dp))
-                ArrowLabel("TICKETS", Dir.NE, sans(800, 11.sp, Black, tracking = 1.2.sp), Black, 22.dp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ArrowLabel("TICKETS", Dir.NE, sans(800, 11.sp, Black, tracking = 1.2.sp), Black, 22.dp)
+                    Spacer(Modifier.width(10.dp))
+                    NewTag("tickets", onOrange = true)
+                }
             }
         }
 

@@ -91,6 +91,7 @@ fun HomeScreen(
     onAbout: () -> Unit = {},
     onPlaylist: () -> Unit = {},
     onH2H: () -> Unit = {},
+    onPlay: () -> Unit = {},
 ) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -196,6 +197,7 @@ fun HomeScreen(
                 }
             }
             Highlights(seen, onStory)
+            PlayTile(Modifier.padding(horizontal = 18.dp, vertical = 20.dp), "home", onPlay)
             DiceSection(onPitch)
             ForRealFeature(onForReal)
             Wall()

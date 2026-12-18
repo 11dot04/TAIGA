@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
@@ -18,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +45,7 @@ private val ROOMS = listOf(
 @Composable
 fun MuseumScreen(active: Boolean, onOpen: (String) -> Unit) {
     val haptic = LocalHapticFeedback.current
+    val ctx = LocalContext.current
     Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding().verticalScroll(rememberScrollState())) {
         Poster(listOf("THE", "MUSEUM"), Black, setOf(1))
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 26.dp), verticalAlignment = Alignment.Bottom) {
@@ -54,7 +57,7 @@ fun MuseumScreen(active: Boolean, onOpen: (String) -> Unit) {
             val ink: Color = if (bg == Paper || bg == Orange) Black else Paper
             Column(
                 Modifier.fillMaxWidth().background(bg)
-                    .pointerInput(r.key) { detectTapGestures { haptic.performHapticFeedback(Hx.open); onOpen(r.key) } }
+                    .pointerInput(r.key) { detectTapGestures { haptic.performHapticFeedback(Hx.open); Fresh.mark(ctx, r.key); onOpen(r.key) } }
                     .padding(horizontal = 18.dp, vertical = 26.dp),
             ) {
                 if (bg == Paper) {
@@ -66,7 +69,10 @@ fun MuseumScreen(active: Boolean, onOpen: (String) -> Unit) {
                     Arrow(Dir.NE, 26.dp, if (bg == Black) Orange else ink)
                 }
                 Spacer(Modifier.height(8.dp))
-                BasicText(r.title, style = sans(800, 40.sp, ink, tracking = (-1.8).sp, line = 38.sp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(r.title, style = sans(800, 40.sp, ink, tracking = (-1.8).sp, line = 38.sp))
+                    if (r.key == "chain") { Spacer(Modifier.width(10.dp)); NewTag("chain", onOrange = bg == Orange) }
+                }
                 Spacer(Modifier.height(10.dp))
                 BasicText(r.line, style = sans(400, 14.sp, ink.copy(alpha = 0.78f), tracking = (-0.1).sp, line = 19.sp))
             }

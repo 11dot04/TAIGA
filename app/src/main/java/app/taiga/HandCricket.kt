@@ -47,7 +47,12 @@ import kotlinx.coroutines.delay
 import kotlin.random.Random
 
 /** Whether the live hand cricket screen is open. */
-object HandLive { var open by mutableStateOf(false) }
+object HandLive {
+    var open by mutableStateOf(false)
+
+    /** A room to open straight away (from the invite strip), instead of the first screen. */
+    var target: String? = null
+}
 
 private enum class Phase { PLAY, REVEAL, BREAK, RESULT }
 
@@ -307,7 +312,7 @@ private fun Setup(who: String?, limit: Int, onLimit: (Int) -> Unit, onStart: (Li
 
 /** A full-screen card between phases: a small label, a headline, a big figure and a line, with its buttons. */
 @Composable
-private fun Panel(label: String, head: String, big: String, line: String, buttons: List<Pair<String, () -> Unit>>) {
+private fun Panel(label: String, head: String, big: String, line: String, buttons: List<Pair<String, () -> Unit>>, foot: String? = null) {
     Column(Modifier.fillMaxSize().background(Orange).statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp, vertical = 28.dp)) {
         BasicText(label, style = sans(800, 11.sp, Black, tracking = 1.4.sp))
         Spacer(Modifier.height(10.dp))
@@ -316,6 +321,12 @@ private fun Panel(label: String, head: String, big: String, line: String, button
         BasicText(big, style = sans(900, 80.sp, Black, tracking = (-4).sp, line = 76.sp))
         Spacer(Modifier.height(8.dp))
         BasicText(line, style = sans(600, 14.sp, Black, line = 19.sp))
+        if (foot != null) {
+            Spacer(Modifier.height(18.dp))
+            BasicText("HOW IT PLAYS", style = sans(800, 10.sp, Black, tracking = 1.4.sp))
+            Spacer(Modifier.height(6.dp))
+            BasicText(foot, style = sans(500, 12.sp, Black.copy(alpha = 0.8f), line = 16.sp))
+        }
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             buttons.forEachIndexed { i, (text, act) ->
@@ -410,7 +421,7 @@ fun HandStats(matches: List<LoggedMatch>) {
         Head("Live", "stats", Black)
         Spacer(Modifier.height(10.dp))
         if (live.isEmpty()) {
-            Para("Nothing played live yet. Press PLAY LIVE under the match log.", Black)
+            Para("Nothing played live yet. Press PLAY LIVE at the top of this page.", Black)
             return@Sec
         }
         Para("${live.size} match" + (if (live.size == 1) "" else "es") + " played face to face.", Black)
@@ -463,8 +474,8 @@ private fun Para(text: String, ink: Color) {
 // hiding is done by the screens, which is fine between friends.
 
 private fun Map<String, Any?>.rInt(k: String) = (this[k] as? Number)?.toInt() ?: 0
-private fun Map<String, Any?>.rStr(k: String) = this[k] as? String ?: ""
-private fun Map<String, Any?>.rNames(k: String): List<String> = (this[k] as? List<*>)?.map { it.toString() } ?: emptyList()
+internal fun Map<String, Any?>.rStr(k: String) = this[k] as? String ?: ""
+internal fun Map<String, Any?>.rNames(k: String): List<String> = (this[k] as? List<*>)?.map { it.toString() } ?: emptyList()
 private fun Map<String, Any?>.rTeams() = listOf(rNames("t0"), rNames("t1"))
 
 private object Rooms {
@@ -543,8 +554,10 @@ private object Rooms {
 fun HandCricketLive(who: String?, repo: MatchRepo?, verified: Boolean, onBack: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val canOnline = who != null && who in ORDER && verified && Cloud.available(ctx)
-    var mode by remember { mutableStateOf("") }
-    var openId by remember { mutableStateOf("") }
+    val first = remember { HandLive.target }
+    var mode by remember { mutableStateOf(if (first != null) "room" else "") }
+    var openId by remember { mutableStateOf(first ?: "") }
+    LaunchedEffect(Unit) { HandLive.target = null }
     when (mode) {
         "local" -> LocalLive(who, repo) { mode = "" }
         "new" -> OnlineSetup(who ?: "", onCreate = { id, room -> Cloud.createRoom(id, room); openId = id; mode = "room" }) { mode = "" }
@@ -585,6 +598,8 @@ private fun Chooser(who: String?, canOnline: Boolean, onLocal: () -> Unit, onNew
                 Spacer(Modifier.height(6.dp))
                 BasicText("Two people face to face over one screen. Bowler on top, upside down.", style = sans(500, 13.sp, Paper.copy(alpha = 0.75f), line = 18.sp))
             }
+            Spacer(Modifier.height(10.dp))
+            HowItPlays()
             if (mine.isNotEmpty()) {
                 Spacer(Modifier.height(28.dp))
                 BasicText("OPEN ROOMS", style = sans(800, 10.sp, Paper.copy(alpha = 0.55f), tracking = 1.4.sp))
@@ -729,6 +744,7 @@ private fun OnlineRoom(id: String, who: String, repo: MatchRepo?, onBack: () -> 
                             if (who !in joined && who in (t[0] + t[1])) add("JOIN" to { Cloud.roomUpdate(id, { Rooms.join(it, who) }) })
                             add("BACK" to onBack)
                         },
+                        foot = RULES_TEXT,
                     )
                 }
                 "break" -> {
