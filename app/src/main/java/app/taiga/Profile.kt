@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -88,7 +89,7 @@ import kotlin.random.Random
  */
 @Composable
 fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatch> = emptyList(), me: String? = null,
-    arrivedBySwipe: Boolean = false, onSwipe: (Int, Offset) -> Unit = { _, _ -> }, onBack: () -> Unit,
+    arrivedBySwipe: Boolean = false, arrival: Float = 0f, onSwipe: (Float) -> Unit = { }, onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val p0 = PROFILES.getValue(name)
@@ -119,6 +120,7 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
     LaunchedEffect(Unit) { if (!arrivedBySwipe) reveal.animateTo(1f, tween(260)) }
     // On a swipe the portrait's dots scatter outward, then the next person's gather in the same place
     val leave = remember { Animatable(0f) }
+    var kick by remember { mutableFloatStateOf(0f) }   // signed: which way, and how hard the flick was
     val swipeScope = rememberCoroutineScope()
     // the look picker has a strip you drag sideways; that must not be read as a swipe to the next person
     var looking by remember { mutableStateOf(false) }
@@ -135,20 +137,27 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
                         var dx = 0f
                         var dy = 0f
                         var last = down.position
+                        var lastT = down.uptimeMillis
+                        var vx = 0f   // px per second, smoothed over the last few moves
                         while (true) {
                             val e = awaitPointerEvent(PointerEventPass.Initial)
                             val c = e.changes.firstOrNull() ?: break
+                            val dt = (c.uptimeMillis - lastT).coerceAtLeast(1L) / 1000f
+                            vx = vx * 0.6f + ((c.position.x - last.x) / dt) * 0.4f
+                            lastT = c.uptimeMillis
                             dx += c.position.x - last.x
                             dy += c.position.y - last.y
                             last = c.position
                             if (!c.pressed) {
                                 if (!looking && abs(dx) > need && abs(dx) > abs(dy) * 2.5f) {
                                     if (leave.value == 0f) {
-                                        val d = if (dx < 0) 1 else -1
-                                        val centre = Offset(size.width / 2f, size.height / 2f)
+                                        // a harder flick sends the dots further
+                                        val power = (abs(vx) / 2600f).coerceIn(0.45f, 1.7f)
+                                        val signed = if (dx < 0) -power else power
+                                        kick = signed
                                         swipeScope.launch {
-                                            leave.animateTo(1f, tween(260))
-                                            onSwipe(d, centre)
+                                            leave.animateTo(1f, tween((230 + 140 / power).toInt()))
+                                            onSwipe(signed)
                                         }
                                     }
                                 }
@@ -160,7 +169,7 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
             },
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            Hero(name, p, art, from, g) { leave.value }
+            Hero(name, p, art, from, g, arrival, { leave.value }) { kick }
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val days = remember(name, matches) { daysOf(ctx, name, matches) }
             Cabinet(shelves)
@@ -223,7 +232,10 @@ private fun heroGeo(d: Density, w: Float, h: Float, topInset: Float, navInset: F
  * very slightly worn, after the robin halftone poster.
  */
 @Composable
-private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo, leave: () -> Float = { 0f }) {
+private fun Hero(
+    name: String, p: Profile, art: Art, from: Offset, g: HeroGeo,
+    arrival: Float = 0f, leave: () -> Float = { 0f }, kick: () -> Float = { 0f },
+) {
     // A person who has uploaded a photo gets their own look; everyone else keeps the stock portrait.
     // Halftone feeds the same dot animation; every other look is a finished picture that fades in.
     val av = LocalAvatars.current[name]
@@ -254,7 +266,7 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo, l
                 snapshotFlow { t.value }.first { it >= 0.9f }
                 haptic.performHapticFeedback(Hx.land)              // and land
             }
-            t.animateTo(1f, tween(1800, easing = LinearEasing))
+            t.animateTo(1f, tween(if (arrival != 0f) 1300 else 1800, easing = LinearEasing))
         }
     }
 
@@ -328,7 +340,7 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo, l
         }
 
         // Delay and start position depend on where the flight begins
-        val start = remember(name, dots, origin, wPx, topPx) {
+        val start = remember(name, dots, origin, wPx, topPx, arrival) {
             val k = wPx / Art.PW
             val ox = origin.x / k
             val oy = (origin.y - topPx) / k
@@ -341,9 +353,17 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo, l
                 for (i in 0 until n) {
                     val dx = dots[i * 3] - ox; val dy = dots[i * 3 + 1] - oy
                     val dist = kotlin.math.sqrt(dx * dx + dy * dy)
-                    s[i * 3] = ox + (noise[i * 4] - 0.5f) * 26f
-                    s[i * 3 + 1] = oy + (noise[i * 4 + 1] - 0.5f) * 26f
-                    s[i * 3 + 2] = (dist / far) * 0.42f + noise[i * 4 + 2] * 0.1f
+                    if (arrival != 0f) {
+                        // came in by a swipe: start where the last person's dots flew to, and gather from there
+                        val dir = if (arrival > 0f) 1f else -1f
+                        s[i * 3] = dots[i * 3] + dir * abs(arrival) * 520f * (0.6f + 0.8f * noise[i * 4])
+                        s[i * 3 + 1] = dots[i * 3 + 1] + (noise[i * 4 + 1] - 0.5f) * 70f
+                        s[i * 3 + 2] = noise[i * 4 + 2] * 0.3f
+                    } else {
+                        s[i * 3] = ox + (noise[i * 4] - 0.5f) * 26f
+                        s[i * 3 + 1] = oy + (noise[i * 4 + 1] - 0.5f) * 26f
+                        s[i * 3 + 2] = (dist / far) * 0.42f + noise[i * 4 + 2] * 0.1f
+                    }
                 }
             }
         }
@@ -392,10 +412,12 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo, l
                     val y = (sy + dy * e + (dx / len) * swing + off[i * 2 + 1]) * k
                     val r = dots[i * 3 + 2] * k * (0.25f + 0.75f * e)
                     if (lv > 0f) {
-                        // leaving: every dot drifts away from the middle of the portrait and fades
-                        val ax = x - size.width / 2f; val ay = y - (Art.PH * k) / 2f
-                        val push = lv * lv * (0.9f + noise[i * 4 + 2])
-                        drawCircle(Black.copy(alpha = (0.2f + 0.8f * e) * (1f - lv)), r, Offset(x + ax * push, y + ay * push))
+                        // leaving: the dots fly off the way the swipe went, further for a harder flick, each at its own pace
+                        val kk = kick()
+                        val dir = if (kk > 0f) 1f else -1f
+                        val fly = lv * lv * abs(kk) * 520f * (0.6f + 0.8f * noise[i * 4]) * k
+                        val rise = (noise[i * 4 + 1] - 0.5f) * 70f * lv * k
+                        drawCircle(Black.copy(alpha = (0.2f + 0.8f * e) * (1f - lv * lv)), r, Offset(x + dir * fly, y + rise))
                     } else drawCircle(Black.copy(alpha = (0.2f + 0.8f * e)), r, Offset(x, y))
                 }
             }

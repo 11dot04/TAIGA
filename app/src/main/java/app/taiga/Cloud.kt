@@ -246,15 +246,17 @@ object Cloud {
         return { r.remove() }
     }
 
-    fun setAvatar(name: String, img: String, mask: String?, style: PhotoStyle) {
+    /** [onDone] gets null when the save went through, or the reason it did not. */
+    fun setAvatar(name: String, img: String, mask: String?, style: PhotoStyle, onDone: (String?) -> Unit = {}) {
         val doc = mutableMapOf<String, Any>("img" to img, "style" to style.id, "at" to System.currentTimeMillis())
         if (mask != null) doc["mask"] = mask
-        db.collection("avatars").document(name).set(doc)
+        db.collection("avatars").document(name).set(doc).addOnCompleteListener { onDone(if (it.isSuccessful) null else (it.exception?.message ?: "unknown")) }
     }
 
     /** Add the subject mask to a photo saved without one. */
-    fun setAvatarMask(name: String, mask: String) {
+    fun setAvatarMask(name: String, mask: String, onDone: (String?) -> Unit = {}) {
         db.collection("avatars").document(name).update(mapOf("mask" to mask))
+            .addOnCompleteListener { onDone(if (it.isSuccessful) null else (it.exception?.message ?: "unknown")) }
     }
 
     /** Only the look changes; the photo stays as it is. */

@@ -36,6 +36,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -71,6 +72,7 @@ fun App(sil: Sil, art: Art) {
     var profile by remember { mutableStateOf<String?>(null) }
     var profileFrom by remember { mutableStateOf(Offset.Zero) }
     var swiped by remember { mutableStateOf(false) }
+    var kickIn by remember { mutableFloatStateOf(0f) }
     // A new install gets the tour. An older install gets every release since the last version it saw.
     val curVer = remember { Updater.versionName(ctx) }
     var tour by remember { mutableStateOf(prefs.getString("seenVer", null) == null && prefs.getString("who", null) == null) }
@@ -293,14 +295,16 @@ fun App(sil: Sil, art: Art) {
         profile?.let { n ->
             key(n) {
                 ProfileScreen(
-                    n, art, profileFrom, matches, me = if (verified) who else null, arrivedBySwipe = swiped,
-                    onSwipe = { d, centre ->
+                    n, art, profileFrom, matches, me = if (verified) who else null,
+                    arrivedBySwipe = swiped, arrival = kickIn,
+                    onSwipe = { kick ->
+                        val d = if (kick < 0f) 1 else -1
                         val next = ORDER[(ORDER.indexOf(n) + d + ORDER.size) % ORDER.size]
-                        profileFrom = centre
+                        kickIn = kick
                         swiped = true
                         profile = next
                     },
-                ) { profile = null; swiped = false }
+                ) { profile = null; swiped = false; kickIn = 0f }
             }
         }
         if (sketch) SketchScreen(who, verified) { sketch = false }

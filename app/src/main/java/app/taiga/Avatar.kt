@@ -165,6 +165,9 @@ object Avatars {
     /** Everyone is halftone for now. The other looks stay in the code, but nobody can pick them. */
     val LOOK = PhotoStyle.HALFTONE
 
+    /** Photos whose cut-out has been tried this run. */
+    val tried = HashSet<Int>()
+
     private const val SAVE_W = 600
     private const val SAVE_H = 750
 
@@ -287,11 +290,14 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
 
     // A photo uploaded before the background could be cut out gets its mask the first time this opens.
     var cutting by remember { mutableStateOf(false) }
-    LaunchedEffect(mine) {
-        if (mine != null && !mine.hasMask && Cloud.available(ctx)) {
+    var note by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(mine?.doc?.img) {
+        // once per photo and per run of the app: when the cut-out fails or does not save, trying again only loops
+        if (mine != null && !mine.hasMask && Cloud.available(ctx) && Avatars.tried.add(mine.doc.img.hashCode())) {
             cutting = true
             val m = withContext(Dispatchers.Default) { Avatars.cutOut(mine.forCutting()) }
-            if (m != null) Cloud.setAvatarMask(name, m)
+            if (m == null) note = "No person was found to cut out, so the photo shows whole."
+            else Cloud.setAvatarMask(name, m) { err -> if (err != null) note = "The cut-out would not save: $err" }
             cutting = false
         }
     }
@@ -303,8 +309,12 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
         scope.launch(Dispatchers.Default) {
             val p = Avatars.prepare(ctx, uri)
             withContext(Dispatchers.Main) {
-                if (p != null && Cloud.available(ctx)) Cloud.setAvatar(name, p.img, p.mask, chosen)
-                busy = false
+                if (p != null && Cloud.available(ctx)) {
+                    Cloud.setAvatar(name, p.img, p.mask, chosen) { err ->
+                        busy = false
+                        note = if (err != null) "The photo would not save: $err" else null
+                    }
+                } else busy = false
                 failed = p == null
             }
         }
@@ -353,6 +363,10 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
             if (cutting) {
                 Spacer(Modifier.height(10.dp))
                 BasicText("Cutting out the background.", style = sans(500, 13.sp, Paper.copy(alpha = 0.6f)))
+            }
+            note?.let {
+                Spacer(Modifier.height(10.dp))
+                BasicText(it, style = sans(600, 13.sp, Orange))
             }
             if (failed) {
                 Spacer(Modifier.height(10.dp))
