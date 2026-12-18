@@ -70,7 +70,7 @@ fun App(sil: Sil, art: Art) {
     var story by remember { mutableStateOf<String?>(null) }
     var profile by remember { mutableStateOf<String?>(null) }
     var profileFrom by remember { mutableStateOf(Offset.Zero) }
-    var swapWall by remember { mutableStateOf<String?>(null) }
+    var swiped by remember { mutableStateOf(false) }
     var who by remember { mutableStateOf(prefs.getString("who", null)) }
     var picking by remember { mutableStateOf(false) }
     val cloud = remember { Cloud.available(ctx) }
@@ -87,7 +87,7 @@ fun App(sil: Sil, art: Art) {
             val old = avatars
             avatars = docs.mapNotNull { (n, d) ->
                 val prev = old[n]
-                if (prev != null && prev.doc.img == d.img && prev.doc.mask == d.mask) { prev.style = d.style; n to prev }
+                if (prev != null && prev.doc.img == d.img && prev.doc.mask == d.mask) { n to prev }
                 else AvatarArt.from(n, d)?.let { n to it }
             }.toMap()
         } else null
@@ -281,18 +281,16 @@ fun App(sil: Sil, art: Art) {
         profile?.let { n ->
             key(n) {
                 ProfileScreen(
-                    n, art, profileFrom, matches, me = if (verified) who else null,
+                    n, art, profileFrom, matches, me = if (verified) who else null, arrivedBySwipe = swiped,
                     onSwipe = { d, centre ->
                         val next = ORDER[(ORDER.indexOf(n) + d + ORDER.size) % ORDER.size]
                         profileFrom = centre
-                        swapWall = next
+                        swiped = true
                         profile = next
                     },
-                ) { profile = null; swapWall = null }
+                ) { profile = null; swiped = false }
             }
         }
-        // a swipe between profiles crosses the name wall, so the change reads as a move to the next person
-        swapWall?.let { w -> key(w) { NameWall(listOf(w)) } }
         if (sketch) SketchScreen(who, verified) { sketch = false }
         if (picking) WhoDialog(
             current = who,

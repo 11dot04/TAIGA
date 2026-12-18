@@ -83,8 +83,8 @@ class AvatarDoc(val img: String, val style: PhotoStyle, val at: Long, val mask: 
  * switching back to one you have already seen is instant.
  */
 class AvatarArt(val name: String, val doc: AvatarDoc, private val full: Bitmap) {
-    /** The look picked now. Observable, so the picture changes the moment it is chosen. */
-    var style by mutableStateOf(doc.style)
+    /** The look in use. Fixed to halftone: whatever a saved photo says, nobody picks their own. */
+    val style: PhotoStyle get() = Avatars.LOOK
     private val cut: Cutout.Mask? = Cutout.decode(doc.mask)
     private val looks = HashMap<String, ImageBitmap>()
     private val masks = HashMap<Int, FloatArray>()
@@ -162,6 +162,9 @@ val LocalAvatars = compositionLocalOf<Map<String, AvatarArt>> { emptyMap() }
 
 /** Turning a picked photo into the small JPEG that gets saved. */
 object Avatars {
+    /** Everyone is halftone for now. The other looks stay in the code, but nobody can pick them. */
+    val LOOK = PhotoStyle.HALFTONE
+
     private const val SAVE_W = 600
     private const val SAVE_H = 750
 
@@ -279,7 +282,7 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    var chosen by remember(mine) { mutableStateOf(mine?.style ?: PhotoStyle.HALFTONE) }
+    val chosen = Avatars.LOOK
     val scope = rememberCoroutineScope()
 
     // A photo uploaded before the background could be cut out gets its mask the first time this opens.
@@ -317,7 +320,7 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
             }
             Spacer(Modifier.height(14.dp))
             BasicText(
-                if (mine == null) "Pick a photo and every look below is made from it." else "Tap a look. It is saved as you tap.",
+                if (mine == null) "Pick a photo. It is cut out and set in halftone." else "This is how you show up. Change the photo any time.",
                 style = sans(500, 15.sp, Paper.copy(alpha = 0.8f), line = 21.sp),
             )
             Spacer(Modifier.height(18.dp))
@@ -339,34 +342,6 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
                                 big, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
                                 filterQuality = FilterQuality.Low,
                             )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PhotoStyle.entries.forEach { s ->
-                        val thumb = rememberLook(mine, s, SHEET_W, SHEET_H)   // the same render as the big one, so the thumbnails are never mush
-                        val on = s == chosen
-                        Column(
-                            Modifier.pointerInput(s, mine) {
-                                detectTapGestures {
-                                    haptic.performHapticFeedback(Hx.tick)
-                                    chosen = s
-                                    if (Cloud.available(ctx)) Cloud.setAvatarStyle(name, s)
-                                }
-                            },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Box(
-                                Modifier.width(78.dp).aspectRatio(0.8f).clip(RoundedCornerShape(4.dp)).background(Orange)
-                                    .border(if (on) 3.dp else 0.dp, if (on) Paper else Color.Transparent, RoundedCornerShape(4.dp)),
-                            ) {
-                                if (thumb != null) Canvas(Modifier.fillMaxSize()) {
-                                    drawImage(thumb, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Medium)
-                                }
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            BasicText(s.label.uppercase(), style = sans(if (on) 800 else 600, 10.sp, if (on) Paper else Paper.copy(alpha = 0.6f), tracking = 0.6.sp))
                         }
                     }
                 }

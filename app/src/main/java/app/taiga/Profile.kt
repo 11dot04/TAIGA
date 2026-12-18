@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -87,7 +88,7 @@ import kotlin.random.Random
  */
 @Composable
 fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatch> = emptyList(), me: String? = null,
-    onSwipe: (Int, Offset) -> Unit = { _, _ -> }, onBack: () -> Unit,
+    arrivedBySwipe: Boolean = false, onSwipe: (Int, Offset) -> Unit = { _, _ -> }, onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val p0 = PROFILES.getValue(name)
@@ -114,8 +115,11 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
         heroGeo(density, win.width.toFloat(), win.height.toFloat(), topInset, navInset)
     }
     // Dark status-bar icons while the orange hero is under them, white once the black page scrolls up
-    val reveal = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { reveal.animateTo(1f, tween(260)) }
+    val reveal = remember { Animatable(if (arrivedBySwipe) 1f else 0f) }
+    LaunchedEffect(Unit) { if (!arrivedBySwipe) reveal.animateTo(1f, tween(260)) }
+    // On a swipe the portrait's dots scatter outward, then the next person's gather in the same place
+    val leave = remember { Animatable(0f) }
+    val swipeScope = rememberCoroutineScope()
     // the look picker has a strip you drag sideways; that must not be read as a swipe to the next person
     var looking by remember { mutableStateOf(false) }
     Box(
@@ -139,7 +143,14 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
                             last = c.position
                             if (!c.pressed) {
                                 if (!looking && abs(dx) > need && abs(dx) > abs(dy) * 2.5f) {
-                                    onSwipe(if (dx < 0) 1 else -1, Offset(size.width / 2f, size.height / 2f))
+                                    if (leave.value == 0f) {
+                                        val d = if (dx < 0) 1 else -1
+                                        val centre = Offset(size.width / 2f, size.height / 2f)
+                                        swipeScope.launch {
+                                            leave.animateTo(1f, tween(260))
+                                            onSwipe(d, centre)
+                                        }
+                                    }
                                 }
                                 break
                             }
@@ -149,7 +160,7 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
             },
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            Hero(name, p, art, from, g)
+            Hero(name, p, art, from, g) { leave.value }
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val days = remember(name, matches) { daysOf(ctx, name, matches) }
             Cabinet(shelves)
@@ -212,7 +223,7 @@ private fun heroGeo(d: Density, w: Float, h: Float, topInset: Float, navInset: F
  * very slightly worn, after the robin halftone poster.
  */
 @Composable
-private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo) {
+private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo, leave: () -> Float = { 0f }) {
     // A person who has uploaded a photo gets their own look; everyone else keeps the stock portrait.
     // Halftone feeds the same dot animation; every other look is a finished picture that fades in.
     val av = LocalAvatars.current[name]
@@ -365,6 +376,7 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo) {
         } else Canvas(Modifier.fillMaxSize()) {
             val k = size.width / Art.PW
             val tt = t.value
+            val lv = leave()
             @Suppress("UNUSED_VARIABLE") val redraw = tick
             translate(0f, topPx) {
                 for (i in 0 until n) {
@@ -379,7 +391,12 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo) {
                     val x = (sx + dx * e + (-dy / len) * swing + off[i * 2]) * k
                     val y = (sy + dy * e + (dx / len) * swing + off[i * 2 + 1]) * k
                     val r = dots[i * 3 + 2] * k * (0.25f + 0.75f * e)
-                    drawCircle(Black.copy(alpha = (0.2f + 0.8f * e)), r, Offset(x, y))
+                    if (lv > 0f) {
+                        // leaving: every dot drifts away from the middle of the portrait and fades
+                        val ax = x - size.width / 2f; val ay = y - (Art.PH * k) / 2f
+                        val push = lv * lv * (0.9f + noise[i * 4 + 2])
+                        drawCircle(Black.copy(alpha = (0.2f + 0.8f * e) * (1f - lv)), r, Offset(x + ax * push, y + ay * push))
+                    } else drawCircle(Black.copy(alpha = (0.2f + 0.8f * e)), r, Offset(x, y))
                 }
             }
         }
