@@ -78,6 +78,19 @@ fun App(sil: Sil, art: Art) {
             if (n != null) { who = n; prefs.edit().putString("who", n).apply(); verified = true }
         }
     }
+    // everyone's photo; an upload is decoded once, and a change of look reuses the same decoded photo
+    var avatars by remember { mutableStateOf<Map<String, AvatarArt>>(emptyMap()) }
+    DisposableEffect(verified) {
+        val stop = if (verified) Cloud.listenAvatars { docs ->
+            val old = avatars
+            avatars = docs.mapNotNull { (n, d) ->
+                val prev = old[n]
+                if (prev != null && prev.doc.img == d.img) { prev.style = d.style; n to prev }
+                else AvatarArt.from(n, d)?.let { n to it }
+            }.toMap()
+        } else null
+        onDispose { stop?.invoke() }
+    }
     var game by remember { mutableStateOf<String?>(null) }
     var deck by remember { mutableStateOf<String?>(null) }
     var wipe by remember { mutableStateOf(true) }
@@ -149,7 +162,7 @@ fun App(sil: Sil, art: Art) {
 
     val rootHaze = rememberHazeState()
     val tabHaze = rememberHazeState()
-    CompositionLocalProvider(LocalArt provides art, LocalVotes provides Votes(proposals, if (storiesOn) who else null)) {
+    CompositionLocalProvider(LocalArt provides art, LocalAvatars provides avatars, LocalVotes provides Votes(proposals, if (storiesOn) who else null)) {
     Box(Modifier.fillMaxSize().background(Black)) {
         Box(Modifier.fillMaxSize().hazeSource(rootHaze)) {
         Column(Modifier.fillMaxSize()) {
@@ -260,7 +273,7 @@ fun App(sil: Sil, art: Art) {
             NameWall(listOf("TICKETS"))
         }
         if (forReal) ForRealScreen(onBack = { forReal = false }, onPlans = { forReal = false; tab = 2 })
-        profile?.let { n -> ProfileScreen(n, art, profileFrom, matches) { profile = null } }
+        profile?.let { n -> ProfileScreen(n, art, profileFrom, matches, me = if (verified) who else null) { profile = null } }
         if (sketch) SketchScreen(who, verified) { sketch = false }
         if (picking) WhoDialog(
             current = who,

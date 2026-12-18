@@ -63,6 +63,18 @@ internal fun winnersOf(m: LoggedMatch): List<String> {
 
 @Composable
 private fun DayPortrait(name: String, width: Dp, modifier: Modifier) {
+    // Someone with their own photo gets the poster look (crushed black, orange ghost); the stock dots until it is ready
+    val day = rememberDayLayers(LocalAvatars.current[name])
+    if (day != null) {
+        Canvas(modifier.size(width, width * (Art.PH / Art.PW)).graphicsLayer { }) {
+            drawImage(
+                day,
+                dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+            )
+        }
+        return
+    }
     val dots = LocalArt.current.portraits.getValue(name)
     // its own layer, so scrolling never draws the thousands of dots again
     Canvas(modifier.size(width, width * (Art.PH / Art.PW)).graphicsLayer { }) {
@@ -90,6 +102,7 @@ internal fun WinnerPoster(
     onDown: () -> Unit,
 ) {
     val art = LocalArt.current
+    val avatars = LocalAvatars.current
     val density = LocalDensity.current
     var nameBottom by remember { mutableStateOf(0) }
     BoxWithConstraints(Modifier.fillMaxWidth().background(Paper)) {
@@ -105,7 +118,9 @@ internal fun WinnerPoster(
             fun fit(name: String, wanted: Dp): Dp {
                 val dots = art.portraits.getValue(name)
                 var top = Art.PH
-                for (i in dots.indices step 3) if (dots[i + 1] < top) top = dots[i + 1]
+                // a photo has no dot cloud to measure; its subject starts a little below the frame's top
+                if (avatars[name] != null) top = Art.PH * 0.08f
+                else for (i in dots.indices step 3) if (dots[i + 1] < top) top = dots[i + 1]
                 return minOf(wanted, (h - foot - under - 12.dp) * (Art.PW / (Art.PH - top)))
             }
             when (winners.size) {

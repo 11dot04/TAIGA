@@ -232,6 +232,30 @@ object Cloud {
         db.collection("places").document(name).set(mapOf("town" to p.town, "lat" to p.lat, "lon" to p.lon, "up" to p.up))
     }
 
+    // ---- photos: one small JPEG per person, and the look they picked for it
+
+    fun listenAvatars(onChange: (Map<String, AvatarDoc>) -> Unit): () -> Unit {
+        val r = db.collection("avatars").addSnapshotListener { s, _ ->
+            if (s != null) onChange(
+                s.documents.mapNotNull { d ->
+                    val img = d.getString("img") ?: return@mapNotNull null
+                    d.id to AvatarDoc(img, PhotoStyle.of(d.getString("style")), (d.get("at") as? Number)?.toLong() ?: 0L)
+                }.toMap(),
+            )
+        }
+        return { r.remove() }
+    }
+
+    fun setAvatar(name: String, img: String, style: PhotoStyle) {
+        db.collection("avatars").document(name)
+            .set(mapOf("img" to img, "style" to style.id, "at" to System.currentTimeMillis()))
+    }
+
+    /** Only the look changes; the photo stays as it is. */
+    fun setAvatarStyle(name: String, style: PhotoStyle) {
+        db.collection("avatars").document(name).update(mapOf("style" to style.id))
+    }
+
     /** Where each of us has a finger on the Pour, as a fraction of the screen. */
     fun listenTouch(onChange: (Map<String, Touch>) -> Unit): () -> Unit {
         val r = db.collection("touch").addSnapshotListener { s, _ ->

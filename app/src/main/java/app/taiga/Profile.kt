@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -58,6 +59,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.WindowInsets
@@ -69,6 +72,7 @@ import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /**
@@ -76,7 +80,7 @@ import kotlin.random.Random
  * portrait to run it again), then the trophy cabinet, the signature pen and the numbers.
  */
 @Composable
-fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatch> = emptyList(), onBack: () -> Unit) {
+fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatch> = emptyList(), me: String? = null, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val p = PROFILES.getValue(name)
     val scroll = rememberScrollState()
@@ -104,6 +108,15 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
             Spacer(Modifier.height(110.dp).navigationBarsPadding())
         }
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
+        // only on your own profile
+        var looking by remember { mutableStateOf(false) }
+        if (me != null && me == name) {
+            Pill(
+                "YOUR LOOK", Orange, Black,
+                Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 18.dp),
+            ) { looking = true }
+        }
+        if (looking) LookSheet(name, LocalAvatars.current[name]) { looking = false }
     }
 }
 
@@ -148,7 +161,12 @@ private fun heroGeo(d: Density, w: Float, h: Float, topInset: Float, navInset: F
  */
 @Composable
 private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo) {
-    val dots = art.portraits.getValue(name)
+    // A person who has uploaded a photo gets their own look; everyone else keeps the stock portrait.
+    // Halftone feeds the same dot animation; every other look is a finished picture that fades in.
+    val av = LocalAvatars.current[name]
+    val avStyle = av?.style
+    val look = if (av != null && avStyle != null && avStyle != PhotoStyle.HALFTONE) rememberLook(av, avStyle) else null
+    val dots = if (av != null && avStyle == PhotoStyle.HALFTONE) av.heroDots else art.portraits.getValue(name)
     val n = dots.size / 3
     val density = LocalDensity.current
     var origin by remember(name) { mutableStateOf(from) }   // px, hero coordinates (hero starts at the screen top)
@@ -157,15 +175,15 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo) {
     val haptic = LocalHapticFeedback.current
     var finger by remember { mutableStateOf<Offset?>(null) }   // px, hero coordinates, while a finger is down
     var tick by remember { mutableLongStateOf(0L) }
-    val off = remember(name) { FloatArray(n * 2) }
-    val vel = remember(name) { FloatArray(n * 2) }
+    val off = remember(name, dots) { FloatArray(n * 2) }
+    val vel = remember(name, dots) { FloatArray(n * 2) }
 
     // per dot: arc sideways offset, jitter at the start, small timing noise
-    val noise = remember(name) {
+    val noise = remember(name, dots) {
         val r = Random(name.hashCode())
         FloatArray(n * 4).also { a -> for (i in a.indices) a[i] = r.nextFloat() }
     }
-    LaunchedEffect(name, replay) {
+    LaunchedEffect(name, replay, dots, look != null) {
         t.snapTo(0f)
         haptic.performHapticFeedback(Hx.tick)                      // the dots leave
         coroutineScope {
@@ -204,7 +222,7 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo) {
         val topPx = g.portraitTop
 
         // The push-aside physics runs only while a finger is down or the dots are still springing back
-        LaunchedEffect(name) {
+        LaunchedEffect(name, dots) {
             while (true) {
                 snapshotFlow { finger }.first { it != null }
                 var last = 0L
@@ -247,7 +265,7 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo) {
         }
 
         // Delay and start position depend on where the flight begins
-        val start = remember(name, origin, wPx, topPx) {
+        val start = remember(name, dots, origin, wPx, topPx) {
             val k = wPx / Art.PW
             val ox = origin.x / k
             val oy = (origin.y - topPx) / k
@@ -270,8 +288,16 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo) {
         // The sheet: halftone screen and paper grain across the whole orange
         GrainField(Modifier.fillMaxSize(), seed = name.hashCode(), ink = Black)
 
-        // The portrait
-        Canvas(Modifier.fillMaxSize()) {
+        // The portrait: a finished look fades in; the stock dots (or halftone dots) assemble
+        if (look != null) Canvas(Modifier.fillMaxSize()) {
+            drawImage(
+                look,
+                dstOffset = IntOffset(0, topPx.roundToInt()),
+                dstSize = IntSize(size.width.roundToInt(), (size.width * (Art.PH / Art.PW)).roundToInt()),
+                alpha = (t.value * 1.8f).coerceIn(0f, 1f),
+                filterQuality = FilterQuality.Low,
+            )
+        } else Canvas(Modifier.fillMaxSize()) {
             val k = size.width / Art.PW
             val tt = t.value
             @Suppress("UNUSED_VARIABLE") val redraw = tick

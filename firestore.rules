@@ -65,6 +65,17 @@ service cloud.firestore {
       allow write: if isMember() && name == me();
     }
 
+    // Each person's profile photo (a small JPEG as text) and the look they chose for it.
+    // Everyone reads; you write only your own, and only the three fields, with a look that exists.
+    match /avatars/{name} {
+      allow read: if isMember();
+      allow write: if isMember() && name == me()
+        && request.resource.data.keys().hasOnly(['img', 'style', 'at'])
+        && request.resource.data.img is string
+        && request.resource.data.img.size() < 400000
+        && request.resource.data.style in ['halftone', 'stipple', 'riso', 'dither', 'linocut', 'engraving', 'poster', 'lab'];
+    }
+
     // The sheet everyone draws on, one per day.
     match /sketch/{day} {
       allow read: if isMember();
