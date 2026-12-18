@@ -73,6 +73,11 @@ access to it (or added you as a collaborator). Release APKs are published to the
 
 ## Traps
 
+- The release build is minified (R8). Code that finds things by name at run time needs a keep rule in
+  `app/proguard-rules.pro`; a crash that only happens in the published APK is usually this.
+- ML Kit comes from Play services and downloads its models on first use, so the first OCR or photo
+  cut-out on a fresh phone can fail until the download finishes. Do not switch to the bundled artifacts;
+  they added tens of megabytes.
 - There is history built into the app (`GAMES`, `POOL`, `assets/ludo.json`, prose in the game
   pages and About). Logged matches are **added on top**. Adding an already logged session to the
   built-in data counts it twice.

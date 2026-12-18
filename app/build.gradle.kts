@@ -41,7 +41,10 @@ android {
             if (taigaKeystore != null) signingConfig = signingConfigs.getByName("taiga")
         }
         release {
-            isMinifyEnabled = false
+            // shrink the code and drop what is not used; this is what gets published
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName(if (taigaKeystore != null) "taiga" else "debug")
         }
     }
@@ -67,9 +70,11 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("com.google.mlkit:text-recognition:16.0.1")
-    // cuts the person out of an uploaded photo; the model is bundled, about 4.5 MB
-    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
+    // Both ML Kit models come from Google Play services and download the first time they are needed
+    // (the manifest asks for them at install). Bundling them added tens of megabytes per CPU type.
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
+    // cuts the person out of an uploaded photo
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     implementation("dev.chrisbanes.haze:haze:2.1.0")
     implementation("dev.chrisbanes.haze:haze-blur:2.1.0")
 }

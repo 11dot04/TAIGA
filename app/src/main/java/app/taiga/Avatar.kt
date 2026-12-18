@@ -64,8 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.segmentation.Segmentation
-import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -191,24 +191,26 @@ object Avatars {
     }.getOrNull()
 
     /**
-     * Who is in the picture: on-device selfie segmentation (the model ships inside the app). Runs once, at
+     * Who is in the picture: ML Kit subject segmentation (the model downloads through Play services). Runs once, at
      * upload, and the result is saved with the photo, so nobody else's phone needs the model. Blocks, so
      * never call it on the main thread. Null means no usable mask, and the photo is drawn whole as before.
      */
     fun cutOut(photo: Bitmap): String? = runCatching {
         val small = Bitmap.createScaledBitmap(photo, AvatarArt.CUT_W, AvatarArt.CUT_H, true)
-        val seg = Segmentation.getClient(
-            SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build(),
+        val seg = SubjectSegmentation.getClient(
+            SubjectSegmenterOptions.Builder().enableForegroundConfidenceMask().build(),
         )
         try {
-            val m = Tasks.await(seg.process(InputImage.fromBitmap(small, 0)))
-            val buf = m.buffer
+            val r = Tasks.await(seg.process(InputImage.fromBitmap(small, 0)))
+            val buf = r.foregroundConfidenceMask ?: return@runCatching null
             buf.rewind()
-            val n = m.width * m.height
-            val f = FloatArray(n) { buf.float }
+            // the mask comes back at the size of the picture that went in
+            val n = small.width * small.height
+            if (buf.remaining() < n) return@runCatching null
+            val f = FloatArray(n) { buf.get() }
             // nearly nothing, or nearly everything, means it did not find a person to cut out
             val share = f.count { it > 0.5f } / n.toFloat()
-            if (share < 0.04f || share > 0.97f) null else Cutout.encode(Cutout.Mask(m.width, m.height, f))
+            if (share < 0.04f || share > 0.97f) null else Cutout.encode(Cutout.Mask(small.width, small.height, f))
         } finally {
             seg.close()
         }
