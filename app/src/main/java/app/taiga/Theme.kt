@@ -28,6 +28,20 @@ val Sans = FontFamily(listOf(300, 400, 500, 600, 700, 800, 900).map { inter(it) 
 /** Fraunces italic: an accent, used sparingly. */
 val Serif = FontFamily(Font(R.font.fraunces_italic, FontWeight.Normal, FontStyle.Italic))
 
+/** Fraunces upright, light and high contrast: the dates and titles on the tickets. */
+val SerifRoman = FontFamily(
+    Font(
+        R.font.fraunces,
+        weight = FontWeight.Light,
+        variationSettings = FontVariation.Settings(FontVariation.weight(300), FontVariation.opsz(72f)),
+    ),
+    Font(
+        R.font.fraunces,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400), FontVariation.opsz(72f)),
+    ),
+)
+
 private fun monte(w: Int) = Font(
     R.font.montserrat,
     weight = FontWeight(w),
