@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,6 +70,7 @@ fun App(sil: Sil, art: Art) {
     var story by remember { mutableStateOf<String?>(null) }
     var profile by remember { mutableStateOf<String?>(null) }
     var profileFrom by remember { mutableStateOf(Offset.Zero) }
+    var swapWall by remember { mutableStateOf<String?>(null) }
     var who by remember { mutableStateOf(prefs.getString("who", null)) }
     var picking by remember { mutableStateOf(false) }
     val cloud = remember { Cloud.available(ctx) }
@@ -276,7 +278,21 @@ fun App(sil: Sil, art: Art) {
             NameWall(listOf("TICKETS"))
         }
         if (forReal) ForRealScreen(onBack = { forReal = false }, onPlans = { forReal = false; tab = 2 })
-        profile?.let { n -> ProfileScreen(n, art, profileFrom, matches, me = if (verified) who else null) { profile = null } }
+        profile?.let { n ->
+            key(n) {
+                ProfileScreen(
+                    n, art, profileFrom, matches, me = if (verified) who else null,
+                    onSwipe = { d, centre ->
+                        val next = ORDER[(ORDER.indexOf(n) + d + ORDER.size) % ORDER.size]
+                        profileFrom = centre
+                        swapWall = next
+                        profile = next
+                    },
+                ) { profile = null; swapWall = null }
+            }
+        }
+        // a swipe between profiles crosses the name wall, so the change reads as a move to the next person
+        swapWall?.let { w -> key(w) { NameWall(listOf(w)) } }
         if (sketch) SketchScreen(who, verified) { sketch = false }
         if (picking) WhoDialog(
             current = who,
@@ -297,8 +313,10 @@ fun App(sil: Sil, art: Art) {
         }
         // the web view in the pool screen cannot be blurred, and its controls reach the edges
         // full-screen play and drawing screens are flat: no edge blur and no page title laid over them
-        val flat = HandLive.open || pour || sketch
-        if (!bloobPool && !flat) EdgeBlur(rootHaze)
+        val flat = HandLive.open || pour || sketch || tickets || about || playlist || chain || h2h ||
+            forReal || profile != null || game != null || room != null || story != null || deck != null
+        // Home draws its own header, and the blur would smear its text
+        if (!bloobPool && !flat && tab != 0) EdgeBlur(rootHaze)
         if (!flat) TopChromeRow()
         if (!bloobPool) {
             val shown = live.filter { it.liveAt(liveClock) && it.by != who }.maxByOrNull { it.updatedAt }

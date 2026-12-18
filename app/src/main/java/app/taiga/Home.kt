@@ -123,8 +123,11 @@ fun HomeScreen(
         // The wordmark never rests half way: it settles on the full screen or on the dock.
         LaunchedEffect(snapTo) {
             snapshotFlow { scroll.isScrollInProgress }.collect { moving ->
+                if (moving) return@collect
+                // Give a fling a moment to take over, so the two never fight and strand it half way.
+                delay(80)
                 val v = scroll.value
-                if (!moving && v in 1 until snapTo) {
+                if (!scroll.isScrollInProgress && v in 1 until snapTo) {
                     scroll.animateScrollTo(if (v < snapTo / 2) 0 else snapTo, spring(stiffness = Spring.StiffnessMediumLow))
                 }
             }

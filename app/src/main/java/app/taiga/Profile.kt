@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.max
+import kotlin.math.abs
+import androidx.compose.ui.input.pointer.PointerEventPass
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
@@ -80,7 +82,9 @@ import kotlin.random.Random
  * portrait to run it again), then the trophy cabinet, the signature pen and the numbers.
  */
 @Composable
-fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatch> = emptyList(), me: String? = null, onBack: () -> Unit) {
+fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatch> = emptyList(), me: String? = null,
+    onSwipe: (Int, Offset) -> Unit = { _, _ -> }, onBack: () -> Unit,
+) {
     BackHandler(onBack = onBack)
     val p0 = PROFILES.getValue(name)
     val votes = LocalVotes.current
@@ -108,7 +112,36 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
     // Dark status-bar icons while the orange hero is under them, white once the black page scrolls up
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) { reveal.animateTo(1f, tween(260)) }
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = reveal.value }.background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+    Box(
+        Modifier.fillMaxSize().graphicsLayer { alpha = reveal.value }.background(Black)
+            .pointerInput(Unit) { detectTapGestures { } }
+            // A long, mostly sideways drag moves to the next or previous person. It only watches,
+            // so the portrait's own drag and the page scroll carry on as before.
+            .pointerInput(name) {
+                val need = 120.dp.toPx()
+                awaitPointerEventScope {
+                    while (true) {
+                        val down = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed } ?: continue
+                        var dx = 0f
+                        var dy = 0f
+                        var last = down.position
+                        while (true) {
+                            val e = awaitPointerEvent(PointerEventPass.Initial)
+                            val c = e.changes.firstOrNull() ?: break
+                            dx += c.position.x - last.x
+                            dy += c.position.y - last.y
+                            last = c.position
+                            if (!c.pressed) {
+                                if (abs(dx) > need && abs(dx) > abs(dy) * 2.5f) {
+                                    onSwipe(if (dx < 0) 1 else -1, Offset(size.width / 2f, size.height / 2f))
+                                }
+                                break
+                            }
+                        }
+                    }
+                }
+            },
+    ) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             Hero(name, p, art, from, g)
             val ctx = androidx.compose.ui.platform.LocalContext.current
