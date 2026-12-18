@@ -35,13 +35,15 @@ access to it (or added you as a collaborator). Release APKs are published to the
 - Tag only after the `main` build is green. Use the next free number
   (`git ls-remote --tags origin`).
 - The updater depends on all of these. Changing one can strand installed apps:
-  - the repo staying public
+  - the `theaary198/taiga-releases` repo staying public (the app reads its latest release; CI publishes
+    there with the `RELEASES_TOKEN` secret)
   - the release asset being named `taiga-<run number>.apk`
   - `versionCode` coming from the Actions run number (renaming or recreating `android.yml`
     restarts that count)
   - `applicationId` and the signing key staying the same
 - Secrets live in the repo settings (signing keystore, Firebase service account, model API key).
-  Never commit them. Invite codes exist only in the Firestore console. The repo is public.
+  Never commit them. Invite codes exist only in the Firestore console. The code repo is private, but the
+  APK is public (the releases repo), so nothing in the app may be a secret.
 - Tool versions are pinned on purpose. Do not bump them in passing.
 
 ## Shared data

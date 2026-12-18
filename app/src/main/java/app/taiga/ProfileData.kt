@@ -25,10 +25,32 @@ private val CUP_OF = intArrayOf(7, 0, 9, 8, 1) // index into the ten trophy outl
 private fun shelves(vararg won: Pair<Int, List<String>>): List<Shelf> =
     won.map { (g, seasons) -> Shelf(GAME_NAMES[g], CUP_OF[g], seasons) }
 
+/**
+ * Titles from seasons the group has ended in the app, added to the built-in history. [earned] maps a game
+ * (an index into GAME_NAMES) to the season labels won, so the cabinet follows what is logged.
+ */
+fun withEarned(base: List<Shelf>, earned: Map<Int, List<String>>): List<Shelf> {
+    val out = base.toMutableList()
+    earned.forEach { (g, seasons) ->
+        val i = out.indexOfFirst { it.game == GAME_NAMES[g] }
+        if (i >= 0) out[i] = out[i].copy(seasons = out[i].seasons + seasons) else out.add(Shelf(GAME_NAMES[g], CUP_OF[g], seasons))
+    }
+    return out
+}
+
+private val NUMBER_WORDS = listOf("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten")
+
+/** "Five titles, three games" once someone has won in more than one game; the hand-written line stands otherwise. */
+fun cabinetTitle(base: String, shelves: List<Shelf>): String {
+    val titles = shelves.sumOf { it.seasons.size }
+    if (shelves.size < 2 || titles > 10) return base
+    return NUMBER_WORDS[titles] + (if (titles == 1) " title, " else " titles, ") + NUMBER_WORDS[shelves.size].lowercase() + " games"
+}
+
 val PROFILES = mapOf(
     "ARYR" to Profile(
-        "Six titles, four games", "Aryan Raj", Color(0xFFF3F3EF),
-        shelves(0 to listOf("S2", "S4", "S5"), 1 to listOf("S01"), 2 to listOf("S1"), 4 to listOf("30 Nov")),
+        "Five titles, three games", "Aryan Raj", Color(0xFFF3F3EF),
+        shelves(0 to listOf("S2", "S4", "S5"), 1 to listOf("S1"), 2 to listOf("S1")),
         PenInfo(
             "Rorito", "FantaFlo",
             "Three league titles. Sold as LiquiFlo when he first played with it, and as FantaFlo now.",

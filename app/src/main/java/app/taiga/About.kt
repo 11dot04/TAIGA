@@ -125,7 +125,7 @@ fun AboutScreen(onBack: () -> Unit) {
                     Prose(
                         "The record so far is six seasons of pen-fighting on school desks, three titles each for NIKK and ARYR, " +
                             "and fifteen matchdays of Ludo, which ARYR won by a single point. " +
-                            "Cutthroat Pool ran from 8 to 30 Nov. ARYR took it, 39 frames to 23.",
+                            "Cutthroat Pool has run since 8 Nov and is still open. ARYR leads it, 39 frames to 23.",
                     )
                 },
             )

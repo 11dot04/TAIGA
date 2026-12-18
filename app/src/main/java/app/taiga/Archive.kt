@@ -83,7 +83,7 @@ private val SHELF = listOf(
     Triple("The 23 October hangout", "Pool, COD, WWE", "forreal"),
     Triple("Ludo, Season 01", "15 matchdays", "ludo"),
     Triple("One night, four games", "29 Nov", "race1"),
-    Triple("Cutthroat Pool", "8–30 Nov", "pool"),
+    Triple("Cutthroat Pool", "From 8 Nov", "pool"),
     Triple("Bingo", "7 Nov", "bingo"),
     Triple("Rock, Paper, Scissors", "10 Nov", "rps"),
     Triple("Real Cricket", "3 results", "cricket"),

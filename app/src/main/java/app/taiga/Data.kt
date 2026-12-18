@@ -33,8 +33,8 @@ val STORIES = listOf(
     Story(
         "nov30", "30", "NOV", "Fifteen frames of pool",
         listOf(
-            Page.Title("30 November", "Fifteen frames\nof pool", "22:30 to 00:30. The last day of the series."),
-            Page.Tally("Cutthroat Pool · Last day", "NIKK takes the day", listOf("NIKK" to 7, "ARYR" to 6, "ARYK" to 2), "NIKK won seven frames, one more than ARYR. ARYR still took the series, 39 frames to 23."),
+            Page.Title("30 November", "Fifteen frames\nof pool", "22:30 to 00:30. The last day on record."),
+            Page.Tally("Cutthroat Pool · Last day", "NIKK takes the day", listOf("NIKK" to 7, "ARYR" to 6, "ARYK" to 2), "NIKK won seven frames, one more than ARYR. ARYR leads the series, 39 frames to 23."),
         ),
     ),
 )

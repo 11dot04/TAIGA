@@ -82,7 +82,21 @@ import kotlin.random.Random
 @Composable
 fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatch> = emptyList(), me: String? = null, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
-    val p = PROFILES.getValue(name)
+    val p0 = PROFILES.getValue(name)
+    val votes = LocalVotes.current
+    val ctx0 = androidx.compose.ui.platform.LocalContext.current
+    // the cabinet follows the data: built-in titles, plus any season the group has ended in the app
+    val shelves = remember(name, matches, votes.proposals) {
+        val earned = mutableMapOf<Int, List<String>>()
+        mapOf("ludo" to 1, "pool" to 4).forEach { (key, g) ->
+            val won = seasonsOf(key, record(ctx0, key, matches), votes.proposals)
+                .filter { it.closed && !(key == "ludo" && it.n == 1) && name in championsOf(it) }
+                .map { "S${it.n}" }
+            if (won.isNotEmpty()) earned[g] = won
+        }
+        withEarned(p0.shelves, earned)
+    }
+    val p = remember(p0, shelves) { p0.copy(title = cabinetTitle(p0.title, shelves), shelves = shelves) }
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     val win = LocalWindowInfo.current.containerSize
@@ -99,7 +113,7 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
             Hero(name, p, art, from, g)
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val days = remember(name, matches) { daysOf(ctx, name, matches) }
-            Cabinet(p)
+            Cabinet(shelves)
             Chapter("02", "Form") { FormBlocks(days) }
             Chapter("03", "Numbers") { LiveNumbers(name, days) }
             Chapter("04", "Rivals") { Rivals(name, days) }
@@ -354,8 +368,8 @@ private fun SectionTitle(light: String, bold: String, serifLead: Boolean = false
 }
 
 @Composable
-private fun Cabinet(p: Profile) {
-    val total = p.shelves.sumOf { it.seasons.size }
+private fun Cabinet(shelves: List<Shelf>) {
+    val total = shelves.sumOf { it.seasons.size }
     Column(Modifier.padding(top = 40.dp)) {
         BasicText("01", Modifier.padding(horizontal = 18.dp), style = sans(800, 11.sp, Orange, tracking = 1.4.sp))
         SectionTitle("The", "CABINET", serifLead = true)
@@ -369,7 +383,7 @@ private fun Cabinet(p: Profile) {
             style = sans(300, 15.sp, Paper.copy(alpha = 0.7f)),
         )
         Spacer(Modifier.height(22.dp))
-        p.shelves.forEach { ShelfRow(it) }
+        shelves.forEach { ShelfRow(it) }
     }
 }
 
@@ -440,7 +454,7 @@ private fun Numbers(p: Profile) {
         SectionTitle("By the", "NUMBERS")
         Spacer(Modifier.height(14.dp))
         NumRow("Ludo, Season 01", "Points over fifteen matchdays", p.ludoPoints)
-        NumRow("Cutthroat Pool", "Frames won, 8 to 30 November", p.poolFrames)
+        NumRow("Cutthroat Pool", "Frames won since 8 November", p.poolFrames)
     }
 }
 
