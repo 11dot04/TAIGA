@@ -33,12 +33,12 @@ val SerifRoman = FontFamily(
     Font(
         R.font.fraunces,
         weight = FontWeight.Light,
-        variationSettings = FontVariation.Settings(FontVariation.weight(300), FontVariation.opsz(72f)),
+        variationSettings = FontVariation.Settings(FontVariation.weight(300), FontVariation.Setting("opsz", 72f)),
     ),
     Font(
         R.font.fraunces,
         weight = FontWeight.Normal,
-        variationSettings = FontVariation.Settings(FontVariation.weight(400), FontVariation.opsz(72f)),
+        variationSettings = FontVariation.Settings(FontVariation.weight(400), FontVariation.Setting("opsz", 72f)),
     ),
 )
 
