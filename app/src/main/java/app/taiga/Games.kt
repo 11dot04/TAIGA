@@ -63,6 +63,8 @@ class GameDef(
     val slot: Int,        // where the total sits among the five cells
     val v: Map<String, Int>,
     val school: Boolean = false,
+    /** Only games for three or more players have a row on the Games tab. */
+    val onTab: Boolean = true,
 )
 
 val GAMES = listOf(
@@ -72,12 +74,14 @@ val GAMES = listOf(
     GameDef("rps", "RPS", "games", 7, "wins", 3, 4, mapOf("ARYR" to 5, "ARYK" to 1, "NIKK" to 1)),
     GameDef("cricket", "Cricket", "matches", 3, "wins", 4, 1, mapOf("ARYR" to 1, "ARYK" to 0, "NIKK" to 2)),
     GameDef("race1", "F1", "races", 9, "races won", 5, 3, mapOf("ARYR" to 4, "ARYK" to 5, "NIKK" to 0)),
-    GameDef("among", "Among Us", "impostor wins", 4, "impostor wins", 6, 0, mapOf("ARYR" to 1, "ARYK" to 1, "NIKK" to 1, "AYUR" to 1)),
+    GameDef("among", "Among Us", "impostor wins", 4, "impostor wins", 6, 0, mapOf("ARYR" to 1, "ARYK" to 1, "NIKK" to 1, "AYUR" to 1), onTab = false),
     GameDef("pfl", "Pen fight", "seasons", 6, "titles", 7, 2, mapOf("ARYR" to 3, "ARYK" to 0, "NIKK" to 3, "AYUR" to 0), school = true),
     GameDef("handc", "Hand cricket", "tourneys", 2, "titles", 8, 4, mapOf("ARYR" to 0, "ARYK" to 2, "NIKK" to 0, "AYUR" to 1), school = true),
-    GameDef("duel", "Duel series", "fixtures", 11, "fixtures won", 6, 3, mapOf("ARYR" to 7, "ARYK" to 4)),
+    GameDef("duel", "Duel series", "fixtures", 11, "fixtures won", 6, 3, mapOf("ARYR" to 7, "ARYK" to 4), onTab = false),
     GameDef("digit", "Digit war", "season", 1, "titles", 9, 1, mapOf("ARYR" to 1, "ARYK" to 0, "NIKK" to 0, "AYUR" to 0), school = true),
 )
+
+private val NUM_WORDS = listOf("NO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE")
 
 @Composable
 fun GamesScreen(
@@ -93,12 +97,12 @@ fun GamesScreen(
     onAutoLudo: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
-    val games = remember(matches) { liveGames(matches) }
+    val games = remember(matches) { liveGames(matches).filter { it.onTab } }
     Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding().verticalScroll(rememberScrollState())) {
         // The poster
         Poster(listOf("WHO", "KEEPS—", "WINNING"), Black)
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 26.dp), verticalAlignment = Alignment.Bottom) {
-            BasicText("ELEVEN GAMES ON FILE. TAP A ROW\nFOR THE WHOLE RECORD.", Modifier.weight(1f), style = sans(700, 15.sp, Black, tracking = (-0.3).sp, line = 19.sp))
+            BasicText("${NUM_WORDS.getOrElse(games.size) { games.size.toString() }} GAMES ON FILE. TAP A ROW\nFOR THE WHOLE RECORD.", Modifier.weight(1f), style = sans(700, 15.sp, Black, tracking = (-0.3).sp, line = 19.sp))
             BasicText("TGA", style = sans(800, 15.sp, Black, tracking = (-0.3).sp))
         }
 

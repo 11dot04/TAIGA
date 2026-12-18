@@ -87,6 +87,7 @@ private val SHELF = listOf(
     Triple("Bingo", "7 Nov", "bingo"),
     Triple("Rock, Paper, Scissors", "10 Nov", "rps"),
     Triple("Real Cricket", "3 results", "cricket"),
+    Triple("Duel series, Call of Duty", "11 fixtures", "duel"),
     Triple("Pen-fighting, six seasons", "", "pfl"),
     Triple("Hand cricket", "", "handc"),
     Triple("Thumb-fighting", "", "digit"),

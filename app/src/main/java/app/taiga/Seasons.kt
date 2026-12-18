@@ -140,14 +140,18 @@ fun PastSeasonsEntry(past: List<GameSeason>, onOpen: () -> Unit) {
     }
 }
 
-/** Text that reads upward, from the bottom. Its box is as wide as the line is tall. */
+/**
+ * Text that reads upward, from the bottom. Its box is as wide as the capitals are tall, so two lines
+ * sit side by side with an even gap and no empty line space between them.
+ */
 @Composable
 private fun UpText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val r = measurer.measure(text, style, softWrap = false)
-    Canvas(modifier.size(with(density) { r.size.height.toDp() }, with(density) { r.size.width.toDp() })) {
-        rotate(-90f, Offset.Zero) { drawText(r, topLeft = Offset(-r.size.width.toFloat(), 0f)) }
+    val capH = with(density) { style.fontSize.toPx() } * 0.73f
+    Canvas(modifier.size(with(density) { capH.toDp() }, with(density) { r.size.width.toDp() })) {
+        rotate(-90f, Offset.Zero) { drawText(r, topLeft = Offset(-r.size.width.toFloat(), -(r.firstBaseline - capH))) }
     }
 }
 
@@ -179,7 +183,7 @@ fun PastSeasonsScreen(game: String, past: List<GameSeason>, onOpen: (Int) -> Uni
             past.forEach { s ->
                 Row(
                     Modifier.pointerInput(s.n) { detectTapGestures { onOpen(s.n) } },
-                    horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom,
                 ) {
                     UpText("SEASON ${seasonNumber(s.n)}", big)
                     UpText(championsOf(s).joinToString(" + ").ifBlank { "—" }, big)

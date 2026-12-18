@@ -24,7 +24,7 @@ sealed interface Shape {
 }
 
 /** Stroke weight as a fraction of the box. Most use 0.16; a glyph may carry its own. */
-val GLYPH_WEIGHT: Map<String, Float> = mapOf("digit" to 0.254f)
+val GLYPH_WEIGHT: Map<String, Float> = emptyMap()
 
 val GLYPHS: Map<String, List<Shape>> = mapOf(
     "ludo" to listOf(
@@ -79,8 +79,13 @@ val GLYPHS: Map<String, List<Shape>> = mapOf(
         Shape.Arc(50f, 50f, 42f, 0f, 180f),
     ),
     "digit" to listOf(
-        Shape.Arc(50f, 50f, 37.3f, 270f, 270f),
-        Shape.Arc(50f, 0f, 37.3f, 90f, 90f),
+        Shape.Arc(50f, 50f, 42f, 270f, 270f),
+        Shape.Arc(50f, 0f, 42f, 90f, 90f),
+    ),
+    "duel" to listOf(
+        Shape.Dot(16f, 50f, 14f),
+        Shape.Dot(84f, 50f, 14f),
+        Shape.Bar(38f, 50f, 62f, 50f),
     ),
 )
 
