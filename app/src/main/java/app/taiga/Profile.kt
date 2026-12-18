@@ -2,6 +2,7 @@ package app.taiga
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -130,7 +131,8 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
             // A long, mostly sideways drag moves to the next or previous person. It only watches,
             // so the portrait's own drag and the page scroll carry on as before.
             .pointerInput(name) {
-                val need = 120.dp.toPx()
+                val need = 56.dp.toPx()
+                val quick = 700f   // px per second: a short, fast flick counts too
                 awaitPointerEventScope {
                     while (true) {
                         val down = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed } ?: continue
@@ -149,14 +151,15 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
                             dy += c.position.y - last.y
                             last = c.position
                             if (!c.pressed) {
-                                if (!looking && abs(dx) > need && abs(dx) > abs(dy) * 2.5f) {
+                                val far = abs(dx) > need * 1.8f || (abs(dx) > need * 0.7f && abs(vx) > quick)
+                                if (!looking && far && abs(dx) > abs(dy) * 1.4f) {
                                     if (leave.value == 0f) {
                                         // a harder flick sends the dots further
-                                        val power = (abs(vx) / 2600f).coerceIn(0.45f, 1.7f)
+                                        val power = (abs(vx) / 2600f).coerceIn(0.4f, 1.5f)
                                         val signed = if (dx < 0) -power else power
                                         kick = signed
                                         swipeScope.launch {
-                                            leave.animateTo(1f, tween((230 + 140 / power).toInt()))
+                                            leave.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
                                             onSwipe(signed)
                                         }
                                     }
@@ -231,6 +234,10 @@ private fun heroGeo(d: Density, w: Float, h: Float, topInset: Float, navInset: F
  * spring back. The whole sheet carries a halftone and grain field, and the name is set tight and
  * very slightly worn, after the robin halftone poster.
  */
+/** Where a dot sits in the loose cloud the portrait breaks into, as an offset in portrait units. */
+private fun cloudX(n: Float, kick: Float) = (n - 0.5f) * 2f * 120f + kick * 150f
+private fun cloudY(n: Float) = (n - 0.5f) * 2f * 135f - 30f
+
 @Composable
 private fun Hero(
     name: String, p: Profile, art: Art, from: Offset, g: HeroGeo,
@@ -354,11 +361,11 @@ private fun Hero(
                     val dx = dots[i * 3] - ox; val dy = dots[i * 3 + 1] - oy
                     val dist = kotlin.math.sqrt(dx * dx + dy * dy)
                     if (arrival != 0f) {
-                        // came in by a swipe: start where the last person's dots flew to, and gather from there
-                        val dir = if (arrival > 0f) 1f else -1f
-                        s[i * 3] = dots[i * 3] + dir * abs(arrival) * 520f * (0.6f + 0.8f * noise[i * 4])
-                        s[i * 3 + 1] = dots[i * 3 + 1] + (noise[i * 4 + 1] - 0.5f) * 70f
-                        s[i * 3 + 2] = noise[i * 4 + 2] * 0.3f
+                        // came in by a swipe: start in the same cloud the last person's dots broke into, and gather from
+                        // there, the top of the head first
+                        s[i * 3] = dots[i * 3] + cloudX(noise[i * 4], arrival)
+                        s[i * 3 + 1] = dots[i * 3 + 1] + cloudY(noise[i * 4 + 1])
+                        s[i * 3 + 2] = (dots[i * 3 + 1] / Art.PH) * 0.45f + noise[i * 4 + 2] * 0.12f
                     } else {
                         s[i * 3] = ox + (noise[i * 4] - 0.5f) * 26f
                         s[i * 3 + 1] = oy + (noise[i * 4 + 1] - 0.5f) * 26f
@@ -410,15 +417,14 @@ private fun Hero(
                     val swing = kotlin.math.sin(Math.PI.toFloat() * e) * (noise[i * 4 + 3] - 0.5f) * 0.35f * len
                     val x = (sx + dx * e + (-dy / len) * swing + off[i * 2]) * k
                     val y = (sy + dy * e + (dx / len) * swing + off[i * 2 + 1]) * k
-                    val r = dots[i * 3 + 2] * k * (0.25f + 0.75f * e)
+                    val r = dots[i * 3 + 2] * k * (if (arrival != 0f) 0.7f + 0.3f * e else 0.25f + 0.75f * e)
                     if (lv > 0f) {
-                        // leaving: the dots fly off the way the swipe went, further for a harder flick, each at its own pace
+                        // leaving: the dots break into a loose cloud where they are, leaning the way the swipe went
                         val kk = kick()
-                        val dir = if (kk > 0f) 1f else -1f
-                        val fly = lv * lv * abs(kk) * 520f * (0.6f + 0.8f * noise[i * 4]) * k
-                        val rise = (noise[i * 4 + 1] - 0.5f) * 70f * lv * k
-                        drawCircle(Black.copy(alpha = (0.2f + 0.8f * e) * (1f - lv * lv)), r, Offset(x + dir * fly, y + rise))
-                    } else drawCircle(Black.copy(alpha = (0.2f + 0.8f * e)), r, Offset(x, y))
+                        val cx = cloudX(noise[i * 4], kk) * lv * k
+                        val cy = cloudY(noise[i * 4 + 1]) * lv * k
+                        drawCircle(Black.copy(alpha = (0.2f + 0.8f * e) * (1f - 0.25f * lv)), r * (1f - 0.3f * lv), Offset(x + cx, y + cy))
+                    } else drawCircle(Black.copy(alpha = if (arrival != 0f) 0.75f + 0.25f * e else 0.2f + 0.8f * e), r, Offset(x, y))
                 }
             }
         }
