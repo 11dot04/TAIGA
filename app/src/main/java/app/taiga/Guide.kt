@@ -215,7 +215,7 @@ fun TourScreen(onDone: () -> Unit) {
 }
 
 /** One release in whatsnew.json. */
-class Release(val v: String, val items: List<String>)
+class NewsRelease(val v: String, val items: List<String>)
 
 object News {
     private fun parts(v: String): List<Int>? = v.split('.').map { it.toIntOrNull() ?: return null }
@@ -231,22 +231,22 @@ object News {
         return false
     }
 
-    fun all(ctx: Context): List<Release> = runCatching {
+    fun all(ctx: Context): List<NewsRelease> = runCatching {
         val a = JSONArray(ctx.assets.open("whatsnew.json").bufferedReader().use { it.readText() })
         List(a.length()) { i ->
             val o = a.getJSONObject(i)
             val items = o.getJSONArray("items")
-            Release(o.getString("v"), List(items.length()) { items.getString(it) })
+            NewsRelease(o.getString("v"), List(items.length()) { items.getString(it) })
         }
     }.getOrDefault(emptyList())
 
     /** Every release after [seen] up to and including [current], newest first. */
-    fun since(ctx: Context, seen: String, current: String): List<Release> =
+    fun since(ctx: Context, seen: String, current: String): List<NewsRelease> =
         all(ctx).filter { newer(it.v, seen) && !newer(it.v, current) }
 }
 
 @Composable
-fun WhatsNewScreen(releases: List<Release>, onDone: () -> Unit) {
+fun WhatsNewScreen(releases: List<NewsRelease>, onDone: () -> Unit) {
     BackHandler(onBack = onDone)
     Box(Modifier.fillMaxSize().background(Paper).pointerInput(Unit) { detectTapGestures { } }) {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 28.dp, bottom = 120.dp)) {
