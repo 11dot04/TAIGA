@@ -46,6 +46,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
@@ -112,6 +116,8 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
     // Dark status-bar icons while the orange hero is under them, white once the black page scrolls up
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) { reveal.animateTo(1f, tween(260)) }
+    // the look picker has a strip you drag sideways; that must not be read as a swipe to the next person
+    var looking by remember { mutableStateOf(false) }
     Box(
         Modifier.fillMaxSize().graphicsLayer { alpha = reveal.value }.background(Black)
             .pointerInput(Unit) { detectTapGestures { } }
@@ -132,7 +138,7 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
                             dy += c.position.y - last.y
                             last = c.position
                             if (!c.pressed) {
-                                if (abs(dx) > need && abs(dx) > abs(dy) * 2.5f) {
+                                if (!looking && abs(dx) > need && abs(dx) > abs(dy) * 2.5f) {
                                     onSwipe(if (dx < 0) 1 else -1, Offset(size.width / 2f, size.height / 2f))
                                 }
                                 break
@@ -155,11 +161,10 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
             Spacer(Modifier.height(110.dp).navigationBarsPadding())
         }
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
-        // only on your own profile
-        var looking by remember { mutableStateOf(false) }
+        // only on your own profile; paper like the back pill, so it shows on the orange and on the black
         if (me != null && me == name) {
             Pill(
-                "YOUR LOOK", Orange, Black,
+                "YOUR LOOK", Paper, Black,
                 Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 18.dp),
             ) { looking = true }
         }
@@ -336,13 +341,26 @@ private fun Hero(name: String, p: Profile, art: Art, from: Offset, g: HeroGeo) {
         GrainField(Modifier.fillMaxSize(), seed = name.hashCode(), ink = Black)
 
         // The portrait: a finished look fades in; the stock dots (or halftone dots) assemble
-        if (look != null) Canvas(Modifier.fillMaxSize()) {
+        if (look != null) Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+            val iw = size.width
+            val ih = iw * (Art.PH / Art.PW)
             drawImage(
                 look,
                 dstOffset = IntOffset(0, topPx.roundToInt()),
-                dstSize = IntSize(size.width.roundToInt(), (size.width * (Art.PH / Art.PW)).roundToInt()),
+                dstSize = IntSize(iw.roundToInt(), ih.roundToInt()),
                 alpha = (t.value * 1.8f).coerceIn(0f, 1f),
                 filterQuality = FilterQuality.Low,
+            )
+            // the sides bleed off the screen; the top and bottom do not, so they fade instead of ending in a line
+            val top = ih * 0.05f
+            val bot = ih * 0.14f
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = topPx, endY = topPx + top),
+                topLeft = Offset(0f, topPx), size = Size(iw, top), blendMode = BlendMode.DstIn,
+            )
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = topPx + ih - bot, endY = topPx + ih),
+                topLeft = Offset(0f, topPx + ih - bot), size = Size(iw, bot), blendMode = BlendMode.DstIn,
             )
         } else Canvas(Modifier.fillMaxSize()) {
             val k = size.width / Art.PW

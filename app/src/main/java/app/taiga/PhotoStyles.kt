@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -11,8 +12,9 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Looks a photo can be given. Each one works on the whole frame (no cut-outs), so it holds up on any
- * crop. [id] is what gets saved, so never rename one; add new ones at the end.
+ * Looks a photo can be given. Each works on the whole frame, so it holds up on any crop; when the
+ * photo has a subject mask the background drops out and only the person is drawn. [id] is what gets
+ * saved, so never rename one; add new ones at the end.
  */
 enum class PhotoStyle(val id: String, val label: String) {
     HALFTONE("halftone", "Halftone"),
@@ -42,6 +44,9 @@ class Inks(
  *
  * Every style takes [amount] 0..1, its one main knob (finer or bolder). That is the number to expose
  * if the look is ever driven from config.
+ *
+ * With a subject [mask] (1 = person, same size as the picture) the result is transparent around the
+ * person, so it takes the colour of the page it sits on. Without one the whole frame is drawn.
  */
 object PhotoStyles {
 
@@ -51,83 +56,130 @@ object PhotoStyles {
 
     // ---------------------------------------------------------------- entry points
 
-    /** The finished picture, ARGB, same size as the input. */
+    /** The finished picture, ARGB, same size as the input. Transparent around the subject when there is a mask. */
     fun render(
         style: PhotoStyle, px: IntArray, w: Int, h: Int,
         amount: Float = 0.5f, inks: Inks = Inks(), mask: FloatArray? = null,
     ): IntArray {
-        val l = prep(px, w, h)
         val a = amount.coerceIn(0f, 1f)
+        if (style == PhotoStyle.LAB && mask != null) return dayLayers(px, w, h, a, inks, mask)
+        val l = tone(px, w, h, mask)
         return when (style) {
-            PhotoStyle.HALFTONE -> rasterDots(halftoneDots(l, w, h, a), w, h, inks.accent, inks.ink)
-            PhotoStyle.STIPPLE -> rasterDots(stippleDots(l, w, h, a), w, h, inks.accent, inks.ink)
-            PhotoStyle.RISO -> riso(l, w, h, a, inks)
-            PhotoStyle.DITHER -> dither(l, w, h, a, inks)
-            PhotoStyle.LINOCUT -> linocut(l, w, h, a, inks)
-            PhotoStyle.ENGRAVING -> engraving(l, w, h, a, inks)
-            PhotoStyle.POSTER -> poster(l, w, h, a, inks)
-            PhotoStyle.LAB -> lab(l, w, h, a, inks, mask)
+            PhotoStyle.HALFTONE -> dots(halftoneDots(l, w, h, a, mask, false), w, h, inks, mask)
+            PhotoStyle.STIPPLE -> dots(stippleDots(l, w, h, a, mask), w, h, inks, mask)
+            PhotoStyle.RISO -> cut(riso(soft(l, w, h), w, h, a, inks), mask)
+            PhotoStyle.DITHER -> dither(l, w, h, a, inks, mask)
+            PhotoStyle.LINOCUT -> cut(linocut(soft(l, w, h), w, h, a, inks), mask)
+            PhotoStyle.ENGRAVING -> cut(engraving(l, w, h, a, inks), mask)
+            PhotoStyle.POSTER -> cut(poster(soft(l, w, h), w, h, a, inks), mask)
+            PhotoStyle.LAB -> lab(soft(l, w, h), w, h, a, inks)
         }
     }
 
-    /** Dots (x, y, radius) in the image's own space, for the profile hero's dot animation. */
-    fun dotsFor(px: IntArray, w: Int, h: Int, amount: Float = 0.5f): FloatArray =
-        halftoneDots(prep(px, w, h), w, h, amount.coerceIn(0f, 1f))
+    /**
+     * Dots (x, y, radius) in the image's own space, for the profile hero's dot animation. With a mask
+     * there are no dots on the background, and the dots shrink away at the bottom edge when [fadeBottom]
+     * is set, so the portrait does not end in a straight line.
+     */
+    fun dotsFor(
+        px: IntArray, w: Int, h: Int, amount: Float = 0.5f,
+        mask: FloatArray? = null, fadeBottom: Boolean = true,
+    ): FloatArray = halftoneDots(tone(px, w, h, mask), w, h, amount.coerceIn(0f, 1f), mask, fadeBottom)
 
     // ---------------------------------------------------------------- preparation
 
     /**
-     * Brightness 0..1 with the exposure stretched so the darkest 2% is black and the lightest 2% is white,
-     * then a light blur so sensor noise does not turn into speckle. This is what makes a dim or flat
-     * upload come out as strong as a good one.
+     * Brightness 0..1, ready for any look. The exposure is stretched over the subject only (so a bright
+     * wall or a dark shirt does not decide it), then each pixel is pushed away from the average of its
+     * surroundings. That local contrast is what keeps glasses, brows and hair texture alive when the
+     * picture is reduced to dots or a few tones. Not blurred: each look softens it as much as it needs.
      */
-    fun prep(px: IntArray, w: Int, h: Int): FloatArray {
+    fun tone(px: IntArray, w: Int, h: Int, mask: FloatArray?): FloatArray {
         val n = w * h
-        val l = FloatArray(n)
-        val hist = IntArray(256)
-        for (i in 0 until n) {
-            val c = px[i]
-            val y = 0.2126f * ((c shr 16) and 255) + 0.7152f * ((c shr 8) and 255) + 0.0722f * (c and 255)
-            l[i] = y / 255f
-            hist[y.toInt().coerceIn(0, 255)]++
+        val raw = FloatArray(n) {
+            val c = px[it]
+            (0.2126f * ((c shr 16) and 255) + 0.7152f * ((c shr 8) and 255) + 0.0722f * (c and 255)) / 255f
         }
+        val subject = if (mask != null && mask.count { it > 0.5f } > n / 20) mask else null
+        val l = levels(raw, subject)
+        // the local average, without the background pulling it: fill it with the subject's own mean
+        var mean = 0.5f
+        if (subject != null) {
+            var s = 0f; var c = 0
+            for (i in 0 until n) if (subject[i] > 0.5f) { s += l[i]; c++ }
+            if (c > 0) mean = s / c
+        }
+        val base = if (subject == null) l else FloatArray(n) { if (subject[it] > 0.5f) l[it] else mean }
+        val big = blur(base, w, h, max(6, w / 14), 3)
+        val boosted = FloatArray(n) { (l[it] + 1.1f * (l[it] - big[it])).coerceIn(0f, 1f) }
+        return levels(boosted, subject)
+    }
+
+    private fun levels(l: FloatArray, subject: FloatArray?): FloatArray {
+        val hist = IntArray(256)
+        var cnt = 0
+        for (i in l.indices) if (subject == null || subject[i] > 0.5f) {
+            hist[(l[i] * 255f).toInt().coerceIn(0, 255)]++; cnt++
+        }
+        if (cnt == 0) return l
         var acc = 0
         var lo = 0
-        while (lo < 255 && acc + hist[lo] < n * 0.02f) { acc += hist[lo]; lo++ }
+        while (lo < 255 && acc + hist[lo] < cnt * 0.02f) { acc += hist[lo]; lo++ }
         acc = 0
         var hi = 255
-        while (hi > 0 && acc + hist[hi] < n * 0.02f) { acc += hist[hi]; hi-- }
+        while (hi > 0 && acc + hist[hi] < cnt * 0.02f) { acc += hist[hi]; hi-- }
         if (hi - lo < 24) { lo = max(0, lo - 12); hi = min(255, hi + 12) }   // nearly flat picture: do not blow it up
         val a = lo / 255f
         val span = (hi - lo) / 255f
-        for (i in 0 until n) l[i] = ((l[i] - a) / span).coerceIn(0f, 1f)
-        return blur3(l, w, h)
+        return FloatArray(l.size) { ((l[it] - a) / span).coerceIn(0f, 1f) }
     }
 
-    private fun blur3(s: FloatArray, w: Int, h: Int): FloatArray {
-        val t = FloatArray(s.size)
-        val o = FloatArray(s.size)
-        for (y in 0 until h) for (x in 0 until w) {
-            val i = y * w + x
-            t[i] = (s[i - (if (x > 0) 1 else 0)] + s[i] + s[i + (if (x < w - 1) 1 else 0)]) / 3f
+    /** One light blur, for looks that would otherwise turn sensor noise into speckle. */
+    private fun soft(l: FloatArray, w: Int, h: Int) = blur(l, w, h, 1, 1)
+
+    /** Box blur, [passes] times (three passes is close to a gaussian). Edges are clamped. */
+    private fun blur(s: FloatArray, w: Int, h: Int, r: Int, passes: Int): FloatArray {
+        var a = s
+        val n = (2 * r + 1).toFloat()
+        repeat(passes) {
+            val t = FloatArray(a.size)
+            val o = FloatArray(a.size)
+            for (y in 0 until h) {
+                val row = y * w
+                var acc = 0f
+                for (x in -r..r) acc += a[row + x.coerceIn(0, w - 1)]
+                for (x in 0 until w) {
+                    t[row + x] = acc / n
+                    acc += a[row + (x + r + 1).coerceIn(0, w - 1)] - a[row + (x - r).coerceIn(0, w - 1)]
+                }
+            }
+            for (x in 0 until w) {
+                var acc = 0f
+                for (y in -r..r) acc += t[y.coerceIn(0, h - 1) * w + x]
+                for (y in 0 until h) {
+                    o[y * w + x] = acc / n
+                    acc += t[(y + r + 1).coerceIn(0, h - 1) * w + x] - t[(y - r).coerceIn(0, h - 1) * w + x]
+                }
+            }
+            a = o
         }
-        for (y in 0 until h) for (x in 0 until w) {
-            val i = y * w + x
-            o[i] = (t[i - (if (y > 0) w else 0)] + t[i] + t[i + (if (y < h - 1) w else 0)]) / 3f
-        }
-        return o
+        return a
     }
 
     // ---------------------------------------------------------------- dot styles
 
     /**
      * Halftone on a 45-degree grid: the dot at each grid point covers as much of its cell as the
-     * picture is dark there. At amount 0.5 this is about the density of the stock portraits.
+     * picture is dark there. Dark tones are held back from a solid blob so hair keeps its texture, and
+     * thin dark lines (glasses, brows, the edge of a jaw) get small dots of their own where the big
+     * dots are too coarse to draw them. At amount 0.5 this is about the density of the stock portraits.
      */
-    private fun halftoneDots(l: FloatArray, w: Int, h: Int, amount: Float): FloatArray {
-        val cell = lerp(8.5f, 4.5f, amount) * (max(w, h) / 500f)
+    private fun halftoneDots(l: FloatArray, w: Int, h: Int, amount: Float, mask: FloatArray?, fadeBottom: Boolean): FloatArray {
+        val k = max(w, h) / 500f
+        val cell = lerp(8f, 4.4f, amount) * k
         val ang = (45.0 * PI / 180.0).toFloat()
         val ca = cos(ang); val sa = sin(ang)
+        val s1 = soft(l, w, h)
         val steps = (sqrt((w * w + h * h).toFloat()) / cell).toInt() / 2 + 2
         val out = Dots()
         for (j in -steps..steps) for (i in -steps..steps) {
@@ -135,20 +187,52 @@ object PhotoStyles {
             val x = w / 2f + u * ca - v * sa
             val y = h / 2f + u * sa + v * ca
             if (x < 0f || x >= w || y < 0f || y >= h) continue
-            // average over the cell, not one pixel, so the dot size is stable
+            val keep = inside(mask, w, h, x, y) * bottomFade(fadeBottom, y, h)
+            if (keep < 0.05f) continue
             val q = cell * 0.3f
-            val d = 1f - (bil(l, w, h, x, y) * 2f + bil(l, w, h, x - q, y) + bil(l, w, h, x + q, y) +
-                bil(l, w, h, x, y - q) + bil(l, w, h, x, y + q)) / 6f
-            val dd = smooth(0.05f, 0.95f, d)
-            val r = min(cell * sqrt(dd / PI.toFloat()) * 1.15f, cell * 0.62f)
-            if (r > 0.45f) out.add(x, y, r)
+            val d = 1f - (bil(s1, w, h, x, y) * 2f + bil(s1, w, h, x - q, y) + bil(s1, w, h, x + q, y) +
+                bil(s1, w, h, x, y - q) + bil(s1, w, h, x, y + q)) / 6f
+            val dd = 0.86f * smooth(0.05f, 0.97f, d).pow(1.15f)
+            val r = min(cell * sqrt(dd / PI.toFloat()) * 1.15f, cell * 0.58f) * keep
+            if (r > 0.45f * k) out.add(x, y, r)
         }
-        return out.toArray()
+        // fine dots along thin dark lines, wherever the big dots left a gap
+        val main = out.toArray()
+        val cov = coverage(main, w, h)
+        val small = blur(l, w, h, max(1, (k + 0.5f).toInt()), 2)
+        val med = blur(l, w, h, max(3, (4 * k).toInt()), 2)
+        val step = 2.3f * k
+        var threshold = 0.05f
+        for (attempt in 0 until 2) {
+            val extra = Dots()
+            var y = step / 2f
+            while (y < h) {
+                var x = step / 2f
+                while (x < w) {
+                    val i = y.toInt() * w + x.toInt()
+                    val e = med[i] - small[i]
+                    val keep = inside(mask, w, h, x, y) * bottomFade(fadeBottom, y, h)
+                    if (e > threshold && cov[i] < 0.3f && keep > 0.05f) extra.add(x, y, min(1.7f * k, (0.8f + e * 6f) * k) * keep)
+                    x += step
+                }
+                y += step
+            }
+            if (extra.n <= 3000 || attempt == 1) return main + extra.toArray()
+            threshold *= 1.5f      // too many: only the strongest lines
+        }
+        return main
     }
 
+    private fun inside(mask: FloatArray?, w: Int, h: Int, x: Float, y: Float): Float =
+        if (mask == null) 1f else smooth(0.3f, 0.7f, bil(mask, w, h, x, y))
+
+    private fun bottomFade(on: Boolean, y: Float, h: Int): Float = if (!on) 1f else 1f - smooth(0.86f, 1f, y / h)
+
     /** Stipple: many equal small dots, denser where it is dark, placed with a little jitter. */
-    private fun stippleDots(l: FloatArray, w: Int, h: Int, amount: Float): FloatArray {
-        val step = lerp(3.8f, 2.2f, amount) * (max(w, h) / 500f)
+    private fun stippleDots(l: FloatArray, w: Int, h: Int, amount: Float, mask: FloatArray?): FloatArray {
+        val k = max(w, h) / 500f
+        val step = lerp(3.8f, 2.2f, amount) * k
+        val s1 = soft(l, w, h)
         val out = Dots()
         var gy = 0
         var y = step / 2f
@@ -158,9 +242,9 @@ object PhotoStyles {
             while (x < w) {
                 val jx = x + (hash(gx, gy, 1) - 0.5f) * step * 0.9f
                 val jy = y + (hash(gx, gy, 2) - 0.5f) * step * 0.9f
-                if (jx in 0f..(w - 1f) && jy in 0f..(h - 1f)) {
-                    val d = Math.pow(smooth(0.04f, 0.85f, 1f - bil(l, w, h, jx, jy)).toDouble(), 0.65).toFloat()
-                    if (hash(gx, gy, 3) < d * 1.5f) out.add(jx, jy, step * (0.26f + 0.18f * hash(gx, gy, 4)))
+                if (jx in 0f..(w - 1f) && jy in 0f..(h - 1f) && inside(mask, w, h, jx, jy) > 0.5f) {
+                    val d = smooth(0.0f, 0.8f, 1f - bil(s1, w, h, jx, jy)).pow(0.5f)
+                    if (hash(gx, gy, 3) < d * 1.9f) out.add(jx, jy, step * (0.28f + 0.2f * hash(gx, gy, 4)))
                 }
                 x += step; gx++
             }
@@ -169,7 +253,23 @@ object PhotoStyles {
         return out.toArray()
     }
 
+    /** Dots to a picture: black dots on transparent when there is a mask, on the orange otherwise. */
+    private fun dots(d: FloatArray, w: Int, h: Int, inks: Inks, mask: FloatArray?): IntArray {
+        val cov = coverage(d, w, h)
+        return if (mask != null) IntArray(w * h) { ((cov[it] * 255f).roundToInt() shl 24) or (inks.ink and 0xFFFFFF) }
+        else IntArray(w * h) { mix(inks.accent, inks.ink, cov[it]) }
+    }
+
     // ---------------------------------------------------------------- pixel styles
+
+    /** Paint [argb] only where the subject is; the rest transparent. Without a mask the picture is returned as it is. */
+    private fun cut(argb: IntArray, mask: FloatArray?): IntArray {
+        if (mask == null) return argb
+        return IntArray(argb.size) {
+            val a = smooth(0.3f, 0.7f, mask[it])
+            ((a * 255f).roundToInt() shl 24) or (argb[it] and 0xFFFFFF)
+        }
+    }
 
     /**
      * Risograph: orange and black printed one after the other on paper, the black layer a few pixels
@@ -192,17 +292,39 @@ object PhotoStyles {
         return out
     }
 
-    /** Ordered dither: chunky two-colour pixels, black on the orange. */
-    private fun dither(l: FloatArray, w: Int, h: Int, amount: Float, k: Inks): IntArray {
-        val px = lerp(5f, 2f, amount).roundToInt().coerceAtLeast(1) * max(1, max(w, h) / 500)
-        val out = IntArray(w * h)
-        for (y in 0 until h) for (x in 0 until w) {
-            val bx = x / px; val by = y / px
-            val thr = (BAYER[(by and 7) * 8 + (bx and 7)] + 0.5f) / 64f
-            val v = bil(l, w, h, (bx * px + px / 2f), (by * px + px / 2f)).let { it * it * 0.35f + it * 0.65f }.let { Math.pow(it.toDouble(), 1.6).toFloat() }
-            out[y * w + x] = if (v < thr) k.ink else k.accent
+    /**
+     * Ordered dither would turn glasses and hair into a pattern; error diffusion (Atkinson, the old Mac
+     * look) keeps them. Chunky two-colour pixels: black on the orange, or black alone on transparent.
+     */
+    private fun dither(l: FloatArray, w: Int, h: Int, amount: Float, k: Inks, mask: FloatArray?): IntArray {
+        val block = max(1, (lerp(4f, 2.2f, amount) * max(w, h) / 900f).roundToInt())
+        val gw = (w + block - 1) / block
+        val gh = (h + block - 1) / block
+        val s = soft(l, w, h)
+        val g = FloatArray(gw * gh)
+        val live = BooleanArray(gw * gh)
+        for (gy in 0 until gh) for (gx in 0 until gw) {
+            val cx = min(w - 1f, gx * block + block / 2f); val cy = min(h - 1f, gy * block + block / 2f)
+            g[gy * gw + gx] = bil(s, w, h, cx, cy).coerceIn(0f, 1f).pow(1.25f)
+            live[gy * gw + gx] = mask == null || bil(mask, w, h, cx, cy) > 0.5f
         }
-        return out
+        for (gy in 0 until gh) for (gx in 0 until gw) {
+            val i = gy * gw + gx
+            if (!live[i]) { g[i] = 1f; continue }
+            val o = g[i]
+            val n = if (o > 0.5f) 1f else 0f
+            g[i] = n
+            val e = (o - n) / 8f
+            for (d in ATKINSON) {
+                val xx = gx + d[0]; val yy = gy + d[1]
+                if (xx in 0 until gw && yy in 0 until gh && live[yy * gw + xx]) g[yy * gw + xx] += e
+            }
+        }
+        val off = if (mask != null) 0 else k.accent
+        return IntArray(w * h) {
+            val gi = min(it / w / block, gh - 1) * gw + min(it % w / block, gw - 1)
+            if (live[gi] && g[gi] <= 0.5f) k.ink else off
+        }
     }
 
     /** Linocut: thick, hard, slightly wobbly carved lines; solid black in the deepest shadows. */
@@ -210,7 +332,7 @@ object PhotoStyles {
         val period = lerp(11f, 5.5f, amount) * (max(w, h) / 500f)
         val out = IntArray(w * h)
         for (y in 0 until h) for (x in 0 until w) {
-            val d = Math.pow((1f - l[y * w + x]).toDouble(), 0.8).toFloat()
+            val d = (1f - l[y * w + x]).coerceIn(0f, 1f).pow(0.8f)
             val s = (y + 3.2f * sin(x * 0.05f) + 1.4f * sin(x * 0.17f + y * 0.03f)) / period
             val f = abs(fract(s) - 0.5f) * 2f              // 0 at the middle of a line, 1 between lines
             val t = smooth(0.14f, 0.80f, d) * 1.1f          // how wide the line is, 0..1
@@ -233,9 +355,10 @@ object PhotoStyles {
     private fun engraving(l: FloatArray, w: Int, h: Int, amount: Float, k: Inks): IntArray {
         val period = lerp(5.2f, 2.8f, amount) * (max(w, h) / 500f)
         val a1 = (18.0 * PI / 180.0).toFloat(); val a2 = (-38.0 * PI / 180.0).toFloat()
+        val s = blur(l, w, h, 1, 1)
         val out = IntArray(w * h)
         for (y in 0 until h) for (x in 0 until w) {
-            val d = smooth(0.06f, 0.96f, 1f - l[y * w + x])
+            val d = smooth(0.06f, 0.96f, 1f - s[y * w + x])
             val c1 = lineCover(x, y, a1, period, d, wave = 1.7f)
             val d2 = ((d - 0.62f) / 0.38f).coerceIn(0f, 1f)
             val c2 = if (d2 > 0f) lineCover(x, y, a2, period * 1.1f, d2, wave = 1.3f) else 0f
@@ -273,21 +396,16 @@ object PhotoStyles {
     }
 
     /**
-     * The Man of the Day look. The photo is crushed to near-black and multiplied over paper, an orange
-     * block that bleeds off the edge, and a red ghost of the same shape pushed sideways and smeared. Only a
-     * little of the lit side of the face survives. With a subject [mask] the background drops out
-     * completely; without one the darkness itself acts as the cut-out.
+     * The Man of the Day look with no mask: the photo crushed to near-black and multiplied over paper, an
+     * orange block that bleeds off the edge, and a red ghost of the same shape pushed sideways and smeared.
+     * With a mask this is [dayLayers] instead, so the poster's own colours show through.
      */
-    private fun lab(l: FloatArray, w: Int, h: Int, amount: Float, k: Inks, mask: FloatArray?): IntArray {
+    private fun lab(l: FloatArray, w: Int, h: Int, amount: Float, k: Inks): IntArray {
         val bp = lerp(0.28f, 0.52f, amount)                 // the black point: higher means less face
         val ghostDx = w * 0.04f
         val bx0 = w * 0.10f; val by0 = h * 0.55f; val by1 = h * 0.94f
         val out = IntArray(w * h)
-        val v = FloatArray(w * h)
-        for (i in v.indices) {
-            val crushed = smooth(bp, bp + 0.36f, l[i])
-            v[i] = if (mask != null) lerp(1f, crushed, mask[i].coerceIn(0f, 1f)) else crushed
-        }
+        val v = FloatArray(w * h) { smooth(bp, bp + 0.36f, l[it]) }
         val ar = ((k.accent shr 16) and 255) / 255f
         val ag = ((k.accent shr 8) and 255) / 255f
         val ab = (k.accent and 255) / 255f
@@ -300,15 +418,13 @@ object PhotoStyles {
             var r = if (inBlock) ar else pr
             var g = if (inBlock) ag else pg
             var b = if (inBlock) ab else pb
-            // ghost: how dark the picture was a little to the left, smeared along the row
             var gs = 0f
             for (s in 0 until 7) {
                 val sx = x - ghostDx.toInt() - s * 2
                 gs += if (sx < 0) 0f else 1f - v[y * w + sx]
             }
-            gs /= 7f
-            val gc = smooth(0.25f, 0.9f, gs)
-            r *= lerp(1f, 1f, gc); g *= lerp(1f, 0.20f, gc); b *= lerp(1f, 0.12f, gc)
+            val gc = smooth(0.25f, 0.9f, gs / 7f)
+            g *= lerp(1f, 0.20f, gc); b *= lerp(1f, 0.12f, gc)
             val m = 0.045f + 0.955f * v[i]
             val grain = 0.97f + 0.06f * hash(x, y, 9)
             out[i] = rgb(r * m * grain, g * m * grain, b * m * grain)
@@ -319,15 +435,16 @@ object PhotoStyles {
     /**
      * The Man of the Day look as transparent layers, to lay over a poster that already has its own paper
      * and orange block: a smeared red ghost, then the crushed subject in black on top. Light parts of the
-     * photo stay clear, so the poster shows through. Same black-point knob as [PhotoStyle.LAB].
+     * photo stay clear, so the poster shows through. With a mask the background is gone completely; without
+     * one the darkness itself acts as the cut-out.
      */
     fun dayLayers(px: IntArray, w: Int, h: Int, amount: Float = 0.5f, inks: Inks = Inks(), mask: FloatArray? = null): IntArray {
-        val l = prep(px, w, h)
+        val l = soft(tone(px, w, h, mask), w, h)
         val bp = lerp(0.28f, 0.52f, amount.coerceIn(0f, 1f))
         val ghostDx = (w * 0.04f).toInt()
         val v = FloatArray(w * h) {
             val crushed = smooth(bp, bp + 0.36f, l[it])
-            if (mask != null) lerp(1f, crushed, mask[it].coerceIn(0f, 1f)) else crushed
+            if (mask != null) lerp(1f, crushed, smooth(0.3f, 0.7f, mask[it])) else crushed
         }
         val ghost = 0xFFE01808.toInt()
         val out = IntArray(w * h)
@@ -362,8 +479,8 @@ object PhotoStyles {
         fun toArray() = a.copyOf(n * 3)
     }
 
-    /** Dots to pixels, anti-aliased: [fg] dots on [bg]. */
-    fun rasterDots(d: FloatArray, w: Int, h: Int, bg: Int, fg: Int): IntArray {
+    /** How much of each pixel the dots cover, 0..1, anti-aliased. */
+    private fun coverage(d: FloatArray, w: Int, h: Int): FloatArray {
         val cov = FloatArray(w * h)
         for (i in 0 until d.size / 3) {
             val cx = d[i * 3]; val cy = d[i * 3 + 1]; val r = d[i * 3 + 2]
@@ -377,15 +494,16 @@ object PhotoStyles {
                 if (c > cov[y * w + x]) cov[y * w + x] = c
             }
         }
+        return cov
+    }
+
+    /** Dots to pixels: [fg] dots on [bg]. */
+    fun rasterDots(d: FloatArray, w: Int, h: Int, bg: Int, fg: Int): IntArray {
+        val cov = coverage(d, w, h)
         return IntArray(w * h) { mix(bg, fg, cov[it]) }
     }
 
-    private val BAYER = intArrayOf(
-        0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26,
-        12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22,
-        3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25,
-        15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21,
-    )
+    private val ATKINSON = arrayOf(intArrayOf(1, 0), intArrayOf(2, 0), intArrayOf(-1, 1), intArrayOf(0, 1), intArrayOf(1, 1), intArrayOf(0, 2))
 
     private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
     private fun fract(x: Float) = x - floor(x)

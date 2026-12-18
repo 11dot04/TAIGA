@@ -65,14 +65,15 @@ service cloud.firestore {
       allow write: if isMember() && name == me();
     }
 
-    // Each person's profile photo (a small JPEG as text) and the look they chose for it.
-    // Everyone reads; you write only your own, and only the three fields, with a look that exists.
+    // Each person's profile photo (a small JPEG as text), the mask that cuts out the background, and the look they chose.
+    // Everyone reads; you write only your own, and only these fields (the mask is optional), with a look that exists.
     match /avatars/{name} {
       allow read: if isMember();
       allow write: if isMember() && name == me()
-        && request.resource.data.keys().hasOnly(['img', 'style', 'at'])
+        && request.resource.data.keys().hasOnly(['img', 'style', 'at', 'mask'])
         && request.resource.data.img is string
         && request.resource.data.img.size() < 400000
+        && (!('mask' in request.resource.data) || (request.resource.data.mask is string && request.resource.data.mask.size() < 60000))
         && request.resource.data.style in ['halftone', 'stipple', 'riso', 'dither', 'linocut', 'engraving', 'poster', 'lab'];
     }
 

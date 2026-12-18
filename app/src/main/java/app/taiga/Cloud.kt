@@ -239,16 +239,22 @@ object Cloud {
             if (s != null) onChange(
                 s.documents.mapNotNull { d ->
                     val img = d.getString("img") ?: return@mapNotNull null
-                    d.id to AvatarDoc(img, PhotoStyle.of(d.getString("style")), (d.get("at") as? Number)?.toLong() ?: 0L)
+                    d.id to AvatarDoc(img, PhotoStyle.of(d.getString("style")), (d.get("at") as? Number)?.toLong() ?: 0L, d.getString("mask"))
                 }.toMap(),
             )
         }
         return { r.remove() }
     }
 
-    fun setAvatar(name: String, img: String, style: PhotoStyle) {
-        db.collection("avatars").document(name)
-            .set(mapOf("img" to img, "style" to style.id, "at" to System.currentTimeMillis()))
+    fun setAvatar(name: String, img: String, mask: String?, style: PhotoStyle) {
+        val doc = mutableMapOf<String, Any>("img" to img, "style" to style.id, "at" to System.currentTimeMillis())
+        if (mask != null) doc["mask"] = mask
+        db.collection("avatars").document(name).set(doc)
+    }
+
+    /** Add the subject mask to a photo saved without one. */
+    fun setAvatarMask(name: String, mask: String) {
+        db.collection("avatars").document(name).update(mapOf("mask" to mask))
     }
 
     /** Only the look changes; the photo stays as it is. */

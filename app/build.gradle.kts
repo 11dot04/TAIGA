@@ -68,6 +68,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // cuts the person out of an uploaded photo; the model is bundled, about 4.5 MB
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
     implementation("dev.chrisbanes.haze:haze:2.1.0")
     implementation("dev.chrisbanes.haze:haze-blur:2.1.0")
 }

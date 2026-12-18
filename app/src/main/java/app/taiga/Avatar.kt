@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,10 +44,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -54,14 +62,21 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.segmentation.Segmentation
+import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
-/** What is saved for one person: the photo (a small JPEG, base64) and the look they picked. */
-class AvatarDoc(val img: String, val style: PhotoStyle, val at: Long)
+/**
+ * What is saved for one person: the photo (a small JPEG, base64), the look they picked, and the subject
+ * mask ([Cutout.encode]) that lets the background drop out. The mask is optional: an older upload has none.
+ */
+class AvatarDoc(val img: String, val style: PhotoStyle, val at: Long, val mask: String? = null)
 
 /**
  * One person's photo, decoded once and kept. Looks are made from it on demand and remembered, so
@@ -70,22 +85,45 @@ class AvatarDoc(val img: String, val style: PhotoStyle, val at: Long)
 class AvatarArt(val name: String, val doc: AvatarDoc, private val full: Bitmap) {
     /** The look picked now. Observable, so the picture changes the moment it is chosen. */
     var style by mutableStateOf(doc.style)
+    private val cut: Cutout.Mask? = Cutout.decode(doc.mask)
     private val looks = HashMap<String, ImageBitmap>()
+    private val masks = HashMap<Int, FloatArray>()
+
+    /** True once the background has been cut out. */
+    val hasMask get() = cut != null
 
     private fun pixels(w: Int, h: Int): IntArray {
         val b = if (full.width == w && full.height == h) full else Bitmap.createScaledBitmap(full, w, h, true)
         return IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }
     }
 
-    /** Dots for the profile hero when the look is halftone, in the same 400 x 500 space as the stock portraits. */
-    val heroDots: FloatArray by lazy { PhotoStyles.dotsFor(pixels(Art.PW.toInt(), Art.PH.toInt()), Art.PW.toInt(), Art.PH.toInt(), AMOUNT) }
+    /** The subject mask at this size, snapped to the photo's own edges; null when there is none. */
+    private fun maskAt(w: Int, h: Int, px: IntArray): FloatArray? {
+        val c = cut ?: return null
+        return synchronized(masks) {
+            masks.getOrPut(w) {
+                val lum = FloatArray(w * h) {
+                    val p = px[it]
+                    (0.2126f * ((p shr 16) and 255) + 0.7152f * ((p shr 8) and 255) + 0.0722f * (p and 255)) / 255f
+                }
+                Cutout.refine(Cutout.resize(c, w, h), lum, w, h)
+            }
+        }
+    }
 
-    /** The finished picture for a look. Do not call on the main thread for the big size. */
+    /** Dots for the profile hero when the look is halftone, in the same 400 x 500 space as the stock portraits. */
+    val heroDots: FloatArray by lazy {
+        val w = Art.PW.toInt(); val h = Art.PH.toInt()
+        val px = pixels(w, h)
+        PhotoStyles.dotsFor(px, w, h, AMOUNT, maskAt(w, h, px), fadeBottom = true)
+    }
+
+    /** The finished picture for a look, transparent around the person once the background is cut out. */
     fun look(s: PhotoStyle, w: Int = LOOK_W, h: Int = LOOK_H): ImageBitmap = synchronized(looks) {
         looks.getOrPut("${s.id}@$w") {
             val px = pixels(w, h)
             val inks = if (s == PhotoStyle.ENGRAVING) ENGRAVING_INKS else Inks()
-            val out = PhotoStyles.render(s, px, w, h, AMOUNT, inks)
+            val out = PhotoStyles.render(s, px, w, h, AMOUNT, inks, maskAt(w, h, px))
             Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
         }
     }
@@ -93,16 +131,22 @@ class AvatarArt(val name: String, val doc: AvatarDoc, private val full: Bitmap) 
     /** The Man of the Day layers: transparent, to sit on the poster's own paper and orange block. */
     fun dayLayers(w: Int = LOOK_W, h: Int = LOOK_H): ImageBitmap = synchronized(looks) {
         looks.getOrPut("day@$w") {
-            val out = PhotoStyles.dayLayers(pixels(w, h), w, h, AMOUNT)
+            val px = pixels(w, h)
+            val out = PhotoStyles.dayLayers(px, w, h, AMOUNT, Inks(), maskAt(w, h, px))
             Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
         }
     }
+
+    /** The photo at the small size the segmenter wants. */
+    fun forCutting(): Bitmap = Bitmap.createScaledBitmap(full, CUT_W, CUT_H, true)
 
     companion object {
         /** The one knob every look has. Fixed for now; this is what a config value would drive. */
         const val AMOUNT = 0.5f
         const val LOOK_W = 720
         const val LOOK_H = 900
+        const val CUT_W = 240
+        const val CUT_H = 300
         private val ENGRAVING_INKS = Inks(ink = 0xFF16402F.toInt(), paper = 0xFFEDE8D5.toInt())
 
         fun from(name: String, doc: AvatarDoc): AvatarArt? = runCatching {
@@ -121,8 +165,11 @@ object Avatars {
     private const val SAVE_W = 600
     private const val SAVE_H = 750
 
-    /** Base64 JPEG, 4:5, about 60 to 90 KB, or null if the picture could not be read. */
-    fun prepare(ctx: Context, uri: Uri): String? = runCatching {
+    /** The photo as saved, and the subject mask for it (null if the segmenter found nobody or is unavailable). */
+    class Prepared(val img: String, val mask: String?)
+
+    /** Base64 JPEG, 4:5, about 60 to 90 KB, plus its mask; null if the picture could not be read. */
+    fun prepare(ctx: Context, uri: Uri): Prepared? = runCatching {
         val src = decode(ctx, uri) ?: return null
         // 4:5 crop. If it has to be cut vertically, keep more of the top: faces sit high.
         val want = SAVE_W.toFloat() / SAVE_H
@@ -134,7 +181,31 @@ object Avatars {
         val small = Bitmap.createScaledBitmap(crop, SAVE_W, SAVE_H, true)
         val out = ByteArrayOutputStream()
         small.compress(Bitmap.CompressFormat.JPEG, 80, out)
-        Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        Prepared(Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP), cutOut(small))
+    }.getOrNull()
+
+    /**
+     * Who is in the picture: on-device selfie segmentation (the model ships inside the app). Runs once, at
+     * upload, and the result is saved with the photo, so nobody else's phone needs the model. Blocks, so
+     * never call it on the main thread. Null means no usable mask, and the photo is drawn whole as before.
+     */
+    fun cutOut(photo: Bitmap): String? = runCatching {
+        val small = Bitmap.createScaledBitmap(photo, AvatarArt.CUT_W, AvatarArt.CUT_H, true)
+        val seg = Segmentation.getClient(
+            SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build(),
+        )
+        try {
+            val m = Tasks.await(seg.process(InputImage.fromBitmap(small, 0)))
+            val buf = m.buffer
+            buf.rewind()
+            val n = m.width * m.height
+            val f = FloatArray(n) { buf.float }
+            // nearly nothing, or nearly everything, means it did not find a person to cut out
+            val share = f.count { it > 0.5f } / n.toFloat()
+            if (share < 0.04f || share > 0.97f) null else Cutout.encode(Cutout.Mask(m.width, m.height, f))
+        } finally {
+            seg.close()
+        }
     }.getOrNull()
 
     private fun decode(ctx: Context, uri: Uri): Bitmap? {
@@ -171,6 +242,33 @@ fun rememberDayLayers(a: AvatarArt?): ImageBitmap? =
     }.value
 
 /**
+ * Fade the named edges to nothing, over that fraction of the width or height. For the edges of a picture
+ * that sit inside the page, where the subject would otherwise be cut off in a straight line. Edges that
+ * bleed off the page are left alone.
+ */
+fun Modifier.feather(left: Float = 0f, top: Float = 0f, right: Float = 0f, bottom: Float = 0f): Modifier =
+    this.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val w = size.width; val h = size.height
+        if (left > 0f) drawRect(
+            Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = w * left),
+            size = Size(w * left, h), blendMode = BlendMode.DstIn,
+        )
+        if (right > 0f) drawRect(
+            Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = w * (1f - right), endX = w),
+            topLeft = Offset(w * (1f - right), 0f), size = Size(w * right, h), blendMode = BlendMode.DstIn,
+        )
+        if (top > 0f) drawRect(
+            Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = h * top),
+            size = Size(w, h * top), blendMode = BlendMode.DstIn,
+        )
+        if (bottom > 0f) drawRect(
+            Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = h * (1f - bottom), endY = h),
+            topLeft = Offset(0f, h * (1f - bottom)), size = Size(w, h * bottom), blendMode = BlendMode.DstIn,
+        )
+    }
+
+/**
  * Your own look: pick or change the photo, then tap one of the looks, each shown on your own face.
  * The choice is saved the moment you tap it.
  */
@@ -184,22 +282,33 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
     var chosen by remember(mine) { mutableStateOf(mine?.style ?: PhotoStyle.HALFTONE) }
     val scope = rememberCoroutineScope()
 
+    // A photo uploaded before the background could be cut out gets its mask the first time this opens.
+    var cutting by remember { mutableStateOf(false) }
+    LaunchedEffect(mine) {
+        if (mine != null && !mine.hasMask && Cloud.available(ctx)) {
+            cutting = true
+            val m = withContext(Dispatchers.Default) { Avatars.cutOut(mine.forCutting()) }
+            if (m != null) Cloud.setAvatarMask(name, m)
+            cutting = false
+        }
+    }
+
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         busy = true; failed = false
         // decoding a big photo takes a moment, so not on the main thread
         scope.launch(Dispatchers.Default) {
-            val b64 = Avatars.prepare(ctx, uri)
+            val p = Avatars.prepare(ctx, uri)
             withContext(Dispatchers.Main) {
-                if (b64 != null && Cloud.available(ctx)) Cloud.setAvatar(name, b64, chosen)
+                if (p != null && Cloud.available(ctx)) Cloud.setAvatar(name, p.img, p.mask, chosen)
                 busy = false
-                failed = b64 == null
+                failed = p == null
             }
         }
     }
 
     Box(
-        Modifier.fillMaxSize().background(Black.copy(alpha = 0.96f)).pointerInput(Unit) { detectTapGestures { } },
+        Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } },
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp, vertical = 18.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -222,7 +331,7 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
                 ) { BasicText(if (busy) "…" else "CHOOSE A PHOTO", style = sans(800, 18.sp, Black, tracking = 1.sp)) }
             } else {
                 // the big preview
-                val big = rememberLook(mine, chosen, 360, 450)
+                val big = rememberLook(mine, chosen, SHEET_W, SHEET_H)
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Box(Modifier.aspectRatio(0.8f).clip(RoundedCornerShape(6.dp)).background(Orange)) {
                         if (big != null) Canvas(Modifier.fillMaxSize()) {
@@ -236,7 +345,7 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PhotoStyle.entries.forEach { s ->
-                        val thumb = rememberLook(mine, s, 120, 150)
+                        val thumb = rememberLook(mine, s, SHEET_W, SHEET_H)   // the same render as the big one, so the thumbnails are never mush
                         val on = s == chosen
                         Column(
                             Modifier.pointerInput(s, mine) {
@@ -253,7 +362,7 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
                                     .border(if (on) 3.dp else 0.dp, if (on) Paper else Color.Transparent, RoundedCornerShape(4.dp)),
                             ) {
                                 if (thumb != null) Canvas(Modifier.fillMaxSize()) {
-                                    drawImage(thumb, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Low)
+                                    drawImage(thumb, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Medium)
                                 }
                             }
                             Spacer(Modifier.height(6.dp))
@@ -266,6 +375,10 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
                     if (!busy) pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
             }
+            if (cutting) {
+                Spacer(Modifier.height(10.dp))
+                BasicText("Cutting out the background.", style = sans(500, 13.sp, Paper.copy(alpha = 0.6f)))
+            }
             if (failed) {
                 Spacer(Modifier.height(10.dp))
                 BasicText("That one would not open. Try another photo.", style = sans(600, 13.sp, Orange))
@@ -273,6 +386,9 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
         }
     }
 }
+
+private const val SHEET_W = 360
+private const val SHEET_H = 450
 
 /** Small rounded button, same family as the back pill. */
 @Composable

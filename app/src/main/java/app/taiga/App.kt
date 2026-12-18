@@ -87,7 +87,7 @@ fun App(sil: Sil, art: Art) {
             val old = avatars
             avatars = docs.mapNotNull { (n, d) ->
                 val prev = old[n]
-                if (prev != null && prev.doc.img == d.img) { prev.style = d.style; n to prev }
+                if (prev != null && prev.doc.img == d.img && prev.doc.mask == d.mask) { prev.style = d.style; n to prev }
                 else AvatarArt.from(n, d)?.let { n to it }
             }.toMap()
         } else null

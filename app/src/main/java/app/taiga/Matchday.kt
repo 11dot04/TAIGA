@@ -62,11 +62,15 @@ internal fun winnersOf(m: LoggedMatch): List<String> {
 }
 
 @Composable
-private fun DayPortrait(name: String, width: Dp, modifier: Modifier) {
+private fun DayPortrait(name: String, width: Dp, modifier: Modifier, fadeLeft: Boolean = false, fadeRight: Boolean = false) {
     // Someone with their own photo gets the poster look (crushed black, orange ghost); the stock dots until it is ready
     val day = rememberDayLayers(LocalAvatars.current[name])
     if (day != null) {
-        Canvas(modifier.size(width, width * (Art.PH / Art.PW)).graphicsLayer { }) {
+        // the top and the inner side sit inside the poster, so they fade; the foot and the outer side bleed off
+        Canvas(
+            modifier.size(width, width * (Art.PH / Art.PW))
+                .feather(left = if (fadeLeft) 0.16f else 0f, right = if (fadeRight) 0.16f else 0f, top = 0.06f),
+        ) {
             drawImage(
                 day,
                 dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
@@ -125,10 +129,10 @@ internal fun WinnerPoster(
             }
             when (winners.size) {
                 0 -> Unit
-                1 -> DayPortrait(winners[0], fit(winners[0], w * 0.92f), Modifier.align(Alignment.BottomEnd).padding(bottom = foot))
+                1 -> DayPortrait(winners[0], fit(winners[0], w * 0.92f), Modifier.align(Alignment.BottomEnd).padding(bottom = foot), fadeLeft = true)
                 else -> {
-                    DayPortrait(winners[0], fit(winners[0], w * 0.62f), Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = foot))
-                    DayPortrait(winners[1], fit(winners[1], w * 0.62f), Modifier.align(Alignment.BottomEnd).padding(bottom = foot))
+                    DayPortrait(winners[0], fit(winners[0], w * 0.62f), Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = foot), fadeRight = true)
+                    DayPortrait(winners[1], fit(winners[1], w * 0.62f), Modifier.align(Alignment.BottomEnd).padding(bottom = foot), fadeLeft = true)
                 }
             }
 
