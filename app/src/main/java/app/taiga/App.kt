@@ -99,6 +99,7 @@ fun App(sil: Sil, art: Art) {
     var pour by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     var playlist by remember { mutableStateOf(false) }
+    var chain by remember { mutableStateOf(false) }
     var h2h by remember { mutableStateOf(false) }
     var room by remember { mutableStateOf<String?>(null) }
     var pitch by remember { mutableStateOf<String?>(null) }
@@ -199,11 +200,12 @@ fun App(sil: Sil, art: Art) {
                     )
                     2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null }, onSketch = { sketch = true }, onTickets = { tickets = true })
                     3 -> MuseumScreen(
-                        active = room == null && game == null && !forReal && !about && !playlist && !h2h && !pour,
+                        active = room == null && game == null && !forReal && !about && !playlist && !chain && !h2h && !pour,
                         onOpen = { k ->
                             when (k) {
                                 "h2h" -> h2h = true
                                 "playlist" -> playlist = true
+                                "chain" -> chain = true
                                 "about" -> about = true
                                 "forreal" -> forReal = true
                                 "pour" -> pour = true
@@ -248,6 +250,7 @@ fun App(sil: Sil, art: Art) {
         }
         if (about) AboutScreen { about = false }
         if (playlist) PlaylistScreen { playlist = false }
+        if (chain) ChainScreen { chain = false }
         if (h2h) HeadToHeadScreen(matches = matches) { h2h = false }
         if (bloobPool) BloobPoolScreen(who = who, repo = matchRepo, matches = matches, onNeedWho = { picking = true }) { bloobPool = false }
         if (ludoWatcher) LudoWatcherDialog(who = who, onNeedWho = { picking = true }) { ludoWatcher = false }

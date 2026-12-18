@@ -34,7 +34,8 @@ private val ROOMS = listOf(
     Room("covers", "The covers", "Twenty group icons, grouped by what they mark."),
     Room("shelf", "The shelf", "Everything filed so far, game by game."),
     Room("h2h", "Head to head", "Any two of the four, across the games."),
-    Room("playlist", "The playlist", "Our Group Chain, from the Wrapped Party."),
+    Room("chain", "The chain", "Our Group Chain, a keepsake from the Wrapped Party."),
+    Room("playlist", "The playlist", "Certified Noise, 17 tracks."),
     Room("forreal", "For Real", "The 23 October hangout: pool, COD and WWE."),
     Room("about", "About TAIGA", "Four people, since 2017."),
 )
