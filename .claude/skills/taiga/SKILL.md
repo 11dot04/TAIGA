@@ -111,3 +111,12 @@ All app code is in `app/src/main/java/app/taiga`.
 | `StoryFacts.kt`, `tools/story` | Story writing |
 | `Updater.kt`, `UpdateBand.kt` | Self-update |
 | `Theme.kt`, `Components.kt`, `Contrast.kt` | Look, shared controls, contrast |
+
+## What's new
+
+The in-app What's new page reads `app/src/main/assets/whatsnew.json`. It shows once per update: a numbered
+release marks itself seen as soon as the page is built, and builds named `dev.<run>` never show it.
+Do not edit the file by hand for a release. Put a line `News: <one plain sentence>` in the commit message of
+anything a friend would notice; `tools/whatsnew.py` collects those lines since the previous `v*` tag when a
+tag is built (the workflow runs it before the build, and the result is not committed). An entry already in the
+file for that version is kept, and the new lines go after it.

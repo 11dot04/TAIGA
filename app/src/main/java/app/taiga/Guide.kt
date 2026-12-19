@@ -301,7 +301,8 @@ object News {
 
     /** Every release after [seen] up to and including [current], newest first. */
     fun since(ctx: Context, seen: String, current: String): List<NewsRelease> =
-        all(ctx).filter { newer(it.v, seen) && !newer(it.v, current) }
+        if (parts(current) == null) emptyList()   // a build that is not a numbered release has nothing to announce
+        else all(ctx).filter { newer(it.v, seen) && !newer(it.v, current) }
 }
 
 @Composable

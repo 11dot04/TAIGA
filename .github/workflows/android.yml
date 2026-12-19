@@ -19,6 +19,8 @@ jobs:
       RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -45,6 +47,10 @@ jobs:
           else
             echo "No signing secrets set: building with the debug key"
           fi
+      # What's new: lines that start with "News:" in commit messages since the last release tag
+      - name: Write What's new (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python3 tools/whatsnew.py "${GITHUB_REF_NAME}"
       - name: Build APKs
         env:
           TAIGA_KEYSTORE_PASSWORD: ${{ secrets.TAIGA_KEYSTORE_PASSWORD }}

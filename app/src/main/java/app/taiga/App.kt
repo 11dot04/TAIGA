@@ -78,9 +78,12 @@ fun App(sil: Sil, art: Art) {
     var tour by remember { mutableStateOf(prefs.getString("seenVer", null) == null && prefs.getString("who", null) == null) }
     var news by remember {
         val seen = prefs.getString("seenVer", null) ?: if (prefs.getString("who", null) != null) "0.9.0" else null
-        mutableStateOf(if (seen == null) emptyList() else News.since(ctx, seen, curVer))
+        val list = if (seen == null) emptyList() else News.since(ctx, seen, curVer)
+        // shown once: the version is marked seen as soon as the page is built, so quitting the app on it does not bring it back
+        if (seen != null && curVer.firstOrNull()?.isDigit() == true) prefs.edit().putString("seenVer", curVer).apply()
+        mutableStateOf(list)
     }
-    LaunchedEffect(tour, news) { if (!tour && news.isEmpty() && curVer.firstOrNull()?.isDigit() == true) prefs.edit().putString("seenVer", curVer).apply() }
+    LaunchedEffect(tour) { if (!tour && curVer.firstOrNull()?.isDigit() == true) prefs.edit().putString("seenVer", curVer).apply() }
     var who by remember { mutableStateOf(prefs.getString("who", null)) }
     var picking by remember { mutableStateOf(false) }
     val cloud = remember { Cloud.available(ctx) }
