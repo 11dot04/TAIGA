@@ -1,129 +1,544 @@
 package app.taiga
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import android.content.Context
+import android.view.Choreographer
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.google.android.filament.Camera
+import com.google.android.filament.Engine
+import com.google.android.filament.EntityManager
+import com.google.android.filament.Filament
+import com.google.android.filament.IndirectLight
+import com.google.android.filament.LightManager
+import com.google.android.filament.Renderer
+import com.google.android.filament.Scene
+import com.google.android.filament.SwapChain
+import com.google.android.filament.View
+import com.google.android.filament.Viewport
+import com.google.android.filament.gltfio.AssetLoader
+import com.google.android.filament.gltfio.FilamentAsset
+import com.google.android.filament.gltfio.MaterialProvider
+import com.google.android.filament.gltfio.ResourceLoader
+import com.google.android.filament.gltfio.UbershaderLoader
 import kotlinx.coroutines.delay
+import java.nio.ByteBuffer
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
-/*
- * A plain clicker pen, drawn in the style of an exploded technical drawing. It is a generic pen made of
- * lines, not a picture of anyone's actual pen. Tap to put it back together.
- */
+private data class ExplodeSpec(
+    val id: String,
+    val label: String,
+    val hints: List<String>,
+    val offsetX: Float,
+    val offsetY: Float = 0f,
+    val delay: Float,
+    val twistDeg: Float = 0f,
+    val stretchX: Float = 0f,
+)
 
-private class PenPart(val label: String, val x0: Float, val len: Float, val x1: Float)
-
-// assembled start, length, exploded start, in a 380 by 220 drawing; the pen runs left to right
-private val PARTS = listOf(
-    PenPart("CLICKER", 118f, 14f, 6f),
-    PenPart("BARREL", 132f, 80f, 34f),
-    PenPart("SPRING", 146f, 40f, 130f),
-    PenPart("REFILL", 172f, 85f, 186f),
-    PenPart("CONE AND TIP", 212f, 60f, 287f),
+private val PEN_SPECS = listOf(
+    ExplodeSpec("clicker", "CLICKER", listOf("clicker", "button", "plunger"), -0.052f, 0f, 0.28f, twistDeg = 28f),
+    ExplodeSpec("barrel", "BARREL", listOf("barrel", "body", "sleeve"), -0.018f, 0f, 0.0f),
+    ExplodeSpec("spring", "SPRING", listOf("spring", "coil"), 0.008f, 0f, 0.12f, stretchX = 0.45f),
+    ExplodeSpec("refill", "REFILL", listOf("refill", "ink", "nib"), 0.042f, 0.006f, 0.18f),
+    ExplodeSpec("cone", "CONE AND TIP", listOf("cone", "tip", "nose"), 0.074f, 0f, 0.24f),
 )
 
 @Composable
-fun PenDiagram(modifier: Modifier = Modifier, ink: androidx.compose.ui.graphics.Color = Black) {
+fun PenDiagram(modifier: Modifier = Modifier, ink: Color = Black) {
+    val context = LocalContext.current
+    val hasGlb = remember(context) { assetExists(context, "pen_exploded.glb") }
+
     var apart by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(500); apart = true }
-    val e by animateFloatAsState(if (apart) 1f else 0f, tween(1000), label = "pen")
-    val measurer = rememberTextMeasurer()
-    val labelStyle = sans(800, 9.sp, ink, tracking = 1.sp)
-    Column(modifier.fillMaxWidth().press(apart) { apart = !apart }) {
-        Canvas(Modifier.fillMaxWidth().aspectRatio(380f / 220f)) {
-            val s = size.width / 380f
-            val cy = 110f
-            val th = 15f                                   // half the pen's thickness
-            val line = Stroke(width = 2f * s)
-            fun px(x: Float) = x * s
-            fun at(p: PenPart) = p.x0 + (p.x1 - p.x0) * e
+    var scrub by remember { mutableStateOf<Float?>(null) }
+    var useFallback2D by remember { mutableStateOf(!hasGlb) }
 
-            // the line the parts slide along
-            drawLine(
-                ink.copy(alpha = 0.35f * e), Offset(px(0f), px(cy)), Offset(px(380f), px(cy)),
-                strokeWidth = 1f * s, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f * s, 5f * s)),
-            )
+    LaunchedEffect(Unit) {
+        delay(450)
+        apart = true
+    }
 
-            // barrel: an open tube, so what is inside shows
-            val barrel = PARTS[1]
-            drawRoundRect(Paper, Offset(px(at(barrel)), px(cy - th)), Size(px(barrel.len), px(2 * th)), CornerRadius(px(6f)))
-            drawRoundRect(ink, Offset(px(at(barrel)), px(cy - th)), Size(px(barrel.len), px(2 * th)), CornerRadius(px(6f)), style = line)
+    val anim = remember { Animatable(0f) }
+    val target = scrub?.coerceIn(0f, 1f) ?: if (apart) 1f else 0f
+    LaunchedEffect(target) {
+        anim.animateTo(
+            targetValue = target,
+            animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessLow),
+        )
+    }
+    val e = anim.value
 
-            // clicker button
-            val btn = PARTS[0]
-            drawRoundRect(Orange, Offset(px(at(btn)), px(cy - 8f)), Size(px(btn.len), px(16f)), CornerRadius(px(4f)))
-            drawRoundRect(ink, Offset(px(at(btn)), px(cy - 8f)), Size(px(btn.len), px(16f)), CornerRadius(px(4f)), style = line)
-
-            // spring: a zigzag
-            val spr = PARTS[2]
-            val spring = Path().apply {
-                val x = at(spr)
-                moveTo(px(x), px(cy))
-                val n = 8
-                for (i in 1..n) lineTo(px(x + spr.len * i / n), px(cy + if (i % 2 == 1) -9f else 9f))
-                lineTo(px(x + spr.len), px(cy))
-            }
-            drawPath(spring, ink, style = Stroke(width = 1.6f * s))
-
-            // refill: a thin tube of ink with a point
-            val rf = PARTS[3]
-            drawRect(Orange, Offset(px(at(rf)), px(cy - 3f)), Size(px(rf.len), px(6f)))
-            drawRect(ink, Offset(px(at(rf)), px(cy - 3f)), Size(px(rf.len), px(6f)), style = Stroke(width = 1.4f * s))
-            val point = Path().apply {
-                moveTo(px(at(rf) + rf.len), px(cy - 3f)); lineTo(px(at(rf) + rf.len + 9f), px(cy)); lineTo(px(at(rf) + rf.len), px(cy + 3f)); close()
-            }
-            drawPath(point, ink)
-
-            // cone: the tapered front, with the tip
-            val cn = PARTS[4]
-            val cone = Path().apply {
-                val x = at(cn)
-                moveTo(px(x), px(cy - th)); lineTo(px(x + cn.len - 8f), px(cy - 4f)); lineTo(px(x + cn.len), px(cy))
-                lineTo(px(x + cn.len - 8f), px(cy + 4f)); lineTo(px(x), px(cy + th)); close()
-            }
-            drawPath(cone, Paper)
-            drawPath(cone, ink, style = line)
-            drawLine(ink, Offset(px(at(cn) + cn.len - 8f), px(cy - 4f)), Offset(px(at(cn) + cn.len - 8f), px(cy + 4f)), strokeWidth = 1.4f * s)
-
-            // names, with a leader line each, alternating above and below; they appear as it comes apart
-            PARTS.forEachIndexed { i, p ->
-                val mid = at(p) + p.len / 2f
-                val up = i % 2 == 0
-                val a = e * e
-                val y0 = if (up) cy - th - 4f else cy + th + 4f
-                val y1 = if (up) 52f else 168f
-                drawLine(ink.copy(alpha = 0.6f * a), Offset(px(mid), px(y0)), Offset(px(mid), px(y1)), strokeWidth = 1f * s)
-                val t = measurer.measure(p.label, labelStyle.copy(color = ink.copy(alpha = a)))
-                val tx = (px(mid) - t.size.width / 2f).coerceIn(0f, size.width - t.size.width)
-                drawText(t, topLeft = Offset(tx, if (up) px(y1) - t.size.height - 2f else px(y1) + 2f))
+    Column(modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(380f / 230f)
+                .background(Paper)
+                .border(1.dp, ink.copy(alpha = 0.25f)),
+        ) {
+            if (!useFallback2D) {
+                FilamentPenViewport(
+                    progress = e,
+                    onToggleExplode = {
+                        scrub = null
+                        apart = !apart
+                    },
+                    onFallbackNeeded = { useFallback2D = true },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Fallback2DPenCanvas(
+                    e = e,
+                    ink = ink,
+                    onToggle = {
+                        scrub = null
+                        apart = !apart
+                    },
+                )
             }
         }
-        Spacer(Modifier.height(4.dp))
-        BasicText(
-            if (apart) "A clicker pen, taken apart. Tap to put it back." else "Tap to take it apart.",
-            style = sans(600, 12.sp, ink.copy(alpha = 0.7f)),
+
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                if (apart) "Drag to orbit · Tap to assemble" else "Tap to explode · Drag to orbit",
+                style = sans(600, 12.sp, ink.copy(alpha = 0.72f)),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("0%" to 0f, "50%" to 0.5f, "100%" to 1f).forEach { (txt, v) ->
+                    val active = scrub == v || (scrub == null && ((v == 0f && !apart) || (v == 1f && apart)))
+                    Box(
+                        Modifier
+                            .border(1.dp, ink)
+                            .background(if (active) Orange else Color.Transparent)
+                            .pointerInput(v) {
+                                detectTapGestures {
+                                    scrub = v
+                                    apart = v >= 0.5f
+                                }
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        BasicText(txt, style = sans(700, 10.sp, if (active) Black else ink))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilamentPenViewport(
+    progress: Float,
+    onToggleExplode: () -> Unit,
+    onFallbackNeeded: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var yaw by remember { mutableFloatStateOf(0.35f) }
+    var pitch by remember { mutableFloatStateOf(0.24f) }
+    val latestProgress = remember { mutableFloatStateOf(progress) }
+    latestProgress.value = progress
+
+    val latestYaw = remember { mutableFloatStateOf(yaw) }
+    latestYaw.value = yaw
+    val latestPitch = remember { mutableFloatStateOf(pitch) }
+    latestPitch.value = pitch
+
+    var controller by remember { mutableStateOf<FilamentPenController?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose { controller?.destroy() }
+    }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            PenSurfaceView(
+                context = ctx,
+                onOrbitDelta = { dx, dy ->
+                    yaw -= dx * 0.008f
+                    pitch = (pitch + dy * 0.006f).coerceIn(-0.9f, 0.9f)
+                },
+                onTap = onToggleExplode,
+                onReady = { holder, surfaceView ->
+                    try {
+                        val ctrl = FilamentPenController(context, surfaceView, holder)
+                        controller = ctrl
+                        surfaceView.rendererCallback = {
+                            ctrl.renderFrame(
+                                progress = latestProgress.value,
+                                yaw = latestYaw.value,
+                                pitch = latestPitch.value,
+                            )
+                        }
+                    } catch (_: Throwable) {
+                        onFallbackNeeded()
+                    }
+                },
+            )
+        },
+        update = { view ->
+            view.requestRender()
+        },
+    )
+}
+
+private class PenSurfaceView(
+    context: Context,
+    private val onOrbitDelta: (Float, Float) -> Unit,
+    private val onTap: () -> Unit,
+    private val onReady: (SurfaceHolder, PenSurfaceView) -> Unit,
+) : SurfaceView(context), SurfaceHolder.Callback {
+
+    var rendererCallback: (() -> Unit)? = null
+    private var initialized = false
+    private var lastX = 0f
+    private var lastY = 0f
+
+    private val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onSingleTapUp(e: MotionEvent): Boolean {
+            onTap()
+            return true
+        }
+    })
+
+    private val frameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (holder.surface.isValid) {
+                rendererCallback?.invoke()
+                Choreographer.getInstance().postFrameCallback(this)
+            }
+        }
+    }
+
+    init {
+        holder.addCallback(this)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        gestureDetector.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                lastX = event.x
+                lastY = event.y
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.x - lastX
+                val dy = event.y - lastY
+                lastX = event.x
+                lastY = event.y
+                onOrbitDelta(dx, dy)
+            }
+        }
+        return true
+    }
+
+    fun requestRender() {
+        if (holder.surface.isValid) {
+            rendererCallback?.invoke()
+        }
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        if (!initialized) {
+            initialized = true
+            onReady(holder, this)
+        }
+        Choreographer.getInstance().postFrameCallback(frameCallback)
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        rendererCallback?.invoke()
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        Choreographer.getInstance().removeFrameCallback(frameCallback)
+    }
+}
+
+private class FilamentPenController(
+    context: Context,
+    private val surfaceView: SurfaceView,
+    holder: SurfaceHolder,
+) {
+    private val engine: Engine
+    private val renderer: Renderer
+    private val scene: Scene
+    private val view: View
+    private val camera: Camera
+    private val swapChain: SwapChain
+    private val assetLoader: AssetLoader
+    private val materialProvider: MaterialProvider
+    private val resourceLoader: ResourceLoader
+    private val asset: FilamentAsset
+    private val baseTransforms = HashMap<Int, FloatArray>()
+    private val matchedEntities = HashMap<String, List<Int>>()
+    private val keyLight = EntityManager.get().create()
+
+    init {
+        Filament.init()
+        engine = Engine.create()
+        renderer = engine.createRenderer()
+        scene = engine.createScene()
+        camera = engine.createCamera(engine.entityManager.create())
+        view = engine.createView().apply {
+            this.camera = this@FilamentPenController.camera
+            this.scene = this@FilamentPenController.scene
+            ambientOcclusionOptions = View.AmbientOcclusionOptions().apply { enabled = true }
+            blendMode = View.BlendMode.OPAQUE
+        }
+        swapChain = engine.createSwapChain(holder.surface)
+
+        scene.indirectLight = IndirectLight.Builder()
+            .intensity(32_000f)
+            .build()
+        LightManager.Builder(LightManager.Type.DIRECTIONAL)
+            .color(1.0f, 0.98f, 0.95f)
+            .intensity(110_000f)
+            .direction(-0.45f, -0.82f, -0.35f)
+            .castShadows(true)
+            .build(engine, keyLight)
+        scene.addEntity(keyLight)
+
+        materialProvider = UbershaderLoader(engine)
+        assetLoader = AssetLoader(engine, materialProvider, EntityManager.get())
+        resourceLoader = ResourceLoader(engine)
+
+        val bytes = context.assets.open("pen_exploded.glb").use { it.readBytes() }
+        val buf = ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { flip() }
+        asset = assetLoader.createAsset(buf) ?: error("Failed to parse pen_exploded.glb")
+        resourceLoader.loadResources(asset)
+        asset.releaseSourceData()
+        scene.addEntities(asset.entities)
+
+        val tm = engine.transformManager
+        for (spec in PEN_SPECS) {
+            val matches = asset.entities.filter { entity ->
+                val n = asset.getName(entity)?.lowercase().orEmpty()
+                n.isNotBlank() && spec.hints.any { h -> n.contains(h) }
+            }
+            matchedEntities[spec.id] = matches
+            matches.forEach { entity ->
+                val inst = tm.getInstance(entity)
+                if (inst != 0) {
+                    val m = FloatArray(16)
+                    tm.getTransform(inst, m)
+                    baseTransforms[entity] = m
+                }
+            }
+        }
+    }
+
+    fun renderFrame(progress: Float, yaw: Float, pitch: Float) {
+        val w = surfaceView.width.coerceAtLeast(1)
+        val h = surfaceView.height.coerceAtLeast(1)
+        view.viewport = Viewport(0, 0, w, h)
+        camera.setProjection(38.0, w.toDouble() / h.toDouble(), 0.01, 5.0, Camera.Fov.VERTICAL)
+
+        val radius = 0.27f
+        val eyeX = cos(pitch) * sin(yaw) * radius
+        val eyeY = sin(pitch) * radius
+        val eyeZ = cos(pitch) * cos(yaw) * radius
+        camera.lookAt(eyeX.toDouble(), eyeY.toDouble(), eyeZ.toDouble(), 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+
+        applyExplosion(progress)
+
+        if (renderer.beginFrame(swapChain, 0L)) {
+            renderer.render(view)
+            renderer.endFrame()
+        }
+    }
+
+    private fun applyExplosion(progress: Float) {
+        val tm = engine.transformManager
+        val p = progress.coerceIn(0f, 1f)
+        for (spec in PEN_SPECS) {
+            val span = (1f - spec.delay).coerceAtLeast(0.05f)
+            val localT = ((p - spec.delay) / span).coerceIn(0f, 1f)
+            val eased = localT * localT * (3f - 2f * localT)
+
+            val rad = (spec.twistDeg * eased * PI / 180.0).toFloat()
+            val c = cos(rad)
+            val s = sin(rad)
+            val sx = 1f + spec.stretchX * eased
+
+            val rotScale = floatArrayOf(
+                sx, 0f, 0f, 0f,
+                0f, c, -s, 0f,
+                0f, s, c, 0f,
+                0f, 0f, 0f, 1f,
+            )
+
+            for (entity in matchedEntities[spec.id].orEmpty()) {
+                val base = baseTransforms[entity] ?: continue
+                val inst = tm.getInstance(entity)
+                if (inst == 0) continue
+                val out = FloatArray(16)
+                multiplyMat4(base, rotScale, out)
+                out[12] += spec.offsetX * eased
+                out[13] += spec.offsetY * eased
+                tm.setTransform(inst, out)
+            }
+        }
+    }
+
+    private fun multiplyMat4(a: FloatArray, b: FloatArray, out: FloatArray) {
+        for (col in 0..3) {
+            val cOff = col * 4
+            for (row in 0..3) {
+                out[cOff + row] =
+                    a[row] * b[cOff] +
+                    a[4 + row] * b[cOff + 1] +
+                    a[8 + row] * b[cOff + 2] +
+                    a[12 + row] * b[cOff + 3]
+            }
+        }
+    }
+
+    fun destroy() {
+        resourceLoader.asyncCancelLoad()
+        resourceLoader.evictResourceData()
+        assetLoader.destroyAsset(asset)
+        assetLoader.destroy()
+        materialProvider.destroy()
+        scene.removeEntity(keyLight)
+        EntityManager.get().destroy(keyLight)
+        engine.destroyRenderer(renderer)
+        engine.destroyView(view)
+        engine.destroyScene(scene)
+        engine.destroyCameraComponent(camera.entity)
+        engine.destroySwapChain(swapChain)
+        engine.destroy()
+    }
+}
+
+private fun assetExists(context: Context, name: String): Boolean =
+    runCatching { context.assets.open(name).close(); true }.getOrDefault(false)
+
+@Composable
+private fun Fallback2DPenCanvas(e: Float, ink: Color, onToggle: () -> Unit) {
+    val measurer = rememberTextMeasurer()
+    val labelStyle = sans(800, 9.sp, ink, tracking = 1.sp)
+    val parts = remember {
+        listOf(
+            Triple("CLICKER", 118f to 14f, 6f),
+            Triple("BARREL", 132f to 80f, 34f),
+            Triple("SPRING", 146f to 40f, 130f),
+            Triple("REFILL", 172f to 85f, 186f),
+            Triple("CONE AND TIP", 212f to 60f, 287f),
         )
+    }
+
+    Canvas(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onToggle() } }) {
+        val s = size.width / 380f
+        val cy = 115f
+        val th = 15f
+        fun px(x: Float) = x * s
+        fun at(idx: Int): Float {
+            val (_, span, x1) = parts[idx]
+            return span.first + (x1 - span.first) * e
+        }
+
+        drawLine(
+            ink.copy(alpha = 0.35f * e),
+            Offset(0f, px(cy)),
+            Offset(size.width, px(cy)),
+            strokeWidth = 1f * s,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f * s, 5f * s)),
+        )
+
+        val barrelX = at(1)
+        drawRoundRect(Paper, Offset(px(barrelX), px(cy - th)), Size(px(80f), px(2 * th)), CornerRadius(px(6f)))
+        drawRoundRect(ink, Offset(px(barrelX), px(cy - th)), Size(px(80f), px(2 * th)), CornerRadius(px(6f)), style = Stroke(2f * s))
+
+        val btnX = at(0)
+        drawRoundRect(Orange, Offset(px(btnX), px(cy - 8f)), Size(px(14f), px(16f)), CornerRadius(px(4f)))
+        drawRoundRect(ink, Offset(px(btnX), px(cy - 8f)), Size(px(14f), px(16f)), CornerRadius(px(4f)), style = Stroke(2f * s))
+
+        val sprX = at(2)
+        val spring = Path().apply {
+            moveTo(px(sprX), px(cy))
+            for (i in 1..8) lineTo(px(sprX + 40f * i / 8f), px(cy + if (i % 2 == 1) -9f else 9f))
+            lineTo(px(sprX + 40f), px(cy))
+        }
+        drawPath(spring, ink, style = Stroke(1.6f * s))
+
+        val rfX = at(3)
+        drawRect(Orange, Offset(px(rfX), px(cy - 3f)), Size(px(85f), px(6f)))
+        drawRect(ink, Offset(px(rfX), px(cy - 3f)), Size(px(85f), px(6f)), style = Stroke(1.4f * s))
+
+        val cnX = at(4)
+        val cone = Path().apply {
+            moveTo(px(cnX), px(cy - th))
+            lineTo(px(cnX + 52f), px(cy - 4f))
+            lineTo(px(cnX + 60f), px(cy))
+            lineTo(px(cnX + 52f), px(cy + 4f))
+            lineTo(px(cnX), px(cy + th))
+            close()
+        }
+        drawPath(cone, Paper)
+        drawPath(cone, ink, style = Stroke(2f * s))
+
+        parts.forEachIndexed { i, (label, span, _) ->
+            val mid = at(i) + span.second / 2f
+            val up = i % 2 == 0
+            val a = e * e
+            val y0 = if (up) cy - th - 4f else cy + th + 4f
+            val y1 = if (up) 52f else 174f
+            drawLine(ink.copy(alpha = 0.6f * a), Offset(px(mid), px(y0)), Offset(px(mid), px(y1)), strokeWidth = 1f * s)
+            val t = measurer.measure(label, labelStyle.copy(color = ink.copy(alpha = a)))
+            val tx = (px(mid) - t.size.width / 2f).coerceIn(0f, size.width - t.size.width)
+            drawText(t, topLeft = Offset(tx, if (up) px(y1) - t.size.height - 2f else px(y1) + 2f))
+        }
     }
 }
