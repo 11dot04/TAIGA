@@ -63,12 +63,13 @@ object PhotoStyles {
     ): IntArray {
         val a = amount.coerceIn(0f, 1f)
         if (style == PhotoStyle.LAB && mask != null) return dayLayers(px, w, h, a, inks, mask)
+        if (style == PhotoStyle.HALFTONE) return dots(halftoneDots(dotTone(px, w, h, mask), w, h, a, mask, false), w, h, inks, mask)
+        if (style == PhotoStyle.STIPPLE) return dots(stippleDots(dotTone(px, w, h, mask), w, h, a, mask), w, h, inks, mask)
+        if (style == PhotoStyle.DITHER) return dither(dotTone(px, w, h, mask), w, h, a, inks, mask)
+        if (style == PhotoStyle.RISO) return cut(riso(soft(dotTone(px, w, h, mask), w, h), w, h, a, inks), mask)
         val l = tone(px, w, h, mask)
         return when (style) {
-            PhotoStyle.HALFTONE -> dots(halftoneDots(l, w, h, a, mask, false), w, h, inks, mask)
-            PhotoStyle.STIPPLE -> dots(stippleDots(l, w, h, a, mask), w, h, inks, mask)
-            PhotoStyle.RISO -> cut(riso(soft(l, w, h), w, h, a, inks), mask)
-            PhotoStyle.DITHER -> dither(l, w, h, a, inks, mask)
+            PhotoStyle.HALFTONE, PhotoStyle.STIPPLE, PhotoStyle.DITHER, PhotoStyle.RISO -> error("handled above")
             PhotoStyle.LINOCUT -> cut(linocut(soft(l, w, h), w, h, a, inks), mask)
             PhotoStyle.ENGRAVING -> cut(engraving(l, w, h, a, inks), mask)
             PhotoStyle.POSTER -> cut(poster(soft(l, w, h), w, h, a, inks), mask)
@@ -84,7 +85,7 @@ object PhotoStyles {
     fun dotsFor(
         px: IntArray, w: Int, h: Int, amount: Float = 0.5f,
         mask: FloatArray? = null, fadeBottom: Boolean = true,
-    ): FloatArray = halftoneDots(tone(px, w, h, mask), w, h, amount.coerceIn(0f, 1f), mask, fadeBottom)
+    ): FloatArray = halftoneDots(dotTone(px, w, h, mask), w, h, amount.coerceIn(0f, 1f), mask, fadeBottom)
 
     // ---------------------------------------------------------------- preparation
 
@@ -115,7 +116,39 @@ object PhotoStyles {
         return levels(boosted, subject)
     }
 
-    private fun levels(l: FloatArray, subject: FloatArray?): FloatArray {
+    /**
+     * The tone for dot looks. Dots need every part of the person to keep some ink: the lit face has to land
+     * at mid-grey, not white, or it gets no dots at all, and the darkest cloth must keep texture, not go
+     * solid. So the exposure is stretched over the subject only, then squeezed into a range with room at both
+     * ends, and the local contrast is soft-limited instead of clipped.
+     */
+    fun dotTone(px: IntArray, w: Int, h: Int, mask: FloatArray?): FloatArray {
+        val n = w * h
+        val raw = FloatArray(n) {
+            val c = px[it]
+            (0.2126f * ((c shr 16) and 255) + 0.7152f * ((c shr 8) and 255) + 0.0722f * (c and 255)) / 255f
+        }
+        val subject = if (mask != null && mask.count { it > 0.5f } > n / 20) mask else null
+        val l = levels(raw, subject, 0.005f)
+        var mean = 0.5f
+        if (subject != null) {
+            var sum = 0f; var c = 0
+            for (i in 0 until n) if (subject[i] > 0.5f) { sum += l[i]; c++ }
+            if (c > 0) mean = sum / c
+        }
+        val base = if (subject == null) l else FloatArray(n) { if (subject[it] > 0.5f) l[it] else mean }
+        val big = blur(base, w, h, max(6, w / 10), 3)
+        return FloatArray(n) {
+            val x = 0.08f + 0.80f * l[it]                       // room at both ends
+            val y = x + 1.25f * (l[it] - big[it])                // local contrast: folds in cloth, curls in hair
+            // soft limits: past the ends the value still moves, only much more slowly
+            val top = if (y > 0.88f) 0.88f + (y - 0.88f) * 0.25f else y
+            val bot = if (top < 0.06f) 0.06f + (top - 0.06f) * 0.25f else top
+            bot.coerceIn(0f, 0.92f)
+        }
+    }
+
+    private fun levels(l: FloatArray, subject: FloatArray?, tail: Float = 0.02f): FloatArray {
         val hist = IntArray(256)
         var cnt = 0
         for (i in l.indices) if (subject == null || subject[i] > 0.5f) {
@@ -124,10 +157,10 @@ object PhotoStyles {
         if (cnt == 0) return l
         var acc = 0
         var lo = 0
-        while (lo < 255 && acc + hist[lo] < cnt * 0.02f) { acc += hist[lo]; lo++ }
+        while (lo < 255 && acc + hist[lo] < cnt * tail) { acc += hist[lo]; lo++ }
         acc = 0
         var hi = 255
-        while (hi > 0 && acc + hist[hi] < cnt * 0.02f) { acc += hist[hi]; hi-- }
+        while (hi > 0 && acc + hist[hi] < cnt * tail) { acc += hist[hi]; hi-- }
         if (hi - lo < 24) { lo = max(0, lo - 12); hi = min(255, hi + 12) }   // nearly flat picture: do not blow it up
         val a = lo / 255f
         val span = (hi - lo) / 255f
@@ -169,14 +202,29 @@ object PhotoStyles {
     // ---------------------------------------------------------------- dot styles
 
     /**
-     * Halftone on a 45-degree grid: the dot at each grid point covers as much of its cell as the
-     * picture is dark there. Dark tones are held back from a solid blob so hair keeps its texture, and
-     * thin dark lines (glasses, brows, the edge of a jaw) get small dots of their own where the big
-     * dots are too coarse to draw them. At amount 0.5 this is about the density of the stock portraits.
+     * Halftone on a 45-degree grid: the dot at each grid point covers as much of its cell as the picture is
+     * dark there. The grid is as fine as the stock portraits' (about 4.7 units apart at the default), dark
+     * tones are held just short of a solid blob so hair and cloth keep their texture, and thin dark lines
+     * (glasses, brows, the edge of a jaw) get small dots of their own where the big dots are too coarse.
+     * The dot count is kept near the stock portraits' so the hero's animation stays smooth.
      */
     private fun halftoneDots(l: FloatArray, w: Int, h: Int, amount: Float, mask: FloatArray?, fadeBottom: Boolean): FloatArray {
         val k = max(w, h) / 500f
-        val cell = lerp(8f, 4.4f, amount) * k
+        var cell = lerp(6.4f, 3.0f, amount) * k
+        var dots = halftoneAt(l, w, h, cell, mask, fadeBottom)
+        for (attempt in 0 until 2) {
+            val n = dots.size / 3
+            if (n <= DOT_BUDGET) break
+            cell *= sqrt(n.toFloat() / DOT_BUDGET)       // too many: a slightly coarser grid
+            dots = halftoneAt(l, w, h, cell, mask, fadeBottom)
+        }
+        return dots
+    }
+
+    private const val DOT_BUDGET = 4600
+
+    private fun halftoneAt(l: FloatArray, w: Int, h: Int, cell: Float, mask: FloatArray?, fadeBottom: Boolean): FloatArray {
+        val k = max(w, h) / 500f
         val ang = (45.0 * PI / 180.0).toFloat()
         val ca = cos(ang); val sa = sin(ang)
         val s1 = soft(l, w, h)
@@ -185,15 +233,21 @@ object PhotoStyles {
         for (j in -steps..steps) for (i in -steps..steps) {
             val u = i * cell; val v = j * cell
             val x = w / 2f + u * ca - v * sa
-            val y = h / 2f + u * sa + v * ca
+            var y = h / 2f + u * sa + v * ca
             if (x < 0f || x >= w || y < 0f || y >= h) continue
-            val keep = inside(mask, w, h, x, y) * bottomFade(fadeBottom, y, h)
-            if (keep < 0.05f) continue
+            val inM = inside(mask, w, h, x, y)
+            if (inM < 0.05f) continue
+            // at the foot the dots thin out and drift down instead of ending in a line
+            val fb = bottomFade(fadeBottom, y, h)
+            if (fb < 1f) {
+                if (hash(i + 4096, j + 4096, 11) > fb.pow(0.6f)) continue
+                y += (1f - fb) * cell * 1.6f * hash(i + 4096, j + 4096, 12)
+            }
             val q = cell * 0.3f
             val d = 1f - (bil(s1, w, h, x, y) * 2f + bil(s1, w, h, x - q, y) + bil(s1, w, h, x + q, y) +
                 bil(s1, w, h, x, y - q) + bil(s1, w, h, x, y + q)) / 6f
-            val dd = 0.86f * smooth(0.05f, 0.97f, d).pow(1.15f)
-            val r = min(cell * sqrt(dd / PI.toFloat()) * 1.15f, cell * 0.58f) * keep
+            val cover = 0.95f * d.coerceIn(0f, 1f).pow(1.1f)
+            val r = min(cell * sqrt(cover / PI.toFloat()) * 1.2f, cell * 0.78f) * inM * (0.6f + 0.4f * fb)
             if (r > 0.45f * k) out.add(x, y, r)
         }
         // fine dots along thin dark lines, wherever the big dots left a gap
@@ -202,7 +256,7 @@ object PhotoStyles {
         val small = blur(l, w, h, max(1, (k + 0.5f).toInt()), 2)
         val med = blur(l, w, h, max(3, (4 * k).toInt()), 2)
         val step = 2.3f * k
-        var threshold = 0.05f
+        var threshold = 0.04f
         for (attempt in 0 until 2) {
             val extra = Dots()
             var y = step / 2f
@@ -212,12 +266,12 @@ object PhotoStyles {
                     val i = y.toInt() * w + x.toInt()
                     val e = med[i] - small[i]
                     val keep = inside(mask, w, h, x, y) * bottomFade(fadeBottom, y, h)
-                    if (e > threshold && cov[i] < 0.3f && keep > 0.05f) extra.add(x, y, min(1.7f * k, (0.8f + e * 6f) * k) * keep)
+                    if (e > threshold && cov[i] < 0.3f && keep > 0.3f) extra.add(x, y, min(1.7f * k, (0.8f + e * 6f) * k) * keep)
                     x += step
                 }
                 y += step
             }
-            if (extra.n <= 3000 || attempt == 1) return main + extra.toArray()
+            if (extra.n <= 1200 || attempt == 1) return main + extra.toArray()
             threshold *= 1.5f      // too many: only the strongest lines
         }
         return main
@@ -226,7 +280,7 @@ object PhotoStyles {
     private fun inside(mask: FloatArray?, w: Int, h: Int, x: Float, y: Float): Float =
         if (mask == null) 1f else smooth(0.3f, 0.7f, bil(mask, w, h, x, y))
 
-    private fun bottomFade(on: Boolean, y: Float, h: Int): Float = if (!on) 1f else 1f - smooth(0.86f, 1f, y / h)
+    private fun bottomFade(on: Boolean, y: Float, h: Int): Float = if (!on) 1f else 1f - smooth(0.68f, 1f, y / h)
 
     /** Stipple: many equal small dots, denser where it is dark, placed with a little jitter. */
     private fun stippleDots(l: FloatArray, w: Int, h: Int, amount: Float, mask: FloatArray?): FloatArray {
@@ -243,8 +297,8 @@ object PhotoStyles {
                 val jx = x + (hash(gx, gy, 1) - 0.5f) * step * 0.9f
                 val jy = y + (hash(gx, gy, 2) - 0.5f) * step * 0.9f
                 if (jx in 0f..(w - 1f) && jy in 0f..(h - 1f) && inside(mask, w, h, jx, jy) > 0.5f) {
-                    val d = smooth(0.0f, 0.8f, 1f - bil(s1, w, h, jx, jy)).pow(0.5f)
-                    if (hash(gx, gy, 3) < d * 1.9f) out.add(jx, jy, step * (0.28f + 0.2f * hash(gx, gy, 4)))
+                    val d = ((1f - bil(s1, w, h, jx, jy) - 0.12f) / 0.78f).coerceIn(0f, 1f).pow(0.85f)
+                    if (hash(gx, gy, 3) < d * 1.25f) out.add(jx, jy, step * (0.3f + 0.2f * hash(gx, gy, 4)))
                 }
                 x += step; gx++
             }
