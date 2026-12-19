@@ -120,6 +120,7 @@ fun App(sil: Sil, art: Art) {
     var editMatch by remember { mutableStateOf<LoggedMatch?>(null) }
     var bloobPool by remember { mutableStateOf(false) }
     var ludoWatcher by remember { mutableStateOf(false) }
+    var ludoPlay by remember { mutableStateOf(false) }
     var sketch by remember { mutableStateOf(false) }
     LaunchedEffect(Opened.target) {
         val t = Opened.target ?: return@LaunchedEffect
@@ -259,8 +260,10 @@ fun App(sil: Sil, art: Art) {
                     Cloud.requestStory(m, facts, facts.hashCode().toString(), who ?: "", if (StoryVoice.slang) "slang" else "journal")
                 },
                 onHold = { game = null; wipe = false; deck = it },
+                onPlayLudo = { ludoPlay = true },
             ) { game = null }
         }
+        if (ludoPlay) LudoPlayScreen { ludoPlay = false }
         if (about) AboutScreen(
             onTour = { about = false; tour = true },
             onNews = { about = false; news = News.all(ctx).take(3) },
@@ -330,15 +333,15 @@ fun App(sil: Sil, art: Art) {
         // the web view in the pool screen cannot be blurred, and its controls reach the edges
         // full-screen play and drawing screens are flat: no edge blur and no page title laid over them
         val flat = HandLive.open || pour || sketch || tickets || about || playlist || chain || h2h ||
-            forReal || profile != null || game != null || room != null || story != null || deck != null
+            forReal || profile != null || game != null || room != null || story != null || deck != null || ludoPlay
         // Home draws its own header, and the blur would smear its text
         if (!bloobPool && !flat && tab != 0) EdgeBlur(rootHaze)
         if (!flat) TopChromeRow()
-        RoomInviteStrip(who, verified, hidden = HandLive.open || tour || news.isNotEmpty()) { id ->
+        RoomInviteStrip(who, verified, hidden = HandLive.open || ludoPlay || tour || news.isNotEmpty()) { id ->
             HandLive.target = id
             HandLive.open = true
         }
-        if (!bloobPool) {
+        if (!bloobPool && !ludoPlay) {
             val shown = live.filter { it.liveAt(liveClock) && it.by != who }.maxByOrNull { it.updatedAt }
             if (shown != null) {
                 LiveStrip(shown, following = LiveFollow.id == shown.id) {

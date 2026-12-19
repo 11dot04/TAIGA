@@ -249,12 +249,13 @@ fun GameBody(
     onAutoLudo: () -> Unit = {},
     onOpenLog: (Long?) -> Unit = {},
     onOpenPast: () -> Unit = {},
+    onPlayLudo: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(Black).verticalScroll(rememberScrollState(), enabled = scrollable)) {
         Spacer(Modifier.statusBarsPadding())
         Spacer(Modifier.height(24.dp))
         when (key) {
-            "pool", "ludo" -> SeasonedGame(key, who, matches, onOpenPast)
+            "pool", "ludo" -> SeasonedGame(key, who, matches, onOpenPast, onPlayLudo)
             "race1" -> F1View(matches)
             "among" -> AmongView(matches)
             "rps" -> RpsView()
@@ -303,6 +304,7 @@ fun GameDetail(
     storyStatus: Map<Long, String> = emptyMap(),
     onStory: (LoggedMatch) -> Unit = {},
     onHold: (String) -> Unit = {},
+    onPlayLudo: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -324,6 +326,7 @@ fun GameDetail(
             key, who, true, matches, repo, onLog, onAutoPool, onAutoLudo,
             onOpenLog = { id -> if (id == null) { logOpen = true } else { dayId = id } },
             onOpenPast = { pastOpen = true },
+            onPlayLudo = onPlayLudo,
         )
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
         LogPill({ onLog(key) }, Modifier.align(Alignment.BottomEnd))
@@ -351,7 +354,7 @@ fun GameDetail(
 
 /** Ludo and pool: what is waiting for a vote, the running season, then the shelf of past ones. */
 @Composable
-private fun SeasonedGame(key: String, who: String?, matches: List<LoggedMatch>, onOpenPast: () -> Unit) {
+private fun SeasonedGame(key: String, who: String?, matches: List<LoggedMatch>, onOpenPast: () -> Unit, onPlayLudo: () -> Unit) {
     val ctx = LocalContext.current
     val votes = LocalVotes.current
     val open = LocalOpenDay.current
@@ -366,7 +369,7 @@ private fun SeasonedGame(key: String, who: String?, matches: List<LoggedMatch>, 
         }
     }
     val current = seasons.last()
-    if (key == "ludo") LudoView(who, current) else PoolView(current)
+    if (key == "ludo") LudoView(who, current, onPlayLudo) else PoolView(current)
     PastSeasonsEntry(seasons.dropLast(1), onOpenPast)
 }
 
