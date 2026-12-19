@@ -63,6 +63,7 @@ import com.google.android.filament.gltfio.AssetLoader
 import com.google.android.filament.gltfio.FilamentAsset
 import com.google.android.filament.gltfio.MaterialProvider
 import com.google.android.filament.gltfio.ResourceLoader
+import com.google.android.filament.gltfio.UbershaderProvider
 import kotlinx.coroutines.delay
 import java.nio.ByteBuffer
 import kotlin.math.PI
@@ -349,7 +350,7 @@ private class FilamentPenController(
             .build(engine, keyLight)
         scene.addEntity(keyLight)
 
-        materialProvider = createMaterialProvider(engine)
+        materialProvider = UbershaderProvider(engine)
         assetLoader = AssetLoader(engine, materialProvider, engine.entityManager)
         resourceLoader = ResourceLoader(engine)
 
@@ -376,22 +377,6 @@ private class FilamentPenController(
                 }
             }
         }
-    }
-
-    private fun createMaterialProvider(engine: Engine): MaterialProvider {
-        val candidates = listOf(
-            "com.google.android.filament.gltfio.UbershaderProvider",
-            "com.google.android.filament.gltfio.UbershaderLoader",
-        )
-        for (className in candidates) {
-            val provider = runCatching {
-                val clazz = Class.forName(className)
-                val ctor = clazz.getConstructor(Engine::class.java)
-                ctor.newInstance(engine) as MaterialProvider
-            }.getOrNull()
-            if (provider != null) return provider
-        }
-        error("No compatible MaterialProvider found in gltfio-android")
     }
 
     fun renderFrame(progress: Float, yaw: Float, pitch: Float) {
