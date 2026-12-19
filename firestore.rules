@@ -55,6 +55,13 @@ service cloud.firestore {
       allow update: if isMember() && (me() in resource.data.t0 || me() in resource.data.t1);
     }
 
+    // A hand cricket tournament: who is in, and each game's room and result. Its games are ordinary handlive rooms.
+    match /handtour/{id} {
+      allow read: if isMember();
+      allow create: if isMember() && request.resource.data.host == me();
+      allow update: if isMember() && me() in resource.data.players;
+    }
+
     // Live Ludo rooms. The four seats are fixed when the room opens; a seat's owner joins and moves through the app.
     // Hands and messages sit under the room, written only as yourself.
     match /ludolive/{id} {

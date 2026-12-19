@@ -40,7 +40,7 @@ object RoomPresence {
         runCatching {
             FirebaseFirestore.getInstance().runTransaction<Boolean> { tx ->
                 val cur = tx.get(r).data ?: return@runTransaction false
-                if (cur["status"] != "lobby") return@runTransaction false
+                if (cur["status"] != "lobby" || cur["tour"] == true) return@runTransaction false   // a tournament game's room is never closed by backing out
                 val left = (cur["joined"] as? List<*>)?.map { it.toString() }.orEmpty() - who
                 val up = mutableMapOf<String, Any>("joined" to left)
                 if (left.isEmpty()) up["status"] = "closed"

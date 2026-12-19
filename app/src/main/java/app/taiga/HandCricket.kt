@@ -56,9 +56,9 @@ object HandLive {
 
 private enum class Phase { PLAY, REVEAL, BREAK, RESULT }
 
-private class HandBall(val inn: Int, val no: Int, val batter: String, val bowler: String, val bat: Int, val bowl: Int)
+internal class HandBall(val inn: Int, val no: Int, val batter: String, val bowler: String, val bat: Int, val bowl: Int)
 
-private class Innings(val team: Int, val runs: Int, val wkts: Int, val balls: Int)
+internal class Innings(val team: Int, val runs: Int, val wkts: Int, val balls: Int)
 
 /** One match, played face to face: the batter's half of the phone at the bottom, the bowler's upside down at the top. */
 private class Game(val teams: List<List<String>>, val limit: Int, val firstBat: Int) {
@@ -478,7 +478,7 @@ internal fun Map<String, Any?>.rStr(k: String) = this[k] as? String ?: ""
 internal fun Map<String, Any?>.rNames(k: String): List<String> = (this[k] as? List<*>)?.map { it.toString() } ?: emptyList()
 private fun Map<String, Any?>.rTeams() = listOf(rNames("t0"), rNames("t1"))
 
-private object Rooms {
+internal object Rooms {
     fun batter(m: Map<String, Any?>): String { val t = m.rTeams()[m.rInt("batTeam")]; return t[minOf(m.rInt("wkts"), t.size - 1)] }
     fun bowler(m: Map<String, Any?>): String { val t = m.rTeams()[1 - m.rInt("batTeam")]; return t[m.rInt("balls") % t.size] }
 
@@ -562,19 +562,31 @@ fun HandCricketLive(who: String?, repo: MatchRepo?, verified: Boolean, onBack: (
         "local" -> LocalLive(who, repo) { mode = "" }
         "new" -> OnlineSetup(who ?: "", onCreate = { id, room -> Cloud.createRoom(id, room); openId = id; mode = "room" }) { mode = "" }
         "room" -> OnlineRoom(openId, who ?: "", repo) { mode = "" }
-        else -> Chooser(who, canOnline, onLocal = { mode = "local" }, onNew = { mode = "new" }, onOpen = { openId = it; mode = "room" }, onBack = onBack)
+        "tour" -> HandTourScreen(openId, who ?: "", repo) { mode = "" }
+        else -> Chooser(
+            who, canOnline, onLocal = { mode = "local" }, onNew = { mode = "new" }, onOpen = { openId = it; mode = "room" },
+            onNewTour = { val id = System.currentTimeMillis(); HandTourLive.create(id.toString(), HandTourLive.fresh(who ?: "", id)); openId = id.toString(); mode = "tour" },
+            onOpenTour = { openId = it; mode = "tour" },
+            onBack = onBack,
+        )
     }
 }
 
 @Composable
-private fun Chooser(who: String?, canOnline: Boolean, onLocal: () -> Unit, onNew: () -> Unit, onOpen: (String) -> Unit, onBack: () -> Unit) {
+private fun Chooser(who: String?, canOnline: Boolean, onLocal: () -> Unit, onNew: () -> Unit, onOpen: (String) -> Unit, onNewTour: () -> Unit, onOpenTour: (String) -> Unit, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     var rooms by remember { mutableStateOf<List<Pair<String, Map<String, Any?>>>>(emptyList()) }
     DisposableEffect(canOnline) {
         val off: () -> Unit = if (canOnline) Cloud.listenRooms { rooms = it } else ({})
         onDispose { off() }
     }
+    var tours by remember { mutableStateOf<List<Pair<String, Map<String, Any?>>>>(emptyList()) }
+    DisposableEffect(canOnline) {
+        val off: () -> Unit = if (canOnline) HandTourLive.listAll { tours = it } else ({})
+        onDispose { off() }
+    }
     val clock = rememberRoomClock()
+    val openTours = tours.filter { (_, m) -> RoomPresence.alive(m, clock) && (who in m.rNames("joined") || m.rStr("status") == "lobby") }.sortedByDescending { it.first }
     val mine = rooms.filter { (_, m) -> RoomPresence.alive(m, clock) && who in (m.rNames("t0") + m.rNames("t1")) }.sortedByDescending { it.first }
     Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(top = 28.dp, bottom = 140.dp, start = 18.dp, end = 18.dp)) {
@@ -594,6 +606,17 @@ private fun Chooser(who: String?, canOnline: Boolean, onLocal: () -> Unit, onNew
                 )
             }
             Spacer(Modifier.height(10.dp))
+            Column(
+                Modifier.fillMaxWidth().press("tour") { if (canOnline) onNewTour() }.border(1.5.dp, if (canOnline) Orange else Paper.copy(alpha = 0.3f)).padding(18.dp),
+            ) {
+                BasicText("TOURNAMENT", style = sans(900, 30.sp, if (canOnline) Orange else Paper.copy(alpha = 0.5f), tracking = (-1.2).sp))
+                Spacer(Modifier.height(6.dp))
+                BasicText(
+                    "All four, each on their own phone. A round robin of 1 v 1 games, two at a time, then a best of three final. Always until out.",
+                    style = sans(500, 13.sp, Paper.copy(alpha = 0.75f), line = 18.sp),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             Column(Modifier.fillMaxWidth().press { onLocal() }.border(1.5.dp, Paper.copy(alpha = 0.5f)).padding(18.dp)) {
                 BasicText("SAME PHONE", style = sans(900, 30.sp, Paper, tracking = (-1.2).sp))
                 Spacer(Modifier.height(6.dp))
@@ -601,6 +624,21 @@ private fun Chooser(who: String?, canOnline: Boolean, onLocal: () -> Unit, onNew
             }
             Spacer(Modifier.height(10.dp))
             HowItPlays()
+            if (openTours.isNotEmpty()) {
+                Spacer(Modifier.height(28.dp))
+                BasicText("TOURNAMENTS", style = sans(800, 10.sp, Paper.copy(alpha = 0.55f), tracking = 1.4.sp))
+                Spacer(Modifier.height(8.dp))
+                openTours.forEach { (id, m) ->
+                    val st = when (m.rStr("status")) { "lobby" -> "WAITING ${m.rNames("joined").size}/4"; "playoff" -> "PLAYOFFS"; else -> "LEAGUE" }
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp).press(id) { onOpenTour(id) }.border(1.5.dp, Orange).padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BasicText("${m.rStr("host")}'s tournament", Modifier.weight(1f), style = sans(800, 15.sp, Paper, tracking = (-0.3).sp))
+                        BasicText(st, style = sans(800, 10.sp, Orange, tracking = 1.sp))
+                    }
+                }
+            }
             if (mine.isNotEmpty()) {
                 Spacer(Modifier.height(28.dp))
                 BasicText("OPEN ROOMS", style = sans(800, 10.sp, Paper.copy(alpha = 0.55f), tracking = 1.4.sp))
@@ -679,7 +717,7 @@ private fun OnlineSetup(who: String, onCreate: (String, Map<String, Any>) -> Uni
 }
 
 @Composable
-private fun OnlineRoom(id: String, who: String, repo: MatchRepo?, onBack: () -> Unit) {
+internal fun OnlineRoom(id: String, who: String, repo: MatchRepo?, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     RoomHeartbeat("handlive", id, who)
     val haptic = LocalHapticFeedback.current
