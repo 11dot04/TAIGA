@@ -1,0 +1,44 @@
+name: Render Pen Frames
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/render_pen_frames.py"
+      - "app/src/main/assets/pen_exploded.glb"
+      - ".github/workflows/render-pen-frames.yml"
+
+jobs:
+  render-frames:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Blender
+        id: cache-blender
+        uses: actions/cache@v4
+        with:
+          path: /opt/blender
+          key: blender-4.3.2-linux-x64
+
+      - name: Install Blender 4.3.2 (headless)
+        if: steps.cache-blender.outputs.cache-hit != 'true'
+        run: |
+          sudo mkdir -p /opt/blender
+          curl -fsSL https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          sudo tar -xf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+          rm -f /tmp/blender.tar.xz
+
+      - name: Render 48 transparent WebP frames (Cycles CPU)
+        run: |
+          /opt/blender/blender --background --python-exit-code 1 --python tools/render_pen_frames.py
+          du -sh app/src/main/assets/pen_frames
+          ls -lh app/src/main/assets/pen_frames | head -n 10
+
+      - name: Upload pen-frames artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pen-frames-webp
+          path: app/src/main/assets/pen_frames/*.webp
+          if-no-files-found: error
