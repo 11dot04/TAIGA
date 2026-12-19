@@ -368,7 +368,7 @@ fun LudoView(who: String?, season: GameSeason, onPlay: (() -> Unit)? = null) {
 @Composable
 private fun PlayLudoAction(onPlay: () -> Unit) {
     Box(Modifier.fillMaxWidth().background(Orange).press("play-ludo", onPlay).padding(horizontal = 16.dp, vertical = 13.dp)) {
-        BasicText("PLAY LUDO · SAME PHONE", style = sans(800, 12.sp, Black, tracking = 0.8.sp))
+        BasicText("PLAY LUDO", style = sans(800, 12.sp, Black, tracking = 0.8.sp))
     }
 }
 

@@ -32,6 +32,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
@@ -52,18 +55,26 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.random.Random
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** An online game: which room, and who is holding this phone. */
+class LudoOnline(val id: String, val me: String)
+
 @Composable
-fun LudoPlayScreen(who: String?, repo: MatchRepo?, onBack: () -> Unit) {
+fun LudoPlayScreen(who: String?, repo: MatchRepo?, online: LudoOnline? = null, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val store = remember(ctx) { LudoSaveStore(ctx) }
-    var state by remember(store) { mutableStateOf(store.load() ?: LudoEngine.newGame()) }
+    val order = LudoRules.STANDARD.turnOrder
+    // online, the board is turned so that your own side is at the bottom right
+    val turns = if (online == null || online.me !in order) 0 else (2 - order.indexOf(online.me) + 4) % 4
+    var state by remember(store) { mutableStateOf(if (online != null) LudoEngine.newGame() else store.load() ?: LudoEngine.newGame()) }
     var announcement by remember(store) {
         mutableStateOf(
-            if (state.revision > 0) "Picked up where the last game stopped. NEW GAME starts over."
+            if (online != null) "Opening the game."
+            else if (state.revision > 0) "Picked up where the last game stopped. NEW GAME starts over."
             else "Four players. One phone. Pass it after every turn.",
         )
     }
@@ -73,49 +84,165 @@ fun LudoPlayScreen(who: String?, repo: MatchRepo?, onBack: () -> Unit) {
     var face by remember { mutableStateOf<Int?>(null) }      // what the die shows
     var spin by remember { mutableStateOf(0f) }
     var mover by remember { mutableStateOf<Mover?>(null) }   // the token being walked along its path
+    val scope = rememberCoroutineScope()
     // what happened this sitting, kept for the match record, and whether it has been logged
     val log = remember { mutableListOf<MatchEvent>() }
     var logged by remember { mutableStateOf(false) }
-    fun note(event: LudoEvent) {
-        val n = log.size
-        val e = when (event) {
-            is LudoEvent.DieRolled -> MatchEvent("l$n", "roll", event.playerId, note = "${event.value}")
-            is LudoEvent.TokenEntered -> MatchEvent("l$n", "enter", event.playerId)
-            is LudoEvent.TokenMoved -> MatchEvent("l$n", "move", event.playerId, note = "${walkIndex(event.from)}>${walkIndex(event.to)}")
-            is LudoEvent.TokenCaptured -> MatchEvent("l$n", "capture", event.byPlayerId, event.ownerId)
-            is LudoEvent.TokenFinished -> MatchEvent("l$n", "home", event.playerId)
-            is LudoEvent.PlayerPlaced -> MatchEvent("l$n", "placed", event.playerId, note = "${event.place}")
-            else -> return
-        }
-        log += e
-    }
-    val scope = rememberCoroutineScope()
+    // online: a move sent and not yet seen back, the room as last read, hands and messages
+    var sending by remember { mutableStateOf(false) }
+    var doc by remember { mutableStateOf<Map<String, Any?>?>(null) }
+    var ready by remember { mutableStateOf(online == null) }
+    val pops = remember { mutableStateMapOf<String, String>() }
+    val chat = remember { mutableStateListOf<Pair<String, String>>() }
     // starting over mid-game asks twice, so a stray tap does not throw the game away
     var sure by remember { mutableStateOf(false) }
     LaunchedEffect(sure) { if (sure) { delay(3000); sure = false } }
+    LaunchedEffect(sending) { if (sending) { delay(7000); sending = false } }
     BackHandler(onBack = onBack)
-    LaunchedEffect(state) { store.save(state) }
+    LaunchedEffect(state) { if (online == null) store.save(state) }
 
     val current = state.player(state.currentPlayerId)
     val legal = remember(state) { LudoEngine.legalMoves(state) }
+    val mine = online == null || online.me == state.currentPlayerId
 
-    /** Plays one move: the token walks, then the state lands. The caller holds `busy`. */
+    fun note(before: LudoState, events: List<LudoEvent>, after: LudoState) {
+        log += LudoLog.entries(before, events, after, log)
+    }
+
+    fun said(events: List<LudoEvent>): String {
+        val roll = events.filterIsInstance<LudoEvent.DieRolled>().firstOrNull()
+        val rest = events.filter { it !is LudoEvent.DieRolled && it !is LudoEvent.TurnPassed && it !is LudoEvent.TokenMoved && it !is LudoEvent.TokenEntered }
+        val turn = events.filterIsInstance<LudoEvent.TurnPassed>().firstOrNull()
+        return buildList {
+            if (roll != null) add("${roll.playerId} rolled ${roll.value}.")
+            rest.forEach { add(eventCopy(it)) }
+            if (roll == null && rest.isEmpty()) add(events.filterIsInstance<LudoEvent.TokenMoved>().firstOrNull()?.let { "${it.playerId} moved a token." } ?: "Move complete.")
+            if (turn != null) add("${turn.toPlayerId}'s turn.")
+        }.joinToString(" ")
+    }
+
+    /** One move played out on this phone: tumble for someone else's roll, walk, and the buzz of what happened. */
+    suspend fun playOut(events: List<LudoEvent>, rolledHere: Boolean) {
+        for (e in events) when (e) {
+            is LudoEvent.DieRolled -> if (!rolledHere) {
+                tumbling = true
+                repeat(8) { face = Random.nextInt(1, 7); spin += 80f + Random.nextInt(0, 70); if (it % 2 == 0) haptic.performHapticFeedback(Hx.tick); delay(70) }
+                face = e.value
+                spin = Math.ceil(spin / 360.0).toFloat() * 360f
+                tumbling = false
+                haptic.performHapticFeedback(Hx.land)
+                delay(260)
+            }
+            is LudoEvent.TokenMoved -> { walk(e, e.tokenId, turns, { haptic.performHapticFeedback(Hx.tick) }) { mover = it } }
+            is LudoEvent.TokenCaptured -> haptic.performHapticFeedback(Hx.hit)
+            is LudoEvent.TokenFinished -> haptic.performHapticFeedback(Hx.open)
+            is LudoEvent.NoLegalMove -> haptic.performHapticFeedback(Hx.deny)
+            else -> {}
+        }
+    }
+
+    /** Nothing to choose: one token can move, or the ones that can are all on the same square. */
+    fun forcedMove(st: LudoState): String? {
+        val options = LudoEngine.legalMoves(st)
+        val squares = st.player(st.currentPlayerId)?.tokens?.filter { it.id in options }?.map { it.position }?.toSet().orEmpty()
+        return if (options.isNotEmpty() && squares.size == 1) options.sorted().first() else null
+    }
+
+    fun sendMove(tokenId: String) {
+        val o = online ?: return
+        val me = o.me
+        sending = true
+        LudoLive.act(o.id, me, { st -> LudoCommand.MoveToken(me, tokenId, commandId(st, "move"), st.revision) }) { ok ->
+            if (!ok) { sending = false; announcement = "That did not go through. Try again." }
+        }
+    }
+
+    // online: the room is the game. Every change is played back here, in order, then shown.
+    val inbox = remember { Channel<Map<String, Any?>>(Channel.UNLIMITED) }
+    DisposableEffect(online?.id) {
+        val off: () -> Unit = if (online != null) LudoLive.listen(online.id) { inbox.trySend(it) } else ({})
+        val since = System.currentTimeMillis()
+        val offTalk: () -> Unit = if (online != null) LudoLive.listenTalk(online.id, since) { t ->
+            val from = t["from"] as? String ?: return@listenTalk
+            val v = t["v"] as? String ?: return@listenTalk
+            if (t["kind"] == "hand") {
+                val key = "$v@${t["at"]}"
+                pops[from] = key
+                if (from != online.me) haptic.performHapticFeedback(Hx.tick)
+                scope.launch { delay(3200); if (pops[from] == key) pops.remove(from) }
+            } else {
+                chat += from to v
+                if (chat.size > 3) chat.removeAt(0)
+            }
+        } else ({})
+        onDispose { off(); offTalk() }
+    }
+    var shownRev by remember { mutableLongStateOf(-1L) }
+    LaunchedEffect(online?.id) {
+        if (online == null) return@LaunchedEffect
+        for (m in inbox) {
+            doc = m
+            val st = LudoStateCodec.decode(m["state"] as? String ?: "") ?: continue
+            val rev = LudoLive.num(m["rev"])
+            if (rev <= shownRev) continue
+            val events = LudoLive.names(m["ev"]).mapNotNull(::decodeEv)
+            if (shownRev >= 0 && rev == shownRev + 1 && events.isNotEmpty()) {
+                busy = true
+                playOut(events, rolledHere = m["actor"] == online.me)
+                mover = null
+                state = st
+                announcement = said(events)
+                busy = false
+            } else {
+                state = st
+                if (shownRev < 0) announcement = if (st.phase == LudoPhase.COMPLETE) "The game is over." else "${st.currentPlayerId}'s turn."
+            }
+            shownRev = rev
+            ready = true
+            sending = false
+            if (st.phase == LudoPhase.AWAIT_MOVE && st.currentPlayerId == online.me) {
+                val forced = forcedMove(st)
+                if (forced != null) { announcement = "Only one move. Played for you."; delay(450); sendMove(forced) }
+            }
+        }
+    }
+    // online: every player's phone files the result under the room's number, so only the first write lands
+    LaunchedEffect(state.phase, doc) {
+        val d = doc
+        if (online != null && d != null && state.phase == LudoPhase.COMPLETE && d["status"] == "done") {
+            runCatching {
+                repo?.add(
+                    LoggedMatch(
+                        id = online.id.toLong(), game = "ludo",
+                        scores = ludoPointsForOrder(state.placements), order = state.placements,
+                        winner = state.placements.firstOrNull() ?: "", notes = "Played online.",
+                        events = LudoLive.parseLog(d["log"] as? String ?: "", online.id.toLong()),
+                        source = "live", by = online.me,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Local: plays one move. The caller holds `busy`. */
     suspend fun play(tokenId: String) {
+        val before = state
         val result = LudoEngine.apply(state, LudoCommand.MoveToken(state.currentPlayerId, tokenId, commandId(state, "move"), state.revision))
         if (result !is LudoTransition.Accepted) return
-        result.events.forEach(::note)
-        val moved = result.events.filterIsInstance<LudoEvent.TokenMoved>().firstOrNull()
-        if (moved != null) walk(moved, tokenId, { haptic.performHapticFeedback(Hx.tick) }) { mover = it }
+        note(before, result.events, result.state)
+        playOut(result.events, rolledHere = true)
         mover = null
         state = result.state
-        announcement = result.events.lastOrNull { it !is LudoEvent.TurnPassed }?.let(::eventCopy) ?: "Move complete."
-        val turn = result.events.filterIsInstance<LudoEvent.TurnPassed>().firstOrNull()
-        if (turn != null) announcement += " ${turn.toPlayerId}'s turn."
-        when {
-            result.events.any { it is LudoEvent.TokenCaptured } -> haptic.performHapticFeedback(Hx.hit)
-            result.events.any { it is LudoEvent.TokenFinished } -> haptic.performHapticFeedback(Hx.open)
-            else -> haptic.performHapticFeedback(Hx.land)
-        }
+        announcement = said(result.events)
+        if (result.events.none { it is LudoEvent.TokenCaptured || it is LudoEvent.TokenFinished }) haptic.performHapticFeedback(Hx.land)
+    }
+
+    fun newGame() {
+        store.clear()
+        state = LudoEngine.newGame()
+        face = null
+        log.clear(); logged = false
+        announcement = "Four players. One phone. Pass it after every turn."
     }
 
     Column(
@@ -125,41 +252,40 @@ fun LudoPlayScreen(who: String?, repo: MatchRepo?, onBack: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                BasicText("TAIGA · LUDO", style = sans(800, 10.sp, Orange, tracking = 1.5.sp))
-                BasicText(if (state.phase == LudoPhase.COMPLETE) "The order" else "${state.currentPlayerId}'s turn", style = sans(800, 25.sp, Paper, tracking = (-0.8).sp))
+                BasicText(if (online != null) "TAIGA · LUDO · ONLINE" else "TAIGA · LUDO", style = sans(800, 10.sp, Orange, tracking = 1.5.sp))
+                BasicText(
+                    when {
+                        state.phase == LudoPhase.COMPLETE -> "The order"
+                        online != null && mine -> "Your turn"
+                        else -> "${state.currentPlayerId}'s turn"
+                    },
+                    style = sans(800, 25.sp, Paper, tracking = (-0.8).sp),
+                )
             }
-            if (state.phase != LudoPhase.COMPLETE) {
+            if (state.phase != LudoPhase.COMPLETE && online == null) {
                 BasicText(
                     if (sure) "SURE? TAP AGAIN" else "NEW GAME",
-                    Modifier.press(sure) {
-                        if (sure) {
-                            store.clear()
-                            state = LudoEngine.newGame()
-                            face = null
-                            log.clear(); logged = false
-                            announcement = "Four players. One phone. Pass it after every turn."
-                            sure = false
-                        } else sure = true
-                    }.padding(vertical = 4.dp),
+                    Modifier.press(sure) { if (sure) { newGame(); sure = false } else sure = true }.padding(vertical = 4.dp),
                     style = sans(800, 10.sp, if (sure) Orange else Paper, tracking = 0.8.sp),
                 )
             }
         }
         Spacer(Modifier.weight(1f))
-        // each name sits at its own corner of the board: the yards are ARYR top left, NIKK top right,
-        // AYUR bottom left, ARYK bottom right
+        // each name sits at its own corner of the board, clockwise from top left in seat order, turned with the board
+        fun seat(quadrant: Int) = order[(quadrant - turns + 4) % 4]
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            PlayerTag("ARYR", state, Alignment.Start)
-            PlayerTag("NIKK", state, Alignment.End)
+            PlayerTag(seat(0), state, Alignment.Start, pops[seat(0)])
+            PlayerTag(seat(1), state, Alignment.End, pops[seat(1)])
         }
         Spacer(Modifier.height(6.dp))
-        LudoBoard(state, if (busy) emptySet() else legal, mover) { tokenId ->
-            if (!busy) scope.launch { busy = true; play(tokenId); busy = false }
+        LudoBoard(state, if (busy || sending || !mine) emptySet() else legal, mover, turns) { tokenId ->
+            if (busy || sending || !mine) return@LudoBoard
+            if (online != null) sendMove(tokenId) else scope.launch { busy = true; play(tokenId); busy = false }
         }
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            PlayerTag("AYUR", state, Alignment.Start)
-            PlayerTag("ARYK", state, Alignment.End)
+            PlayerTag(seat(3), state, Alignment.Start, pops[seat(3)])
+            PlayerTag(seat(2), state, Alignment.End, pops[seat(2)])
         }
         Spacer(Modifier.weight(1f))
         if (state.phase == LudoPhase.COMPLETE) {
@@ -176,31 +302,30 @@ fun LudoPlayScreen(who: String?, repo: MatchRepo?, onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(4.dp))
                 BasicText(
-                    if (logged) "Added to match history." else "Played on one phone. Add it to match history?",
+                    when {
+                        online != null -> "Added to match history."
+                        logged -> "Added to match history."
+                        else -> "Played on one phone. Add it to match history?"
+                    },
                     style = sans(400, 11.sp, Black.copy(alpha = 0.65f)),
                 )
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionBox(if (logged) "LOGGED" else "LOG IT", !logged && repo != null) {
-                        val id = System.currentTimeMillis()
-                        repo?.add(
-                            LoggedMatch(
-                                id = id, game = "ludo",
-                                scores = ludoPointsForOrder(state.placements), order = state.placements,
-                                winner = state.placements.firstOrNull() ?: "",
-                                notes = "Played on one phone.",
-                                events = log.toList(), source = "live", by = who ?: "",
-                            ),
-                        )
-                        logged = true
-                        haptic.performHapticFeedback(Hx.open)
-                    }
-                    ActionBox("NEW GAME", true) {
-                        store.clear()
-                        state = LudoEngine.newGame()
-                        face = null
-                        log.clear(); logged = false
-                        announcement = "Four players. One phone. Pass it after every turn."
+                if (online == null) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActionBox(if (logged) "LOGGED" else "LOG IT", !logged && repo != null) {
+                            repo?.add(
+                                LoggedMatch(
+                                    id = System.currentTimeMillis(), game = "ludo",
+                                    scores = ludoPointsForOrder(state.placements), order = state.placements,
+                                    winner = state.placements.firstOrNull() ?: "",
+                                    notes = "Played on one phone.",
+                                    events = log.toList(), source = "live", by = who ?: "",
+                                ),
+                            )
+                            logged = true
+                            haptic.performHapticFeedback(Hx.open)
+                        }
+                        ActionBox("NEW GAME", true) { newGame() }
                     }
                 }
             }
@@ -210,14 +335,16 @@ fun LudoPlayScreen(who: String?, repo: MatchRepo?, onBack: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     BasicText(current?.id ?: "", style = sans(800, 13.sp, current?.id?.let(::inkOf) ?: Paper))
                     BasicText(
-                        when (state.phase) {
-                            LudoPhase.AWAIT_ROLL -> "Roll the die."
-                            LudoPhase.AWAIT_MOVE -> "Tap a highlighted token."
-                            LudoPhase.COMPLETE -> "Finished."
+                        when {
+                            !ready -> "Opening the game."
+                            !mine -> "Waiting for ${current?.id}."
+                            state.phase == LudoPhase.AWAIT_ROLL -> "Roll the die."
+                            state.phase == LudoPhase.AWAIT_MOVE -> "Tap a highlighted token."
+                            else -> "Finished."
                         }, style = sans(500, 11.sp, Paper.copy(alpha = 0.7f)),
                     )
                 }
-                ActionBox("ROLL", state.phase == LudoPhase.AWAIT_ROLL && !busy) {
+                ActionBox("ROLL", ready && mine && state.phase == LudoPhase.AWAIT_ROLL && !busy && !sending) {
                     scope.launch {
                         busy = true
                         tumbling = true
@@ -233,20 +360,25 @@ fun LudoPlayScreen(who: String?, repo: MatchRepo?, onBack: () -> Unit) {
                         tumbling = false
                         haptic.performHapticFeedback(Hx.land)
                         delay(260)
-                        val result = LudoEngine.apply(state, LudoCommand.Roll(state.currentPlayerId, value, commandId(state, "roll"), state.revision))
-                        if (result is LudoTransition.Accepted) {
-                            result.events.forEach(::note)
-                            state = result.state
-                            val rest = result.events.filter { it !is LudoEvent.DieRolled }.joinToString(" ") { eventCopy(it) }
-                            announcement = "Rolled $value. $rest".trim()
-                            if (result.events.any { it is LudoEvent.NoLegalMove }) haptic.performHapticFeedback(Hx.deny)
-                            // one token that can move, or several on the same square: nothing to choose, so play it
-                            val options = LudoEngine.legalMoves(state)
-                            val squares = state.player(state.currentPlayerId)?.tokens?.filter { it.id in options }?.map { it.position }?.toSet().orEmpty()
-                            if (options.isNotEmpty() && squares.size == 1) {
-                                announcement = "Rolled $value. Only one move, played for you."
-                                delay(450)
-                                play(options.sorted().first())
+                        if (online != null) {
+                            sending = true
+                            LudoLive.act(online.id, online.me, { st -> LudoCommand.Roll(online.me, value, commandId(st, "roll"), st.revision) }) { ok ->
+                                if (!ok) { sending = false; announcement = "That did not go through. Try again." }
+                            }
+                        } else {
+                            val before = state
+                            val result = LudoEngine.apply(state, LudoCommand.Roll(state.currentPlayerId, value, commandId(state, "roll"), state.revision))
+                            if (result is LudoTransition.Accepted) {
+                                note(before, result.events, result.state)
+                                state = result.state
+                                announcement = said(result.events)
+                                if (result.events.any { it is LudoEvent.NoLegalMove }) haptic.performHapticFeedback(Hx.deny)
+                                val forced = forcedMove(state)
+                                if (forced != null) {
+                                    announcement = "Rolled $value. Only one move, played for you."
+                                    delay(450)
+                                    play(forced)
+                                }
                             }
                         }
                         busy = false
@@ -256,6 +388,16 @@ fun LudoPlayScreen(who: String?, repo: MatchRepo?, onBack: () -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         BasicText(announcement, Modifier.fillMaxWidth(), style = sans(500, 11.sp, Paper.copy(alpha = 0.72f), line = 15.sp))
+        if (online != null) {
+            chat.forEach { (from, msg) ->
+                BasicText("$from  $msg", Modifier.fillMaxWidth(), style = sans(600, 11.sp, inkOf(from), line = 15.sp), maxLines = 1)
+            }
+            Spacer(Modifier.height(6.dp))
+            TalkBar(
+                onHand = { LudoLive.talk(online.id, online.me, "hand", it) },
+                onSay = { LudoLive.talk(online.id, online.me, "say", it) },
+            )
+        }
         if (state.phase != LudoPhase.COMPLETE && state.placements.isNotEmpty()) {
             Spacer(Modifier.height(5.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -271,21 +413,25 @@ fun LudoPlayScreen(who: String?, repo: MatchRepo?, onBack: () -> Unit) {
 
 /** A player's name at the corner of their yard; the one whose turn it is gets a solid block. */
 @Composable
-private fun PlayerTag(id: String, state: LudoState, side: Alignment.Horizontal) {
+private fun PlayerTag(id: String, state: LudoState, side: Alignment.Horizontal, pop: String?) {
     val home = state.player(id)?.tokens?.count { it.position == TokenPosition.Finished } ?: 0
     val active = state.phase != LudoPhase.COMPLETE && state.currentPlayerId == id
     val ink = if (id == "NIKK") Paper else inkOf(id)
-    Column(
-        Modifier.background(if (active) ink else Color.Transparent).padding(horizontal = 7.dp, vertical = 3.dp),
-        horizontalAlignment = side,
-    ) {
-        BasicText(id, style = sans(800, 14.sp, if (active) Black else ink, tracking = 0.3.sp))
-        BasicText("$home/4 HOME", style = sans(700, 8.sp, if (active) Black.copy(alpha = 0.7f) else Paper.copy(alpha = 0.6f), tracking = 0.6.sp))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (side == Alignment.End && pop != null) HandSticker(pop.substringBefore('@'), 34.dp, Black, Orange)
+        Column(
+            Modifier.background(if (active) ink else Color.Transparent).padding(horizontal = 7.dp, vertical = 3.dp),
+            horizontalAlignment = side,
+        ) {
+            BasicText(id, style = sans(800, 14.sp, if (active) Black else ink, tracking = 0.3.sp))
+            BasicText("$home/4 HOME", style = sans(700, 8.sp, if (active) Black.copy(alpha = 0.7f) else Paper.copy(alpha = 0.6f), tracking = 0.6.sp))
+        }
+        if (side == Alignment.Start && pop != null) HandSticker(pop.substringBefore('@'), 34.dp, Black, Orange)
     }
 }
 
 @Composable
-private fun ActionBox(label: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun ActionBox(label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.background(if (enabled) Orange else Paper.copy(alpha = 0.15f))
             .press(label) { if (enabled) onClick() }
@@ -295,41 +441,48 @@ private fun ActionBox(label: String, enabled: Boolean, onClick: () -> Unit) {
 }
 
 /** A token being walked from one square to the next: where it is now, in cells, and which one it is. */
-private class Mover(val tokenId: String, val x: Float, val y: Float)
+internal class Mover(val tokenId: String, val x: Float, val y: Float)
 
 /** Progress along a player's whole walk: the yard is -1, the ring 0..50, the home lane 51..55, home 56. */
-private fun walkIndex(p: TokenPosition): Int = when (p) {
+internal fun walkIndex(p: TokenPosition): Int = when (p) {
     TokenPosition.Yard -> -1
     is TokenPosition.Track -> p.progress
     is TokenPosition.Home -> 50 + p.progress
     TokenPosition.Finished -> 56
 }
 
-private fun positionAt(walk: Int): TokenPosition = when {
+internal fun positionAt(walk: Int): TokenPosition = when {
     walk < 0 -> TokenPosition.Yard
     walk <= 50 -> TokenPosition.Track(walk)
     walk <= 55 -> TokenPosition.Home(walk - 50)
     else -> TokenPosition.Finished
 }
 
-private fun cellOf(rules: LudoRules, playerId: String, position: TokenPosition, tokenIndex: Int): BoardLayout.Cell = when (position) {
+/** A cell turned a quarter turn clockwise, [turns] times, about the centre of the board. */
+private fun rotCell(c: BoardLayout.Cell, turns: Int): BoardLayout.Cell {
+    var r = c.row; var q = c.col
+    repeat(turns) { val o = r; r = q; q = 14 - o }
+    return BoardLayout.Cell(r, q)
+}
+
+private fun cellOf(rules: LudoRules, playerId: String, position: TokenPosition, tokenIndex: Int, turns: Int = 0): BoardLayout.Cell = rotCell(when (position) {
     TokenPosition.Yard -> BoardLayout.yardCells(playerId, rules)[tokenIndex]
     is TokenPosition.Track -> BoardLayout.track[(rules.startIndexByPlayer.getValue(playerId) + position.progress) % rules.trackSize]
     is TokenPosition.Home -> BoardLayout.homeLane(playerId, rules)[position.progress - 1]
     TokenPosition.Finished -> BoardLayout.homeLane(playerId, rules).last()
-}
+}, turns)
 
 /** Walks the token over every square between where it was and where it lands, one hop each. */
-private suspend fun walk(moved: LudoEvent.TokenMoved, tokenId: String, onHop: () -> Unit, show: (Mover) -> Unit) {
+internal suspend fun walk(moved: LudoEvent.TokenMoved, tokenId: String, turns: Int, onHop: () -> Unit, show: (Mover) -> Unit) {
     val rules = LudoRules.STANDARD
     val index = tokenId.substringAfterLast('-').toInt() - 1
     val from = walkIndex(moved.from)
     val to = walkIndex(moved.to)
-    val start = cellOf(rules, moved.playerId, moved.from, index)
+    val start = cellOf(rules, moved.playerId, moved.from, index, turns)
     val anim = Animatable(Offset(start.col + 0.5f, start.row + 0.5f), Offset.VectorConverter)
     show(Mover(tokenId, anim.value.x, anim.value.y))
     for (w in (from + 1)..to) {
-        val c = cellOf(rules, moved.playerId, positionAt(w), index)
+        val c = cellOf(rules, moved.playerId, positionAt(w), index, turns)
         val long = from < 0   // out of the yard is a longer hop
         onHop()
         anim.animateTo(Offset(c.col + 0.5f, c.row + 0.5f), tween(if (long) 320 else 150, easing = LinearOutSlowInEasing)) {
@@ -364,16 +517,16 @@ private fun Die(face: Int?, ring: Color, tumbling: Boolean, spin: Float) {
 }
 
 @Composable
-private fun LudoBoard(state: LudoState, legalMoves: Set<String>, mover: Mover?, onMove: (String) -> Unit) {
+private fun LudoBoard(state: LudoState, legalMoves: Set<String>, mover: Mover?, turns: Int, onMove: (String) -> Unit) {
     val rules = LudoRules.STANDARD
     val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
         0f, 1f, infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "halo",
     )
     Canvas(
         Modifier.fillMaxWidth().aspectRatio(1f).background(Paper)
-            .pointerInput(state.revision, legalMoves) {
+            .pointerInput(state.revision, legalMoves, turns) {
                 detectTapGestures { point ->
-                    val centers = tokenCenters(state, size.width.toFloat(), rules)
+                    val centers = tokenCenters(state, size.width.toFloat(), rules, turns)
                     val hit = centers.filter { it.token.id in legalMoves }.minByOrNull {
                         val dx = it.x - point.x; val dy = it.y - point.y; dx * dx + dy * dy
                     }
@@ -393,16 +546,19 @@ private fun LudoBoard(state: LudoState, legalMoves: Set<String>, mover: Mover?, 
             "ARYR" to BoardLayout.Cell(0, 0), "NIKK" to BoardLayout.Cell(0, 9),
             "ARYK" to BoardLayout.Cell(9, 9), "AYUR" to BoardLayout.Cell(9, 0),
         )
-        bases.forEach { (id, top) ->
+        bases.forEach { (id, top0) ->
+            val a = rotCell(top0, turns); val b = rotCell(BoardLayout.Cell(top0.row + 5, top0.col + 5), turns)
+            val top = BoardLayout.Cell(minOf(a.row, b.row), minOf(a.col, b.col))
             drawRect(baseColors.getValue(id).copy(alpha = 0.23f), Offset(top.col * cell, top.row * cell), Size(cell * 6, cell * 6))
-            BoardLayout.yardCells(id, rules).forEach { y ->
+            BoardLayout.yardCells(id, rules).map { rotCell(it, turns) }.forEach { y ->
                 val cx = (y.col + 0.5f) * cell
                 val cy = (y.row + 0.5f) * cell
                 drawCircle(Paper, cell * 0.72f, Offset(cx, cy))
                 drawCircle(baseColors.getValue(id), cell * 0.48f, Offset(cx, cy), style = Stroke(cell * 0.07f))
             }
         }
-        BoardLayout.track.forEachIndexed { i, c ->
+        BoardLayout.track.forEachIndexed { i, c0 ->
+            val c = rotCell(c0, turns)
             val (top, sz) = rect(c)
             val startOwner = rules.startIndexByPlayer.entries.firstOrNull { it.value == i }?.key
             val fill = when {
@@ -415,7 +571,7 @@ private fun LudoBoard(state: LudoState, legalMoves: Set<String>, mover: Mover?, 
             if (i in rules.safeTrackIndices && startOwner == null) drawCircle(Orange, cell * 0.10f, Offset(top.x + cell / 2, top.y + cell / 2))
         }
         players.forEach { id ->
-            BoardLayout.homeLane(id, rules).forEachIndexed { index, c ->
+            BoardLayout.homeLane(id, rules).map { rotCell(it, turns) }.forEachIndexed { index, c ->
                 val (top, sz) = rect(c)
                 drawRect(baseColors.getValue(id).copy(alpha = if (index == 5) 0.52f else 0.30f), top, sz)
                 drawRect(Black.copy(alpha = 0.25f), top, sz, style = Stroke(cell * 0.035f))
@@ -428,13 +584,15 @@ private fun LudoBoard(state: LudoState, legalMoves: Set<String>, mover: Mover?, 
             drawPath(path, baseColors.getValue(owner))
             drawPath(path, Black.copy(alpha = 0.5f), style = Stroke(cell * 0.04f))
         }
-        tri("ARYR", Offset(6 * cell, 9 * cell), Offset(6 * cell, 6 * cell))
-        tri("NIKK", Offset(6 * cell, 6 * cell), Offset(9 * cell, 6 * cell))
-        tri("ARYK", Offset(9 * cell, 6 * cell), Offset(9 * cell, 9 * cell))
-        tri("AYUR", Offset(9 * cell, 9 * cell), Offset(6 * cell, 9 * cell))
+        // sides in the order the players sit, clockwise from the left; a turn of the board moves each one along
+        val sides = listOf(
+            Offset(6 * cell, 9 * cell) to Offset(6 * cell, 6 * cell), Offset(6 * cell, 6 * cell) to Offset(9 * cell, 6 * cell),
+            Offset(9 * cell, 6 * cell) to Offset(9 * cell, 9 * cell), Offset(9 * cell, 9 * cell) to Offset(6 * cell, 9 * cell),
+        )
+        players.forEachIndexed { i, owner -> sides[(i + turns) % 4].let { (p, q) -> tri(owner, p, q) } }
 
         // the token being walked is drawn last, lifted, so it passes over the others
-        tokenCenters(state, size.width, rules).filter { it.token.id != mover?.tokenId }.forEach { placed ->
+        tokenCenters(state, size.width, rules, turns).filter { it.token.id != mover?.tokenId }.forEach { placed ->
             val owner = placed.token.id.substringBeforeLast('-')
             val index = placed.token.id.substringAfterLast('-').toInt() - 1
             drawToken(Offset(placed.x, placed.y), cell * 0.36f * placed.scale, inkOf(owner), index, cell,
@@ -470,10 +628,10 @@ private fun DrawScope.drawToken(at: Offset, r: Float, color: Color, index: Int, 
 
 private data class TokenCenter(val token: LudoToken, val x: Float, val y: Float, val scale: Float)
 
-private fun tokenCenters(state: LudoState, boardSize: Float, rules: LudoRules): List<TokenCenter> {
+private fun tokenCenters(state: LudoState, boardSize: Float, rules: LudoRules, turns: Int): List<TokenCenter> {
     val cell = boardSize / 15f
     val cells = state.players.flatMap { player -> player.tokens.mapIndexed { i, token ->
-        Triple(player.id, token, cellOf(rules, player.id, token.position, i))
+        Triple(player.id, token, cellOf(rules, player.id, token.position, i, turns))
     } }
     // tokens sharing a square are shrunk and spread, so each can be seen and tapped
     return cells.groupBy { it.third }.values.flatMap { group ->

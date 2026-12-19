@@ -55,6 +55,18 @@ service cloud.firestore {
       allow update: if isMember() && (me() in resource.data.t0 || me() in resource.data.t1);
     }
 
+    // Live Ludo rooms. The four seats are fixed when the room opens; a seat's owner joins and moves through the app.
+    // Hands and messages sit under the room, written only as yourself.
+    match /ludolive/{id} {
+      allow read: if isMember();
+      allow create: if isMember() && request.resource.data.host == me() && me() in request.resource.data.seats;
+      allow update: if isMember() && me() in resource.data.seats;
+      match /talk/{msg} {
+        allow read: if isMember();
+        allow create: if isMember() && request.resource.data.from == me() && request.resource.data.v.size() <= 160;
+      }
+    }
+
     match /touch/{name} {
       allow read: if isMember();
       allow write: if isMember() && name == me();
