@@ -290,11 +290,16 @@ object LudoEngine {
 object BoardLayout {
     data class Cell(val row: Int, val col: Int)
 
+    /**
+     * The 52 shared cells, in order from ARYR's start. Each step is one cell along an arm or a diagonal step
+     * round a corner of the centre; none is in the centre 3x3, which belongs to the home lanes. Starts fall
+     * on (6,1), (1,8), (8,13), (13,6) and the stars on (2,6), (6,12), (12,8), (8,2), as on a printed board.
+     */
     val track: List<Cell> = listOf(
         Cell(6,1),Cell(6,2),Cell(6,3),Cell(6,4),Cell(6,5),Cell(5,6),Cell(4,6),Cell(3,6),Cell(2,6),Cell(1,6),Cell(0,6),Cell(0,7),Cell(0,8),
-        Cell(1,8),Cell(2,8),Cell(3,8),Cell(4,8),Cell(5,8),Cell(6,8),Cell(6,9),Cell(6,10),Cell(6,11),Cell(6,12),Cell(6,13),Cell(7,14),Cell(8,14),Cell(8,13),
-        Cell(8,12),Cell(8,11),Cell(8,10),Cell(8,9),Cell(9,8),Cell(10,8),Cell(11,8),Cell(12,8),Cell(13,8),Cell(14,8),Cell(14,7),Cell(14,6),Cell(13,6),Cell(12,6),
-        Cell(11,6),Cell(10,6),Cell(9,6),Cell(8,6),Cell(8,5),Cell(8,4),Cell(8,3),Cell(8,2),Cell(8,1),Cell(8,0),Cell(7,0),
+        Cell(1,8),Cell(2,8),Cell(3,8),Cell(4,8),Cell(5,8),Cell(6,9),Cell(6,10),Cell(6,11),Cell(6,12),Cell(6,13),Cell(6,14),Cell(7,14),Cell(8,14),
+        Cell(8,13),Cell(8,12),Cell(8,11),Cell(8,10),Cell(8,9),Cell(9,8),Cell(10,8),Cell(11,8),Cell(12,8),Cell(13,8),Cell(14,8),Cell(14,7),Cell(14,6),
+        Cell(13,6),Cell(12,6),Cell(11,6),Cell(10,6),Cell(9,6),Cell(8,5),Cell(8,4),Cell(8,3),Cell(8,2),Cell(8,1),Cell(8,0),Cell(7,0),Cell(6,0),
     )
 
     fun homeLane(playerId: String, rules: LudoRules = LudoRules.STANDARD): List<Cell> {
