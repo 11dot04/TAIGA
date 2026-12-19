@@ -317,7 +317,7 @@ private class FilamentPenController(
     private val camera: Camera
     private val swapChain: SwapChain
     private val assetLoader: AssetLoader
-    private val materialProvider: MaterialProvider? = null
+    private val materialProvider: MaterialProvider
     private val resourceLoader: ResourceLoader
     private val asset: FilamentAsset
     private val baseTransforms = HashMap<Int, FloatArray>()
@@ -349,6 +349,7 @@ private class FilamentPenController(
             .build(engine, keyLight)
         scene.addEntity(keyLight)
 
+        materialProvider = createMaterialProvider(engine)
         assetLoader = AssetLoader(engine, materialProvider, engine.entityManager)
         resourceLoader = ResourceLoader(engine)
 
@@ -375,6 +376,22 @@ private class FilamentPenController(
                 }
             }
         }
+    }
+
+    private fun createMaterialProvider(engine: Engine): MaterialProvider {
+        val candidates = listOf(
+            "com.google.android.filament.gltfio.UbershaderProvider",
+            "com.google.android.filament.gltfio.UbershaderLoader",
+        )
+        for (className in candidates) {
+            val provider = runCatching {
+                val clazz = Class.forName(className)
+                val ctor = clazz.getConstructor(Engine::class.java)
+                ctor.newInstance(engine) as MaterialProvider
+            }.getOrNull()
+            if (provider != null) return provider
+        }
+        error("No compatible MaterialProvider found in gltfio-android")
     }
 
     fun renderFrame(progress: Float, yaw: Float, pitch: Float) {
@@ -448,7 +465,7 @@ private class FilamentPenController(
         resourceLoader.evictResourceData()
         assetLoader.destroyAsset(asset)
         assetLoader.destroy()
-        materialProvider?.destroy()
+        materialProvider.destroy()
         scene.removeEntity(keyLight)
         engine.entityManager.destroy(keyLight)
         engine.destroyRenderer(renderer)
