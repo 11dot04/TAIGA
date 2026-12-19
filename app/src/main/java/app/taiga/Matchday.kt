@@ -108,6 +108,9 @@ private fun DayPortrait(name: String, width: Dp, modifier: Modifier, fadeLeft: B
 /** The second ink of a two-winner print. The first is the app's orange. */
 private val RISO_BLUE = Color(0xFF2846D7)
 
+/** What the block behind a two-winner print is: riso yellow, which lets both the orange and the blue show. */
+private val RISO_YELLOW = Color(0xFFFFE800)
+
 /** How many times the speckle redraws after the poster opens, at about 12 a second. */
 private const val BOIL_STEPS = 36
 
@@ -119,7 +122,7 @@ private const val BOIL_STEPS = 36
  * photo that has been cut out.
  */
 @Composable
-private fun RisoDuo(a: String, b: String, width: Dp, startPad: Dp, modifier: Modifier) {
+private fun RisoDuo(a: String, b: String, width: Dp, startPad: Dp, maxHeight: Dp, modifier: Modifier) {
     val avatars = LocalAvatars.current
     val inkA = rememberInkLayers(avatars[a], Orange.toArgb(), 1, fadeLeft = false, fadeRight = true)
     val inkB = rememberInkLayers(avatars[b], RISO_BLUE.toArgb(), 4, fadeLeft = true, fadeRight = false)
@@ -134,19 +137,44 @@ private fun RisoDuo(a: String, b: String, width: Dp, startPad: Dp, modifier: Mod
         repeat(BOIL_STEPS) { delay(83); step++ }
     }
     if (inkA == null || inkB == null) return
-    Canvas(modifier.fillMaxWidth().height(width * (Art.PH / Art.PW)).clipToBounds()) {
+    // Heads of one size and one height: a tight crop has a big head and a loose one a small head, so each
+    // portrait is scaled to the size where both heads are as wide as their average, then the one whose head
+    // sits higher is pushed down until the tops of the two heads line up. Their feet bleed off the poster, so
+    // nothing floats. Never so big that the hair would run into the name above.
+    val ph0 = width * (Art.PH / Art.PW)
+    val hA = avatars[a]?.headFrac ?: 0.4f
+    val hB = avatars[b]?.headFrac ?: 0.4f
+    val target = kotlin.math.sqrt(hA * hB)
+    val tA = avatars[a]?.headTop ?: 0.05f
+    val tB = avatars[b]?.headTop ?: 0.05f
+    val room = maxHeight / ph0
+    val sA0 = (target / hA).coerceIn(0.55f, 1.7f)
+    val sB0 = (target / hB).coerceIn(0.55f, 1.7f)
+    // then both together as large as the room above allows (the heads, not the empty frames, must clear the
+    // name), but no more than the ink's grain can stand being enlarged
+    val figure = minOf(sA0 * (1f - tA), sB0 * (1f - tB))
+    val grow = minOf(1.5f, room / figure, 1.8f / maxOf(sA0, sB0)).coerceAtLeast(0.6f)
+    val sA = sA0 * grow
+    val sB = sB0 * grow
+    Canvas(modifier.fillMaxWidth().height(maxHeight).clipToBounds()) {
         val pw = width.toPx()
-        val ph = size.height
-        val dst = IntSize(pw.roundToInt(), ph.roundToInt())
+        val ph = pw * (Art.PH / Art.PW)
+        val foot = size.height
+        val topA = foot - ph * sA * (1f - tA)
+        val topB = foot - ph * sB * (1f - tB)
+        val line = maxOf(topA, topB)
         // the first ink stays put; the second starts a little right and low and eases into place
+        val centreA = startPad.toPx() + pw / 2f
+        val centreB = size.width - pw / 2f + drift.value * 0.12f * pw
         drawImage(
-            inkA[step % 3], dstOffset = IntOffset(startPad.toPx().roundToInt(), 0), dstSize = dst,
+            inkA[step % 3], dstOffset = IntOffset((centreA - pw * sA / 2f).roundToInt(), (foot - ph * sA + (line - topA)).roundToInt()),
+            dstSize = IntSize((pw * sA).roundToInt(), (ph * sA).roundToInt()),
             blendMode = BlendMode.Multiply, filterQuality = FilterQuality.Low,
         )
         drawImage(
-            inkB[(step + 1) % 3],
-            dstOffset = IntOffset((size.width - pw + drift.value * 0.12f * pw).roundToInt(), (drift.value * 0.03f * ph).roundToInt()),
-            dstSize = dst, blendMode = BlendMode.Multiply, filterQuality = FilterQuality.Low,
+            inkB[(step + 1) % 3], dstOffset = IntOffset((centreB - pw * sB / 2f).roundToInt(), (foot - ph * sB + (line - topB) + drift.value * 0.03f * ph).roundToInt()),
+            dstSize = IntSize((pw * sB).roundToInt(), (ph * sB).roundToInt()),
+            blendMode = BlendMode.Multiply, filterQuality = FilterQuality.Low,
         )
     }
 }
@@ -172,14 +200,15 @@ internal fun WinnerPoster(
     BoxWithConstraints(Modifier.fillMaxWidth().background(Paper)) {
         val w = maxWidth
         val h = w * 1.55f
-        val blockTop = h * 0.56f
+        // two winners with cut-out photos are printed as overlapping inks; on an orange block the orange ink
+        // would vanish, so for them the block is riso yellow
+        val duo = winners.size == 2 && avatars[winners[0]]?.hasMask == true && avatars[winners[1]]?.hasMask == true
+        // for the print the block sits lower, so the heads cross its top edge the way a single winner's face does
+        val blockTop = h * (if (duo) 0.66f else 0.56f)
         val foot = 18.dp
         val under = with(density) { nameBottom.toDp() }
-        // two winners with cut-out photos are printed as overlapping inks; the orange block would swallow the
-        // orange ink, so only its number strip stays
-        val duo = winners.size == 2 && avatars[winners[0]]?.hasMask == true && avatars[winners[1]]?.hasMask == true
         Box(Modifier.fillMaxWidth().height(h)) {
-            Box(Modifier.offset(x = 18.dp, y = blockTop).width(if (duo) 46.dp else w - 18.dp).height(h - blockTop - foot).background(Orange))
+            Box(Modifier.offset(x = 18.dp, y = blockTop).width(w - 18.dp).height(h - blockTop - foot).background(if (duo) RISO_YELLOW else Orange))
 
             // as wide as asked, unless the top of the hair would then run into the name
             fun fit(name: String, wanted: Dp): Dp {
@@ -195,7 +224,7 @@ internal fun WinnerPoster(
                 1 -> DayPortrait(winners[0], fit(winners[0], w * 0.92f), Modifier.align(Alignment.BottomEnd).padding(bottom = foot), fadeLeft = true)
                 else -> if (duo) {
                     val pw = minOf(fit(winners[0], w * 0.62f), fit(winners[1], w * 0.62f))
-                    RisoDuo(winners[0], winners[1], pw, 18.dp + 46.dp, Modifier.align(Alignment.BottomStart).padding(bottom = foot))
+                    RisoDuo(winners[0], winners[1], pw, 18.dp + 46.dp, h - foot - under - 12.dp, Modifier.align(Alignment.BottomStart).padding(bottom = foot))
                 } else {
                     DayPortrait(winners[0], fit(winners[0], w * 0.62f), Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = foot), fadeRight = true)
                     DayPortrait(winners[1], fit(winners[1], w * 0.62f), Modifier.align(Alignment.BottomEnd).padding(bottom = foot), fadeLeft = true)

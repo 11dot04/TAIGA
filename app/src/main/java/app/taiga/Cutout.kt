@@ -94,6 +94,37 @@ object Cutout {
         return o
     }
 
+    /**
+     * How wide the person's head is, as a fraction of the picture's width, read off the mask alone: walk down
+     * from the top of the figure, take the widest the figure gets before the neck pinches in, and stop there.
+     * A tight crop with no neck in it falls back to the widest part of the top half. This is what lets two
+     * portraits taken at different distances be drawn with heads of the same size.
+     */
+    fun headWidth(m: Mask): Float {
+        val rows = FloatArray(m.h) { y -> var c = 0; for (x in 0 until m.w) if (m.v[y * m.w + x] > 0.5f) c++; c.toFloat() / m.w }
+        val sm = FloatArray(m.h) { y -> (rows[max(0, y - 1)] + rows[y] + rows[min(m.h - 1, y + 1)]) / 3f }
+        val top = sm.indexOfFirst { it > 0.03f }
+        if (top < 0) return 0.4f
+        var widest = 0f
+        val limit = min(m.h - 1, top + (m.h - top) * 6 / 10)       // never look below 60% of the figure
+        for (y in top..limit) {
+            if (sm[y] > widest) widest = sm[y]
+            // a neck: well past the first slice of head, and the figure is clearly narrower than its widest
+            if (widest > 0.18f && y > top + m.h / 10 && sm[y] < widest * 0.84f) break
+        }
+        return widest.coerceIn(0.12f, 0.9f)
+    }
+
+    /** How far down the picture the top of the head is, as a fraction of its height (0 when the hair touches the top). */
+    fun headTop(m: Mask): Float {
+        for (y in 0 until m.h) {
+            var c = 0
+            for (x in 0 until m.w) if (m.v[y * m.w + x] > 0.5f) c++
+            if (c.toFloat() / m.w > 0.03f) return y.toFloat() / m.h
+        }
+        return 0.05f
+    }
+
     // ------------------------------------------------------------ saving
 
     /** Width, height, then one byte per pixel, deflated and base64: a few KB for a mask this size. */

@@ -92,6 +92,12 @@ class AvatarArt(val name: String, val doc: AvatarDoc, private val full: Bitmap) 
     /** True once the background has been cut out. */
     val hasMask get() = cut != null
 
+    /** The head's width as a fraction of the picture's, so two portraits can be drawn with heads of one size. */
+    val headFrac: Float by lazy { cut?.let { Cutout.headWidth(it) } ?: 0.4f }
+
+    /** How far down the picture the top of the head is, as a fraction of its height. */
+    val headTop: Float by lazy { cut?.let { Cutout.headTop(it) } ?: 0.05f }
+
     private fun pixels(w: Int, h: Int): IntArray {
         val b = if (full.width == w && full.height == h) full else Bitmap.createScaledBitmap(full, w, h, true)
         return IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }

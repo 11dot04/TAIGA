@@ -137,14 +137,20 @@ object PhotoStyles {
             if (c > 0) mean = sum / c
         }
         val base = if (subject == null) l else FloatArray(n) { if (subject[it] > 0.5f) l[it] else mean }
-        val big = blur(base, w, h, max(6, w / 10), 3)
+        // two scales of local contrast: a gentle broad one (so a lit cheek is not flung to white because hair
+        // is next to it) and a stronger fine one for curls, lids and glasses, with the faintest texture (cloth
+        // weave, noise) cut out so it does not turn into dirt
+        val broad = blur(base, w, h, max(6, w / 9), 3)
+        val fine = blur(base, w, h, max(2, w / 55), 2)
         return FloatArray(n) {
-            val x = 0.08f + 0.80f * l[it]                       // room at both ends
-            val y = x + 1.25f * (l[it] - big[it])                // local contrast: folds in cloth, curls in hair
-            // soft limits: past the ends the value still moves, only much more slowly
-            val top = if (y > 0.88f) 0.88f + (y - 0.88f) * 0.25f else y
-            val bot = if (top < 0.06f) 0.06f + (top - 0.06f) * 0.25f else top
-            bot.coerceIn(0f, 0.92f)
+            val x = 0.14f + 0.72f * l[it]                                  // room at both ends
+            val d1 = l[it] - fine[it]
+            val core = if (d1 > 0.018f) d1 - 0.018f else if (d1 < -0.018f) d1 + 0.018f else 0f
+            val y0 = x + 0.45f * (l[it] - broad[it]) + 1.15f * core
+            val y = lerp(y0, smooth(0.04f, 0.96f, y0), 0.42f)              // a touch of S-curve: punchier lights and darks
+            val top = if (y > 0.90f) 0.90f + (y - 0.90f) * 0.25f else y
+            val bot = if (top < 0.08f) 0.08f + (top - 0.08f) * 0.25f else top
+            bot.coerceIn(0f, 0.94f)
         }
     }
 
@@ -221,7 +227,7 @@ object PhotoStyles {
         return dots
     }
 
-    private const val DOT_BUDGET = 4600
+    private const val DOT_BUDGET = 7000
 
     private fun halftoneAt(l: FloatArray, w: Int, h: Int, cell: Float, mask: FloatArray?, fadeBottom: Boolean): FloatArray {
         val k = max(w, h) / 500f
@@ -246,8 +252,8 @@ object PhotoStyles {
             val q = cell * 0.3f
             val d = 1f - (bil(s1, w, h, x, y) * 2f + bil(s1, w, h, x - q, y) + bil(s1, w, h, x + q, y) +
                 bil(s1, w, h, x, y - q) + bil(s1, w, h, x, y + q)) / 6f
-            val cover = 0.95f * d.coerceIn(0f, 1f).pow(1.1f)
-            val r = min(cell * sqrt(cover / PI.toFloat()) * 1.2f, cell * 0.78f) * inM * (0.6f + 0.4f * fb)
+            val cover = 0.92f * d.coerceIn(0f, 1f).pow(1.3f)
+            val r = min(cell * sqrt(cover / PI.toFloat()) * 1.2f, cell * 0.72f) * inM * (0.6f + 0.4f * fb)
             if (r > 0.45f * k) out.add(x, y, r)
         }
         // fine dots along thin dark lines, wherever the big dots left a gap
@@ -280,7 +286,7 @@ object PhotoStyles {
     private fun inside(mask: FloatArray?, w: Int, h: Int, x: Float, y: Float): Float =
         if (mask == null) 1f else smooth(0.3f, 0.7f, bil(mask, w, h, x, y))
 
-    private fun bottomFade(on: Boolean, y: Float, h: Int): Float = if (!on) 1f else 1f - smooth(0.68f, 1f, y / h)
+    private fun bottomFade(on: Boolean, y: Float, h: Int): Float = if (!on) 1f else 1f - smooth(0.80f, 1f, y / h)
 
     /** Stipple: many equal small dots, denser where it is dark, placed with a little jitter. */
     private fun stippleDots(l: FloatArray, w: Int, h: Int, amount: Float, mask: FloatArray?): FloatArray {
