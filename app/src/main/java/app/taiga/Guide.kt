@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -159,14 +162,14 @@ fun PlaySection(modifier: Modifier = Modifier, onHand: () -> Unit, onLudo: () ->
             NewTag("play")
         }
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PlayCard("HAND CRICKET", "Live rooms, 1 v 1 or 2 v 2, and the tournament", Orange, Black, Modifier.weight(1f)) { Fresh.mark(ctx, "play"); onHand() }
-            PlayCard("LUDO", "Four phones, or one passed round", Black, Paper, Modifier.weight(1f)) { Fresh.mark(ctx, "play"); onLudo() }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlayCard("HAND CRICKET", "Live rooms, 1 v 1 or 2 v 2, and the tournament", Orange, Black, Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp)) { Fresh.mark(ctx, "play"); onHand() }
+            PlayCard("LUDO", "Four phones, or one passed round", Black, Paper, Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp)) { Fresh.mark(ctx, "play"); onLudo() }
         }
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PlayCard("BLOOB.IO POOL", "Logs the games you play on bloob.io", Color.Transparent, Black, Modifier.weight(1f)) { onPool() }
-            PlayCard("LUDO WATCHER", "Logs Ludo King games from your screen", Color.Transparent, Black, Modifier.weight(1f)) { onWatcher() }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlayCard("BLOOB.IO POOL", "Logs the games you play on bloob.io", Color.Transparent, Black, Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp)) { onPool() }
+            PlayCard("LUDO WATCHER", "Logs Ludo King games from your screen", Color.Transparent, Black, Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp)) { onWatcher() }
         }
     }
 }
