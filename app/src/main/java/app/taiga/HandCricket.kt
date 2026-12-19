@@ -612,7 +612,7 @@ private fun Chooser(who: String?, canOnline: Boolean, onLocal: () -> Unit, onNew
                 BasicText("TOURNAMENT", style = sans(900, 30.sp, if (canOnline) Orange else Paper.copy(alpha = 0.5f), tracking = (-1.2).sp))
                 Spacer(Modifier.height(6.dp))
                 BasicText(
-                    "All four, each on their own phone. A round robin of 1 v 1 games, two at a time, then a best of three final. Always until out.",
+                    "All four, each on their own phone. A round robin of 1 v 1 games, two at a time, then playoffs. The host picks the rules: how often you meet, the points, and the playoff system.",
                     style = sans(500, 13.sp, Paper.copy(alpha = 0.75f), line = 18.sp),
                 )
             }
