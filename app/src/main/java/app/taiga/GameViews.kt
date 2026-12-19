@@ -698,18 +698,6 @@ fun PflView() {
         Head("House", "rules", Black, 1)
         Spacer(Modifier.height(18.dp))
         PenDiagram()
-        Spacer(Modifier.height(10.dp))
-        listOf(
-            "No tampering with a pen’s internal ballast.",
-            "A heavy pen that flies off a thin one has lost. No protests.",
-            "In a standard round, nobody changes pens unless one leaks or snaps.",
-        ).forEachIndexed { i, t ->
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
-            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-                BasicText("${i + 1}", Modifier.width(40.dp), style = sans(800, 24.sp, Orange, tracking = (-0.8).sp))
-                Body(t, Black, Modifier.weight(1f))
-            }
-        }
     }
     Sec(Orange) {
         Head("The", "armoury", Black, 1)
