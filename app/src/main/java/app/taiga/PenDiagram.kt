@@ -1,6 +1,7 @@
 package app.taiga
 
 import android.content.Context
+import android.util.Log
 import android.view.Choreographer
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -50,17 +51,18 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.android.filament.Camera
 import com.google.android.filament.Engine
-import com.google.android.filament.EntityManager
 import com.google.android.filament.Filament
 import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
+import com.google.android.filament.Skybox
 import com.google.android.filament.SwapChain
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import com.google.android.filament.gltfio.AssetLoader
 import com.google.android.filament.gltfio.FilamentAsset
+import com.google.android.filament.gltfio.Gltfio
 import com.google.android.filament.gltfio.MaterialProvider
 import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
@@ -221,7 +223,8 @@ private fun FilamentPenViewport(
                                 pitch = latestPitch.value,
                             )
                         }
-                    } catch (_: Throwable) {
+                    } catch (t: Throwable) {
+                        Log.e("PenDiagram", "Filament init failed; falling back to 2D", t)
                         onFallbackNeeded()
                     }
                 },
@@ -323,13 +326,16 @@ private class FilamentPenController(
     private val asset: FilamentAsset
     private val baseTransforms = HashMap<Int, FloatArray>()
     private val matchedEntities = HashMap<String, List<Int>>()
-    private val keyLight = EntityManager.get().create()
+    private val keyLight: Int
 
     init {
         Filament.init()
+        Gltfio.init()
+
         engine = Engine.create()
         renderer = engine.createRenderer()
         scene = engine.createScene()
+        keyLight = engine.entityManager.create()
         camera = engine.createCamera(engine.entityManager.create())
         view = engine.createView().apply {
             this.camera = this@FilamentPenController.camera
@@ -339,7 +345,11 @@ private class FilamentPenController(
         }
         swapChain = engine.createSwapChain(holder.surface)
 
+        scene.skybox = Skybox.Builder()
+            .color(0.95f, 0.94f, 0.91f, 1.0f)
+            .build(engine)
         scene.indirectLight = IndirectLight.Builder()
+            .irradiance(1, floatArrayOf(1.0f, 1.0f, 1.0f))
             .intensity(32_000f)
             .build(engine)
         LightManager.Builder(LightManager.Type.DIRECTIONAL)
@@ -451,7 +461,6 @@ private class FilamentPenController(
         assetLoader.destroyAsset(asset)
         assetLoader.destroy()
         materialProvider.destroy()
-        scene.removeEntity(keyLight)
         engine.entityManager.destroy(keyLight)
         engine.destroyRenderer(renderer)
         engine.destroyView(view)
