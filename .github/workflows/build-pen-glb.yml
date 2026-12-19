@@ -1,0 +1,43 @@
+name: Build Pen GLB
+
+on:
+  push:
+    paths:
+      - "tools/build_pen_glb.py"
+      - ".github/workflows/build-pen-glb.yml"
+  workflow_dispatch:
+
+jobs:
+  export-glb:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Blender
+        id: cache-blender
+        uses: actions/cache@v4
+        with:
+          path: /opt/blender
+          key: blender-4.3.2-linux-x64
+
+      - name: Install Blender 4.3.2 (headless)
+        if: steps.cache-blender.outputs.cache-hit != 'true'
+        run: |
+          sudo mkdir -p /opt/blender
+          curl -fsSL https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          sudo tar -xf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+          rm -f /tmp/blender.tar.xz
+
+      - name: Export pen_exploded.glb
+        run: |
+          mkdir -p app/src/main/assets
+          /opt/blender/blender --background --python-exit-code 1 --python tools/build_pen_glb.py
+          ls -lh app/src/main/assets/pen_exploded.glb
+
+      - name: Upload pen_exploded.glb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pen-exploded-glb
+          path: app/src/main/assets/pen_exploded.glb
+          if-no-files-found: error
