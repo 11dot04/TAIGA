@@ -460,7 +460,7 @@ private class FilamentPenController(
         renderer = engine.createRenderer()
         val clearOpts = renderer.clearOptions
         clearOpts.clear = true
-        clearOpts.clearColor = floatArrayOf(0f, 0f, 0f, 0f)
+        clearOpts.clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
         renderer.clearOptions = clearOpts
 
         scene = engine.createScene()
