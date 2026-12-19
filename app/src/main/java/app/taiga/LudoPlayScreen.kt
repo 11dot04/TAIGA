@@ -56,7 +56,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun LudoPlayScreen(onBack: () -> Unit) {
+fun LudoPlayScreen(who: String?, repo: MatchRepo?, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val store = remember(ctx) { LudoSaveStore(ctx) }
@@ -73,6 +73,22 @@ fun LudoPlayScreen(onBack: () -> Unit) {
     var face by remember { mutableStateOf<Int?>(null) }      // what the die shows
     var spin by remember { mutableStateOf(0f) }
     var mover by remember { mutableStateOf<Mover?>(null) }   // the token being walked along its path
+    // what happened this sitting, kept for the match record, and whether it has been logged
+    val log = remember { mutableListOf<MatchEvent>() }
+    var logged by remember { mutableStateOf(false) }
+    fun note(event: LudoEvent) {
+        val n = log.size
+        val e = when (event) {
+            is LudoEvent.DieRolled -> MatchEvent("l$n", "roll", event.playerId, note = "${event.value}")
+            is LudoEvent.TokenEntered -> MatchEvent("l$n", "enter", event.playerId)
+            is LudoEvent.TokenMoved -> MatchEvent("l$n", "move", event.playerId, note = "${walkIndex(event.from)}>${walkIndex(event.to)}")
+            is LudoEvent.TokenCaptured -> MatchEvent("l$n", "capture", event.byPlayerId, event.ownerId)
+            is LudoEvent.TokenFinished -> MatchEvent("l$n", "home", event.playerId)
+            is LudoEvent.PlayerPlaced -> MatchEvent("l$n", "placed", event.playerId, note = "${event.place}")
+            else -> return
+        }
+        log += e
+    }
     val scope = rememberCoroutineScope()
     // starting over mid-game asks twice, so a stray tap does not throw the game away
     var sure by remember { mutableStateOf(false) }
@@ -87,6 +103,7 @@ fun LudoPlayScreen(onBack: () -> Unit) {
     suspend fun play(tokenId: String) {
         val result = LudoEngine.apply(state, LudoCommand.MoveToken(state.currentPlayerId, tokenId, commandId(state, "move"), state.revision))
         if (result !is LudoTransition.Accepted) return
+        result.events.forEach(::note)
         val moved = result.events.filterIsInstance<LudoEvent.TokenMoved>().firstOrNull()
         if (moved != null) walk(moved, tokenId, { haptic.performHapticFeedback(Hx.tick) }) { mover = it }
         mover = null
@@ -119,6 +136,7 @@ fun LudoPlayScreen(onBack: () -> Unit) {
                             store.clear()
                             state = LudoEngine.newGame()
                             face = null
+                            log.clear(); logged = false
                             announcement = "Four players. One phone. Pass it after every turn."
                             sure = false
                         } else sure = true
@@ -157,13 +175,33 @@ fun LudoPlayScreen(onBack: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-                BasicText("This result has not been added to match history.", style = sans(400, 11.sp, Black.copy(alpha = 0.65f)))
+                BasicText(
+                    if (logged) "Added to match history." else "Played on one phone. Add it to match history?",
+                    style = sans(400, 11.sp, Black.copy(alpha = 0.65f)),
+                )
                 Spacer(Modifier.height(10.dp))
-                ActionBox("NEW GAME", true) {
-                    store.clear()
-                    state = LudoEngine.newGame()
-                    face = null
-                    announcement = "Four players. One phone. Pass it after every turn."
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ActionBox(if (logged) "LOGGED" else "LOG IT", !logged && repo != null) {
+                        val id = System.currentTimeMillis()
+                        repo?.add(
+                            LoggedMatch(
+                                id = id, game = "ludo",
+                                scores = ludoPointsForOrder(state.placements), order = state.placements,
+                                winner = state.placements.firstOrNull() ?: "",
+                                notes = "Played on one phone.",
+                                events = log.toList(), source = "live", by = who ?: "",
+                            ),
+                        )
+                        logged = true
+                        haptic.performHapticFeedback(Hx.open)
+                    }
+                    ActionBox("NEW GAME", true) {
+                        store.clear()
+                        state = LudoEngine.newGame()
+                        face = null
+                        log.clear(); logged = false
+                        announcement = "Four players. One phone. Pass it after every turn."
+                    }
                 }
             }
         } else {
@@ -197,6 +235,7 @@ fun LudoPlayScreen(onBack: () -> Unit) {
                         delay(260)
                         val result = LudoEngine.apply(state, LudoCommand.Roll(state.currentPlayerId, value, commandId(state, "roll"), state.revision))
                         if (result is LudoTransition.Accepted) {
+                            result.events.forEach(::note)
                             state = result.state
                             val rest = result.events.filter { it !is LudoEvent.DieRolled }.joinToString(" ") { eventCopy(it) }
                             announcement = "Rolled $value. $rest".trim()

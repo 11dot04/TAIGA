@@ -276,7 +276,7 @@ fun App(sil: Sil, art: Art) {
                 onPlayLudo = { ludoPlay = true },
             ) { game = null }
         }
-        if (ludoPlay) LudoPlayScreen { ludoPlay = false }
+        if (ludoPlay) LudoPlayScreen(who, matchRepo) { ludoPlay = false }
         if (about) AboutScreen(
             onTour = { about = false; tour = true },
             onNews = { about = false; news = News.all(ctx).take(3) },
