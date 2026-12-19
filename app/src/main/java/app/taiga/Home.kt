@@ -197,7 +197,7 @@ fun HomeScreen(
                 }
             }
             Highlights(seen, onStory)
-            PlayTile(Modifier.padding(horizontal = 18.dp, vertical = 20.dp), "home", onPlay)
+            PlayBanner(Modifier.padding(horizontal = 18.dp, vertical = 20.dp), onPlay)
             DiceSection(onPitch)
             ForRealFeature(onForReal)
             Wall()

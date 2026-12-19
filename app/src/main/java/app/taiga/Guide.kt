@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -108,6 +109,65 @@ fun PlayTile(modifier: Modifier = Modifier, key: String, onPlay: () -> Unit) {
             "1 v 1 or 2 v 2, on one phone or each on your own. Open a room and the others join it.",
             style = sans(600, 14.sp, Black, line = 19.sp),
         )
+    }
+}
+
+/** The Home banner for the whole Play section: it opens the Games tab, where the section sits at the top. */
+@Composable
+fun PlayBanner(modifier: Modifier = Modifier, onPlay: () -> Unit) {
+    val ctx = LocalContext.current
+    Column(
+        modifier.fillMaxWidth().press("play-banner") { Fresh.mark(ctx, "play"); onPlay() }.background(Orange).padding(horizontal = 18.dp, vertical = 22.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicText("HAND CRICKET · LUDO · POOL", style = sans(800, 11.sp, Black, tracking = 1.4.sp))
+            Spacer(Modifier.width(8.dp))
+            NewTag("play", onOrange = true)
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            BasicText("PLAY", Modifier.weight(1f), style = sans(900, 46.sp, Black, tracking = (-2.2).sp, line = 44.sp))
+            Arrow(Dir.NE, 34.dp, Black)
+        }
+        Spacer(Modifier.height(8.dp))
+        BasicText(
+            "Live rooms for hand cricket and Ludo, tournaments included, and the two loggers for Pool and Ludo King. All in one place on the Games tab.",
+            style = sans(600, 14.sp, Black, line = 19.sp),
+        )
+    }
+}
+
+@Composable
+private fun PlayCard(title: String, line: String, bg: Color, ink: Color, modifier: Modifier, onTap: () -> Unit) {
+    Column(
+        modifier.press(title) { onTap() }.background(bg).then(if (bg == Color.Transparent) Modifier.border(1.5.dp, Black) else Modifier).padding(14.dp),
+    ) {
+        BasicText(title, style = sans(900, 19.sp, ink, tracking = (-0.6).sp, line = 19.sp))
+        Spacer(Modifier.height(6.dp))
+        BasicText(line, style = sans(600, 11.sp, ink.copy(alpha = 0.8f), line = 14.sp))
+    }
+}
+
+/** Everything you can play or log, together at the top of the Games tab. */
+@Composable
+fun PlaySection(modifier: Modifier = Modifier, onHand: () -> Unit, onLudo: () -> Unit, onPool: () -> Unit, onWatcher: () -> Unit) {
+    val ctx = LocalContext.current
+    Column(modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 22.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicText("PLAY", style = sans(800, 11.sp, Orange, tracking = 1.4.sp))
+            Spacer(Modifier.width(8.dp))
+            NewTag("play")
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlayCard("HAND CRICKET", "Live rooms, 1 v 1 or 2 v 2, and the tournament", Orange, Black, Modifier.weight(1f)) { Fresh.mark(ctx, "play"); onHand() }
+            PlayCard("LUDO", "Four phones, or one passed round", Black, Paper, Modifier.weight(1f)) { Fresh.mark(ctx, "play"); onLudo() }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlayCard("BLOOB.IO POOL", "Logs the games you play on bloob.io", Color.Transparent, Black, Modifier.weight(1f)) { onPool() }
+            PlayCard("LUDO WATCHER", "Logs Ludo King games from your screen", Color.Transparent, Black, Modifier.weight(1f)) { onWatcher() }
+        }
     }
 }
 

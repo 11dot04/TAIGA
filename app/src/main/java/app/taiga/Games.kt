@@ -95,6 +95,7 @@ fun GamesScreen(
     onLog: (String) -> Unit = {},
     onAutoPool: () -> Unit = {},
     onAutoLudo: () -> Unit = {},
+    onPlayLudo: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     val games = remember(matches) { liveGames(matches).filter { it.onTab } }
@@ -106,28 +107,7 @@ fun GamesScreen(
             BasicText("TGA", style = sans(800, 15.sp, Black, tracking = (-0.3).sp))
         }
 
-        // Quick auto-log & match log bar
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Orange)
-                    .pointerInput(Unit) { detectTapGestures { onAutoPool() } }
-                    .padding(vertical = 11.dp, horizontal = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText("BLOOB.IO POOL", style = sans(800, 10.sp, Black, tracking = 0.8.sp), maxLines = 1)
-            }
-            Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Black)
-                    .pointerInput(Unit) { detectTapGestures { onAutoLudo() } }
-                    .padding(vertical = 11.dp, horizontal = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText("LUDO WATCHER", style = sans(800, 10.sp, Paper, tracking = 0.8.sp), maxLines = 1)
-            }
-        }
+        PlaySection(onHand = { HandLive.open = true }, onLudo = onPlayLudo, onPool = onAutoPool, onWatcher = onAutoLudo)
 
         // Your record, up front
         if (who == null) {

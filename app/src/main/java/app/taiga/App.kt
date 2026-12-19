@@ -211,7 +211,7 @@ fun App(sil: Sil, art: Art) {
                         onAbout = { about = true },
                         onPlaylist = { playlist = true },
                         onH2H = { h2h = true },
-                        onPlay = { HandLive.open = true },
+                        onPlay = { tab = 1 },
                     )
                     1 -> GamesScreen(
                         who = who,
@@ -224,6 +224,7 @@ fun App(sil: Sil, art: Art) {
                         onLog = { logGame = it },
                         onAutoPool = { bloobPool = true },
                         onAutoLudo = { ludoWatcher = true },
+                        onPlayLudo = { ludoPlay = true },
                     )
                     2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null }, onSketch = { sketch = true }, onTickets = { tickets = true })
                     3 -> MuseumScreen(
