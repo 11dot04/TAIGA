@@ -68,7 +68,7 @@ class LudoEngineTest {
     }
 
     @Test fun exactHomeEntryAndOvershoot() {
-        val atGate = state(mapOf("ARYR-1" to TokenPosition.Track(51)), phase = LudoPhase.AWAIT_MOVE, die = 1)
+        val atGate = state(mapOf("ARYR-1" to TokenPosition.Track(50)), phase = LudoPhase.AWAIT_MOVE, die = 1)
         val home = move(atGate, "ARYR-1").state
         assertEquals(TokenPosition.Home(1), home.player("ARYR")!!.tokens.first().position)
         val exact = roll(state(mapOf("ARYR-1" to TokenPosition.Home(1))), 5).state
@@ -140,7 +140,7 @@ class LudoEngineTest {
     @Test fun finalTokenCompletesPlayerAndFourthPlacementCompletesGame() {
         val s = state(placements = listOf("NIKK", "ARYK", "AYUR"), current = "ARYR",
             positions = mapOf(
-                "ARYR-1" to TokenPosition.Track(51),
+                "ARYR-1" to TokenPosition.Track(50),
                 "ARYR-2" to TokenPosition.Finished,
                 "ARYR-3" to TokenPosition.Finished,
                 "ARYR-4" to TokenPosition.Finished,

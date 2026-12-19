@@ -13,6 +13,8 @@ data class LudoRules(
     val startIndexByPlayer: Map<String, Int>,
     val safeTrackIndices: Set<Int>,
     val trackSize: Int = 52,
+    /** Shared cells one token walks: all but the cell just before its own start, which is where its home lane turns off. */
+    val lapSize: Int = trackSize - 1,
     val homeLaneSize: Int = 6,
     val tokenCount: Int = 4,
     val consecutiveSixesToForfeit: Int = 3,
@@ -39,7 +41,7 @@ data class LudoRules(
 
 sealed interface TokenPosition {
     data object Yard : TokenPosition
-    /** Progress 0 is the player's start cell; progress 51 is the last shared cell. */
+    /** Progress 0 is the player's start cell; progress 50 is the last shared cell, the one beside the home lane. */
     data class Track(val progress: Int) : TokenPosition
     /** Progress 1..5; the sixth step changes the token to [Finished]. */
     data class Home(val progress: Int) : TokenPosition
@@ -148,7 +150,7 @@ object LudoEngine {
         if (state.players.any { p -> p.tokens.any { token ->
                 when (val pos = token.position) {
                     TokenPosition.Yard, TokenPosition.Finished -> false
-                    is TokenPosition.Track -> pos.progress !in 0 until rules.trackSize
+                    is TokenPosition.Track -> pos.progress !in 0 until rules.lapSize
                     is TokenPosition.Home -> pos.progress !in 1 until rules.homeLaneSize
                 }
             } }) return false
@@ -247,9 +249,9 @@ object LudoEngine {
         is TokenPosition.Track -> {
             val progress = position.progress + die
             when {
-                progress < rules.trackSize -> TokenPosition.Track(progress)
-                progress < rules.trackSize + rules.homeLaneSize - 1 -> TokenPosition.Home(progress - rules.trackSize + 1)
-                progress == rules.trackSize + rules.homeLaneSize - 1 -> TokenPosition.Finished
+                progress < rules.lapSize -> TokenPosition.Track(progress)
+                progress < rules.lapSize + rules.homeLaneSize - 1 -> TokenPosition.Home(progress - rules.lapSize + 1)
+                progress == rules.lapSize + rules.homeLaneSize - 1 -> TokenPosition.Finished
                 else -> null
             }
         }

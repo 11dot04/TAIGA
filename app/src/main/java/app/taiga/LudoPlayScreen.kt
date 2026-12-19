@@ -38,13 +38,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.random.Random
+import kotlinx.coroutines.delay
 
 @Composable
 fun LudoPlayScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val store = remember(ctx) { LudoSaveStore(ctx) }
     var state by remember(store) { mutableStateOf(store.load() ?: LudoEngine.newGame()) }
-    var announcement by remember { mutableStateOf("Four players. One phone. Pass it after every turn.") }
+    var announcement by remember(store) {
+        mutableStateOf(
+            if (state.revision > 0) "Picked up where the last game stopped. NEW GAME starts over."
+            else "Four players. One phone. Pass it after every turn.",
+        )
+    }
+    // starting over mid-game asks twice, so a stray tap does not throw the game away
+    var sure by remember { mutableStateOf(false) }
+    LaunchedEffect(sure) { if (sure) { delay(3000); sure = false } }
     BackHandler(onBack = onBack)
     LaunchedEffect(state) { store.save(state) }
 
@@ -61,7 +70,22 @@ fun LudoPlayScreen(onBack: () -> Unit) {
                 BasicText(if (state.phase == LudoPhase.COMPLETE) "The order" else "${state.currentPlayerId}'s turn", style = sans(800, 25.sp, Paper, tracking = (-0.8).sp))
             }
             if (state.phase != LudoPhase.COMPLETE) {
-                BasicText("${state.placements.size}/4 HOME", style = sans(800, 10.sp, Paper.copy(alpha = 0.65f), tracking = 0.8.sp))
+                Column(horizontalAlignment = Alignment.End) {
+                    BasicText("${state.placements.size}/4 HOME", style = sans(800, 10.sp, Paper.copy(alpha = 0.65f), tracking = 0.8.sp))
+                    Spacer(Modifier.height(8.dp))
+                    BasicText(
+                        if (sure) "SURE? TAP AGAIN" else "NEW GAME",
+                        Modifier.press(sure) {
+                            if (sure) {
+                                store.clear()
+                                state = LudoEngine.newGame()
+                                announcement = "Four players. One phone. Pass it after every turn."
+                                sure = false
+                            } else sure = true
+                        }.padding(vertical = 4.dp),
+                        style = sans(800, 10.sp, if (sure) Orange else Paper, tracking = 0.8.sp),
+                    )
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
