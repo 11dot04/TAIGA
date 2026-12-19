@@ -33,7 +33,8 @@ def make_pbr_material(
 
 
 def link_obj(obj, parent=None):
-    scene.collection.objects.link(obj)
+    if obj.name not in scene.collection.objects:
+        scene.collection.objects.link(obj)
     if parent is not None:
         obj.parent = parent
     return obj
