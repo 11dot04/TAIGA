@@ -234,7 +234,7 @@ object LudoEngine {
             return accepted(state.copy(players = players, placements = placements, phase = LudoPhase.COMPLETE, die = null,
                 consecutiveSixes = 0, revision = state.revision + 1, lastCommandId = command.commandId), events)
         }
-        val getsBonus = player.id !in placements && (die == 6 || captured)
+        val getsBonus = player.id !in placements && (die == 6 || captured || to == TokenPosition.Finished)
         if (getsBonus) return accepted(state.copy(players = players, phase = LudoPhase.AWAIT_ROLL, die = null,
             revision = state.revision + 1, lastCommandId = command.commandId), events)
         val next = nextPlayer(player.id, placements, rules)

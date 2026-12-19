@@ -48,6 +48,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.random.Random
@@ -57,6 +58,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun LudoPlayScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val store = remember(ctx) { LudoSaveStore(ctx) }
     var state by remember(store) { mutableStateOf(store.load() ?: LudoEngine.newGame()) }
     var announcement by remember(store) {
@@ -80,60 +82,68 @@ fun LudoPlayScreen(onBack: () -> Unit) {
 
     val current = state.player(state.currentPlayerId)
     val legal = remember(state) { LudoEngine.legalMoves(state) }
+
+    /** Plays one move: the token walks, then the state lands. The caller holds `busy`. */
+    suspend fun play(tokenId: String) {
+        val result = LudoEngine.apply(state, LudoCommand.MoveToken(state.currentPlayerId, tokenId, commandId(state, "move"), state.revision))
+        if (result !is LudoTransition.Accepted) return
+        val moved = result.events.filterIsInstance<LudoEvent.TokenMoved>().firstOrNull()
+        if (moved != null) walk(moved, tokenId, { haptic.performHapticFeedback(Hx.tick) }) { mover = it }
+        mover = null
+        state = result.state
+        announcement = result.events.lastOrNull { it !is LudoEvent.TurnPassed }?.let(::eventCopy) ?: "Move complete."
+        val turn = result.events.filterIsInstance<LudoEvent.TurnPassed>().firstOrNull()
+        if (turn != null) announcement += " ${turn.toPlayerId}'s turn."
+        when {
+            result.events.any { it is LudoEvent.TokenCaptured } -> haptic.performHapticFeedback(Hx.hit)
+            result.events.any { it is LudoEvent.TokenFinished } -> haptic.performHapticFeedback(Hx.open)
+            else -> haptic.performHapticFeedback(Hx.land)
+        }
+    }
+
     Column(
         Modifier.fillMaxSize().background(Black).statusBarsPadding().navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 BasicText("TAIGA · LUDO", style = sans(800, 10.sp, Orange, tracking = 1.5.sp))
                 BasicText(if (state.phase == LudoPhase.COMPLETE) "The order" else "${state.currentPlayerId}'s turn", style = sans(800, 25.sp, Paper, tracking = (-0.8).sp))
             }
             if (state.phase != LudoPhase.COMPLETE) {
-                Column(horizontalAlignment = Alignment.End) {
-                    BasicText("${state.placements.size}/4 HOME", style = sans(800, 10.sp, Paper.copy(alpha = 0.65f), tracking = 0.8.sp))
-                    Spacer(Modifier.height(8.dp))
-                    BasicText(
-                        if (sure) "SURE? TAP AGAIN" else "NEW GAME",
-                        Modifier.press(sure) {
-                            if (sure) {
-                                store.clear()
-                                state = LudoEngine.newGame()
-                                face = null
-                                announcement = "Four players. One phone. Pass it after every turn."
-                                sure = false
-                            } else sure = true
-                        }.padding(vertical = 4.dp),
-                        style = sans(800, 10.sp, if (sure) Orange else Paper, tracking = 0.8.sp),
-                    )
-                }
+                BasicText(
+                    if (sure) "SURE? TAP AGAIN" else "NEW GAME",
+                    Modifier.press(sure) {
+                        if (sure) {
+                            store.clear()
+                            state = LudoEngine.newGame()
+                            face = null
+                            announcement = "Four players. One phone. Pass it after every turn."
+                            sure = false
+                        } else sure = true
+                    }.padding(vertical = 4.dp),
+                    style = sans(800, 10.sp, if (sure) Orange else Paper, tracking = 0.8.sp),
+                )
             }
         }
+        Spacer(Modifier.weight(1f))
+        // each name sits at its own corner of the board: the yards are ARYR top left, NIKK top right,
+        // AYUR bottom left, ARYK bottom right
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            LudoRules.STANDARD.turnOrder.forEach { id ->
-                val player = state.player(id)
-                val finished = player?.tokens?.count { it.position == TokenPosition.Finished } ?: 0
-                BasicText("● $id  $finished/4", style = sans(700, 9.sp, inkOf(id), tracking = 0.2.sp))
-            }
+            PlayerTag("ARYR", state, Alignment.Start)
+            PlayerTag("NIKK", state, Alignment.End)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         LudoBoard(state, if (busy) emptySet() else legal, mover) { tokenId ->
-            if (busy) return@LudoBoard
-            val result = LudoEngine.apply(state, LudoCommand.MoveToken(state.currentPlayerId, tokenId, commandId(state, "move"), state.revision))
-            if (result is LudoTransition.Accepted) {
-                scope.launch {
-                    busy = true
-                    val moved = result.events.filterIsInstance<LudoEvent.TokenMoved>().firstOrNull()
-                    if (moved != null) walk(moved, tokenId) { mover = it }
-                    mover = null
-                    state = result.state
-                    announcement = result.events.lastOrNull()?.let(::eventCopy) ?: "Move complete."
-                    busy = false
-                }
-            }
+            if (!busy) scope.launch { busy = true; play(tokenId); busy = false }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            PlayerTag("AYUR", state, Alignment.Start)
+            PlayerTag("ARYK", state, Alignment.End)
+        }
+        Spacer(Modifier.weight(1f))
         if (state.phase == LudoPhase.COMPLETE) {
             Column(Modifier.fillMaxWidth().background(Paper).padding(14.dp)) {
                 BasicText("MATCH COMPLETE", style = sans(800, 10.sp, Orange, tracking = 1.4.sp))
@@ -176,17 +186,29 @@ fun LudoPlayScreen(onBack: () -> Unit) {
                         repeat(10) {
                             face = Random.nextInt(1, 7)
                             spin += 80f + Random.nextInt(0, 70)
+                            if (it % 2 == 0) haptic.performHapticFeedback(Hx.tick)
                             delay(70)
                         }
                         val value = Random.nextInt(1, 7)
                         face = value
                         spin = Math.ceil(spin / 360.0).toFloat() * 360f   // settle square
                         tumbling = false
+                        haptic.performHapticFeedback(Hx.land)
                         delay(260)
                         val result = LudoEngine.apply(state, LudoCommand.Roll(state.currentPlayerId, value, commandId(state, "roll"), state.revision))
                         if (result is LudoTransition.Accepted) {
                             state = result.state
-                            announcement = result.events.lastOrNull()?.let(::eventCopy) ?: "Rolled $value."
+                            val rest = result.events.filter { it !is LudoEvent.DieRolled }.joinToString(" ") { eventCopy(it) }
+                            announcement = "Rolled $value. $rest".trim()
+                            if (result.events.any { it is LudoEvent.NoLegalMove }) haptic.performHapticFeedback(Hx.deny)
+                            // one token that can move, or several on the same square: nothing to choose, so play it
+                            val options = LudoEngine.legalMoves(state)
+                            val squares = state.player(state.currentPlayerId)?.tokens?.filter { it.id in options }?.map { it.position }?.toSet().orEmpty()
+                            if (options.isNotEmpty() && squares.size == 1) {
+                                announcement = "Rolled $value. Only one move, played for you."
+                                delay(450)
+                                play(options.sorted().first())
+                            }
                         }
                         busy = false
                     }
@@ -195,7 +217,7 @@ fun LudoPlayScreen(onBack: () -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         BasicText(announcement, Modifier.fillMaxWidth(), style = sans(500, 11.sp, Paper.copy(alpha = 0.72f), line = 15.sp))
-        if (state.phase != LudoPhase.COMPLETE) {
+        if (state.phase != LudoPhase.COMPLETE && state.placements.isNotEmpty()) {
             Spacer(Modifier.height(5.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 state.placements.forEachIndexed { i, id ->
@@ -203,8 +225,23 @@ fun LudoPlayScreen(onBack: () -> Unit) {
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(10.dp))
         BackPill(onBack, Modifier.align(Alignment.Start))
+    }
+}
+
+/** A player's name at the corner of their yard; the one whose turn it is gets a solid block. */
+@Composable
+private fun PlayerTag(id: String, state: LudoState, side: Alignment.Horizontal) {
+    val home = state.player(id)?.tokens?.count { it.position == TokenPosition.Finished } ?: 0
+    val active = state.phase != LudoPhase.COMPLETE && state.currentPlayerId == id
+    val ink = if (id == "NIKK") Paper else inkOf(id)
+    Column(
+        Modifier.background(if (active) ink else Color.Transparent).padding(horizontal = 7.dp, vertical = 3.dp),
+        horizontalAlignment = side,
+    ) {
+        BasicText(id, style = sans(800, 14.sp, if (active) Black else ink, tracking = 0.3.sp))
+        BasicText("$home/4 HOME", style = sans(700, 8.sp, if (active) Black.copy(alpha = 0.7f) else Paper.copy(alpha = 0.6f), tracking = 0.6.sp))
     }
 }
 
@@ -244,7 +281,7 @@ private fun cellOf(rules: LudoRules, playerId: String, position: TokenPosition, 
 }
 
 /** Walks the token over every square between where it was and where it lands, one hop each. */
-private suspend fun walk(moved: LudoEvent.TokenMoved, tokenId: String, show: (Mover) -> Unit) {
+private suspend fun walk(moved: LudoEvent.TokenMoved, tokenId: String, onHop: () -> Unit, show: (Mover) -> Unit) {
     val rules = LudoRules.STANDARD
     val index = tokenId.substringAfterLast('-').toInt() - 1
     val from = walkIndex(moved.from)
@@ -255,6 +292,7 @@ private suspend fun walk(moved: LudoEvent.TokenMoved, tokenId: String, show: (Mo
     for (w in (from + 1)..to) {
         val c = cellOf(rules, moved.playerId, positionAt(w), index)
         val long = from < 0   // out of the yard is a longer hop
+        onHop()
         anim.animateTo(Offset(c.col + 0.5f, c.row + 0.5f), tween(if (long) 320 else 150, easing = LinearOutSlowInEasing)) {
             show(Mover(tokenId, value.x, value.y))
         }
@@ -318,9 +356,9 @@ private fun LudoBoard(state: LudoState, legalMoves: Set<String>, mover: Mover?, 
         )
         bases.forEach { (id, top) ->
             drawRect(baseColors.getValue(id).copy(alpha = 0.23f), Offset(top.col * cell, top.row * cell), Size(cell * 6, cell * 6))
-            for (r in 0..1) for (c in 0..1) {
-                val cx = (top.col + 1.5f + c * 2.5f) * cell
-                val cy = (top.row + 1.5f + r * 2.5f) * cell
+            BoardLayout.yardCells(id, rules).forEach { y ->
+                val cx = (y.col + 0.5f) * cell
+                val cy = (y.row + 0.5f) * cell
                 drawCircle(Paper, cell * 0.72f, Offset(cx, cy))
                 drawCircle(baseColors.getValue(id), cell * 0.48f, Offset(cx, cy), style = Stroke(cell * 0.07f))
             }
@@ -344,14 +382,17 @@ private fun LudoBoard(state: LudoState, legalMoves: Set<String>, mover: Mover?, 
                 drawRect(Black.copy(alpha = 0.25f), top, sz, style = Stroke(cell * 0.035f))
             }
         }
-        val center = Path().apply {
-            moveTo(6 * cell, 6 * cell); lineTo(9 * cell, 6 * cell); lineTo(7.5f * cell, 7.5f * cell); close()
-            moveTo(9 * cell, 6 * cell); lineTo(9 * cell, 9 * cell); lineTo(7.5f * cell, 7.5f * cell); close()
-            moveTo(9 * cell, 9 * cell); lineTo(6 * cell, 9 * cell); lineTo(7.5f * cell, 7.5f * cell); close()
-            moveTo(6 * cell, 9 * cell); lineTo(6 * cell, 6 * cell); lineTo(7.5f * cell, 7.5f * cell); close()
+        // the centre: one triangle for each lane, in its owner's colour
+        val mid = Offset(7.5f * cell, 7.5f * cell)
+        fun tri(owner: String, p: Offset, q: Offset) {
+            val path = Path().apply { moveTo(p.x, p.y); lineTo(q.x, q.y); lineTo(mid.x, mid.y); close() }
+            drawPath(path, baseColors.getValue(owner))
+            drawPath(path, Black.copy(alpha = 0.5f), style = Stroke(cell * 0.04f))
         }
-        drawPath(center, Color(0xFFD9D9D2))
-        drawPath(center, Black.copy(alpha = 0.35f), style = Stroke(cell * 0.04f))
+        tri("ARYR", Offset(6 * cell, 9 * cell), Offset(6 * cell, 6 * cell))
+        tri("NIKK", Offset(6 * cell, 6 * cell), Offset(9 * cell, 6 * cell))
+        tri("ARYK", Offset(9 * cell, 6 * cell), Offset(9 * cell, 9 * cell))
+        tri("AYUR", Offset(9 * cell, 9 * cell), Offset(6 * cell, 9 * cell))
 
         // the token being walked is drawn last, lifted, so it passes over the others
         tokenCenters(state, size.width, rules).filter { it.token.id != mover?.tokenId }.forEach { placed ->

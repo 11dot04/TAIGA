@@ -19,6 +19,12 @@ object Hx {
     /** The end of a gesture: a dot flight landing, a fling settling. */
     val land = HapticFeedbackType.GestureEnd
 
+    /** A hard knock: a capture. */
+    val hit = HapticFeedbackType.LongPress
+
+    /** A move that goes nowhere: the die gives nothing to play. */
+    val deny = HapticFeedbackType.Reject
+
     /** Kept for existing calls: the firmer of the two. */
     val thud = open
 }
