@@ -77,8 +77,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     implementation("dev.chrisbanes.haze:haze:2.1.0")
     implementation("dev.chrisbanes.haze:haze-blur:2.1.0")
-    implementation("com.google.android.filament:filament-android:1.77.1")
-    implementation("com.google.android.filament:filament-utils-android:1.77.1")
-    implementation("com.google.android.filament:gltfio-android:1.77.1")
+    implementation("com.google.android.filament:filament-android:1.82.0")
+    implementation("com.google.android.filament:filament-utils-android:1.82.0")
+    implementation("com.google.android.filament:gltfio-android:1.82.0")
     testImplementation("junit:junit:4.13.2")
 }
