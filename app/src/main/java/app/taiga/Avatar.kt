@@ -137,6 +137,21 @@ class AvatarArt(val name: String, val doc: AvatarDoc, private val full: Bitmap) 
         }
     }
 
+    /**
+     * One ink of the two-winner riso print, with its speckle drawn from [seed]: the picture as grain in a
+     * single colour, transparent around the person. The faded sides are the ones that sit inside the poster.
+     */
+    fun inkLayer(ink: Int, seed: Int, fadeLeft: Boolean, fadeRight: Boolean, w: Int = DUO_W, h: Int = DUO_H): ImageBitmap = synchronized(looks) {
+        looks.getOrPut("ink$ink/$seed/$fadeLeft/$fadeRight@$w") {
+            val px = pixels(w, h)
+            val out = PhotoStyles.risoInk(
+                px, w, h, AMOUNT, ink, maskAt(w, h, px), seed,
+                fadeLeft = if (fadeLeft) 0.14f else 0f, fadeRight = if (fadeRight) 0.14f else 0f, fadeTop = 0.05f,
+            )
+            Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
+        }
+    }
+
     /** The photo at the small size the segmenter wants. */
     fun forCutting(): Bitmap = Bitmap.createScaledBitmap(full, CUT_W, CUT_H, true)
 
@@ -146,6 +161,8 @@ class AvatarArt(val name: String, val doc: AvatarDoc, private val full: Bitmap) 
         const val LOOK_W = 720
         const val LOOK_H = 900
         const val CUT_W = 240
+        const val DUO_W = 480
+        const val DUO_H = 600
         const val CUT_H = 300
         private val ENGRAVING_INKS = Inks(ink = 0xFF16402F.toInt(), paper = 0xFFEDE8D5.toInt())
 
@@ -242,6 +259,16 @@ fun rememberLook(a: AvatarArt?, style: PhotoStyle, w: Int = AvatarArt.LOOK_W, h:
         value = if (a == null) null else withContext(Dispatchers.Default) { a.look(style, w, h) }
     }.value
 
+/**
+ * The three speckle variants of one ink (playing them in turn makes the grain boil), made off the main
+ * thread; null while they are being made.
+ */
+@Composable
+fun rememberInkLayers(a: AvatarArt?, ink: Int, seedBase: Int, fadeLeft: Boolean, fadeRight: Boolean): List<ImageBitmap>? =
+    produceState<List<ImageBitmap>?>(null, a, ink) {
+        value = if (a == null) null else withContext(Dispatchers.Default) { List(3) { a.inkLayer(ink, seedBase + it, fadeLeft, fadeRight) } }
+    }.value
+
 /** The poster layers, rendered off the main thread; null while they are being made. */
 @Composable
 fun rememberDayLayers(a: AvatarArt?): ImageBitmap? =
@@ -293,6 +320,7 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
     // A photo uploaded before the background could be cut out gets its mask the first time this opens.
     var cutting by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
+    var signing by remember { mutableStateOf(false) }
     LaunchedEffect(mine?.doc?.img) {
         // once per photo and per run of the app: when the cut-out fails or does not save, trying again only loops
         if (mine != null && !mine.hasMask && Cloud.available(ctx) && Avatars.tried.add(mine.doc.img.hashCode())) {
@@ -362,6 +390,8 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
                     if (!busy) pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            Pill(if (LocalSignatures.current[name] == null) "ADD A SIGNATURE" else "YOUR SIGNATURE", Paper, Black) { signing = true }
             if (cutting) {
                 Spacer(Modifier.height(10.dp))
                 BasicText("Cutting out the background.", style = sans(500, 13.sp, Paper.copy(alpha = 0.6f)))
@@ -375,6 +405,7 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
                 BasicText("That one would not open. Try another photo.", style = sans(600, 13.sp, Orange))
             }
         }
+        if (signing) SignatureSheet(name, LocalSignatures.current[name]) { signing = false }
     }
 }
 

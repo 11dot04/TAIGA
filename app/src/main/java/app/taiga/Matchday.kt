@@ -1,5 +1,18 @@
 package app.taiga
 
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.drawText
@@ -91,6 +104,52 @@ private fun DayPortrait(name: String, width: Dp, modifier: Modifier, fadeLeft: B
     }
 }
 
+/** The second ink of a two-winner print. The first is the app's orange. */
+private val RISO_BLUE = Color(0xFF2846D7)
+
+/** How many times the speckle redraws after the poster opens, at about 12 a second. */
+private const val BOIL_STEPS = 36
+
+/**
+ * Two winners, printed like a riso poster: each in one ink (orange and blue), laid over each other with a
+ * multiply, so where they overlap it goes dark. The second ink drifts in from a little off to one side and
+ * settles, and the speckle redraws for a few seconds while it does. The ink layers are made off the main
+ * thread; until they are ready the poster shows nothing here, and it is only used when both people have a
+ * photo that has been cut out.
+ */
+@Composable
+private fun RisoDuo(a: String, b: String, width: Dp, startPad: Dp, modifier: Modifier) {
+    val avatars = LocalAvatars.current
+    val inkA = rememberInkLayers(avatars[a], Orange.toArgb(), 1, fadeLeft = false, fadeRight = true)
+    val inkB = rememberInkLayers(avatars[b], RISO_BLUE.toArgb(), 4, fadeLeft = true, fadeRight = false)
+    val drift = remember { Animatable(1f) }
+    var step by remember { mutableIntStateOf(0) }
+    val ready = inkA != null && inkB != null
+    LaunchedEffect(ready, a, b) {
+        if (!ready) return@LaunchedEffect
+        drift.snapTo(1f)
+        step = 0
+        launch { drift.animateTo(0f, tween(1700, easing = FastOutSlowInEasing)) }
+        repeat(BOIL_STEPS) { delay(83); step++ }
+    }
+    if (inkA == null || inkB == null) return
+    Canvas(modifier.fillMaxWidth().height(width * (Art.PH / Art.PW)).clipToBounds()) {
+        val pw = width.toPx()
+        val ph = size.height
+        val dst = IntSize(pw.roundToInt(), ph.roundToInt())
+        // the first ink stays put; the second starts a little right and low and eases into place
+        drawImage(
+            inkA[step % 3], dstOffset = IntOffset(startPad.toPx().roundToInt(), 0), dstSize = dst,
+            blendMode = BlendMode.Multiply, filterQuality = FilterQuality.Low,
+        )
+        drawImage(
+            inkB[(step + 1) % 3],
+            dstOffset = IntOffset((size.width - pw + drift.value * 0.12f * pw).roundToInt(), (drift.value * 0.03f * ph).roundToInt()),
+            dstSize = dst, blendMode = BlendMode.Multiply, filterQuality = FilterQuality.Low,
+        )
+    }
+}
+
 /**
  * The top of a session's or a season's page: portrait across an orange block, name set large, and
  * the number on its side in a strip exactly as wide as the square above it.
@@ -115,8 +174,11 @@ internal fun WinnerPoster(
         val blockTop = h * 0.56f
         val foot = 18.dp
         val under = with(density) { nameBottom.toDp() }
+        // two winners with cut-out photos are printed as overlapping inks; the orange block would swallow the
+        // orange ink, so only its number strip stays
+        val duo = winners.size == 2 && avatars[winners[0]]?.hasMask == true && avatars[winners[1]]?.hasMask == true
         Box(Modifier.fillMaxWidth().height(h)) {
-            Box(Modifier.offset(x = 18.dp, y = blockTop).width(w - 18.dp).height(h - blockTop - foot).background(Orange))
+            Box(Modifier.offset(x = 18.dp, y = blockTop).width(if (duo) 46.dp else w - 18.dp).height(h - blockTop - foot).background(Orange))
 
             // as wide as asked, unless the top of the hair would then run into the name
             fun fit(name: String, wanted: Dp): Dp {
@@ -130,10 +192,21 @@ internal fun WinnerPoster(
             when (winners.size) {
                 0 -> Unit
                 1 -> DayPortrait(winners[0], fit(winners[0], w * 0.92f), Modifier.align(Alignment.BottomEnd).padding(bottom = foot), fadeLeft = true)
-                else -> {
+                else -> if (duo) {
+                    val pw = minOf(fit(winners[0], w * 0.62f), fit(winners[1], w * 0.62f))
+                    RisoDuo(winners[0], winners[1], pw, 18.dp + 46.dp, Modifier.align(Alignment.BottomStart).padding(bottom = foot))
+                } else {
                     DayPortrait(winners[0], fit(winners[0], w * 0.62f), Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = foot), fadeRight = true)
                     DayPortrait(winners[1], fit(winners[1], w * 0.62f), Modifier.align(Alignment.BottomEnd).padding(bottom = foot), fadeLeft = true)
                 }
+            }
+            // a single winner who has signed: it writes itself on the paper beside the head
+            if (winners.size == 1) LocalSignatures.current[winners[0]]?.let { sign ->
+                SignatureInk(
+                    sign, Black,
+                    Modifier.align(Alignment.TopEnd).padding(end = 22.dp, top = under + 40.dp).width(w * 0.26f).graphicsLayer { rotationZ = -8f },
+                    delayMs = 1100,
+                )
             }
 
             Column(

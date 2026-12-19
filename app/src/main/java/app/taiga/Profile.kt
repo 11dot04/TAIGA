@@ -449,6 +449,19 @@ private fun Hero(
             Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 18.dp, bottom = with(density) { g.bottomReserve.toDp() }),
             weights = listOf(800), tracking = -0.045f, pitch = 0.82f, distress = 0.6f, seed = name.hashCode(),
         )
+
+        // their signature, if they have drawn one: it writes itself in the space beside the surname once the
+        // portrait has gathered, and again each time the portrait is tapped
+        LocalSignatures.current[name]?.let { sign ->
+            SignatureInk(
+                sign, Black,
+                Modifier.align(Alignment.BottomEnd)
+                    .padding(end = 24.dp, bottom = with(density) { g.bottomReserve.toDp() } + 14.dp)
+                    .width(maxWidth * 0.34f)
+                    .graphicsLayer { rotationZ = -6f },
+                replay = replay, delayMs = 1900,
+            )
+        }
     }
 }
 

@@ -77,6 +77,17 @@ service cloud.firestore {
         && request.resource.data.style in ['halftone', 'stipple', 'riso', 'dither', 'linocut', 'engraving', 'poster', 'lab'];
     }
 
+    // Each person's signature: the strokes of it, packed into one small string. Everyone reads; you write
+    // (and remove) only your own.
+    match /signatures/{name} {
+      allow read: if isMember();
+      allow create, update: if isMember() && name == me()
+        && request.resource.data.keys().hasOnly(['data', 'at'])
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 30000;
+      allow delete: if isMember() && name == me();
+    }
+
     // The sheet everyone draws on, one per day.
     match /sketch/{day} {
       allow read: if isMember();

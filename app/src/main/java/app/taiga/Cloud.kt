@@ -264,6 +264,25 @@ object Cloud {
         db.collection("avatars").document(name).update(mapOf("style" to style.id))
     }
 
+    // ---- signatures: one small text per person (see Signatures.encode)
+
+    fun listenSignatures(onChange: (Map<String, String>) -> Unit): () -> Unit {
+        val r = db.collection("signatures").addSnapshotListener { s, _ ->
+            if (s != null) onChange(s.documents.mapNotNull { d -> d.getString("data")?.let { d.id to it } }.toMap())
+        }
+        return { r.remove() }
+    }
+
+    fun setSignature(name: String, data: String, onDone: (String?) -> Unit = {}) {
+        db.collection("signatures").document(name).set(mapOf("data" to data, "at" to System.currentTimeMillis()))
+            .addOnCompleteListener { onDone(if (it.isSuccessful) null else (it.exception?.message ?: "unknown")) }
+    }
+
+    fun clearSignature(name: String, onDone: (String?) -> Unit = {}) {
+        db.collection("signatures").document(name).delete()
+            .addOnCompleteListener { onDone(if (it.isSuccessful) null else (it.exception?.message ?: "unknown")) }
+    }
+
     /** Where each of us has a finger on the Pour, as a fraction of the screen. */
     fun listenTouch(onChange: (Map<String, Touch>) -> Unit): () -> Unit {
         val r = db.collection("touch").addSnapshotListener { s, _ ->

@@ -326,22 +326,62 @@ object PhotoStyles {
     }
 
     /**
-     * Risograph: orange and black printed one after the other on paper, the black layer a few pixels
-     * out of register, with grit on every edge.
+     * Risograph: orange and black printed one after the other on paper, the black layer a few pixels out
+     * of register. Both inks are laid down through grain, not smoothly: the speckle thickens in the shadows
+     * and thins in the lights, the ink is a little patchy from place to place, and the paper has a tooth.
      */
     private fun riso(l: FloatArray, w: Int, h: Int, amount: Float, k: Inks): IntArray {
         val out = IntArray(w * h)
-        val shift = lerp(2f, 7f, amount) * (max(w, h) / 500f)
-        val grit = lerp(0.12f, 0.3f, amount)
+        val kk = max(w, h) / 500f
+        val shift = lerp(2f, 6f, amount) * kk
+        val grit = lerp(0.40f, 0.62f, amount)
+        val mottle = lowNoise(w, h, max(3, (7 * kk).toInt()), 31)
+        val mottle2 = lowNoise(w, h, max(3, (9 * kk).toInt()), 32)
         for (y in 0 until h) for (x in 0 until w) {
             val i = y * w + x
-            val g1 = hash(x, y, 5) - 0.5f
-            val g2 = hash(x, y, 6) - 0.5f
+            val g1 = grain(x, y, 5) - 0.5f
+            val g2 = grain(x, y, 6) - 0.5f
             val dOrange = 1f - l[i]
             val dBlack = 1f - bil(l, w, h, x - shift, y - shift * 0.7f)
-            val oc = smooth(0.10f, 0.42f, dOrange + g1 * grit)
-            val bc = smooth(0.52f, 0.70f, dBlack + g2 * grit)
-            out[i] = mix(mix(k.paper, k.accent, oc), k.ink, bc)
+            val oc = smooth(0.17f, 0.23f, dOrange + g1 * grit + (mottle[i] - 0.5f) * 0.14f)
+            val bc = smooth(0.58f, 0.64f, dBlack + g2 * grit + (mottle2[i] - 0.5f) * 0.12f)
+            val paper = scale(k.paper, 0.965f + 0.07f * hash(x, y, 8))
+            out[i] = mix(mix(paper, k.accent, oc), k.ink, bc)
+        }
+        return out
+    }
+
+    /**
+     * One ink of a riso print, for laying two portraits over each other: the picture's darkness pushed
+     * through grain, in a single colour, transparent everywhere else. Printed with a multiply blend, so
+     * where two inks land on the same spot it goes dark. [seed] changes the speckle and nothing else, so a
+     * few seeds played in turn make the grain boil. The sides given in the fade arguments (fractions of the
+     * width or height) fade out, for edges of the picture that sit inside the page.
+     */
+    fun risoInk(
+        px: IntArray, w: Int, h: Int, amount: Float, ink: Int, mask: FloatArray?, seed: Int,
+        fadeLeft: Float = 0f, fadeRight: Float = 0f, fadeTop: Float = 0f, fadeBottom: Float = 0f,
+    ): IntArray {
+        val a = amount.coerceIn(0f, 1f)
+        val s = soft(dotTone(px, w, h, mask), w, h)
+        val k = max(w, h) / 500f
+        val grit = lerp(0.52f, 0.72f, a)
+        val thr = lerp(0.50f, 0.40f, a)
+        val mottle = lowNoise(w, h, max(3, (8 * k).toInt()), seed * 7 + 3)
+        val out = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val i = y * w + x
+            var alpha = if (mask == null) 1f else smooth(0.3f, 0.7f, mask[i])
+            if (alpha <= 0f) continue
+            if (fadeLeft > 0f) alpha *= smooth(0f, fadeLeft, x.toFloat() / w)
+            if (fadeRight > 0f) alpha *= smooth(0f, fadeRight, (w - 1 - x).toFloat() / w)
+            if (fadeTop > 0f) alpha *= smooth(0f, fadeTop, y.toFloat() / h)
+            if (fadeBottom > 0f) alpha *= smooth(0f, fadeBottom, (h - 1 - y).toFloat() / h)
+            if (alpha <= 0f) continue
+            val dark = 1f - s[i]
+            val v = dark + (grain(x, y, seed) - 0.5f) * grit + (mottle[i] - 0.5f) * 0.14f
+            val cov = smooth(thr - 0.03f, thr + 0.03f, v) * alpha
+            if (cov > 0f) out[i] = ((cov * 255f).roundToInt() shl 24) or (ink and 0xFFFFFF)
         }
         return out
     }
@@ -575,6 +615,31 @@ object PhotoStyles {
         val top = l[y0 * w + x0] * (1 - tx) + l[y0 * w + x1] * tx
         val bot = l[y1 * w + x0] * (1 - tx) + l[y1 * w + x1] * tx
         return top * (1 - ty) + bot * ty
+    }
+
+    /** Ink grain: fine noise with a few two-pixel clumps in it, which is closer to a riso print than pure static. */
+    private fun grain(x: Int, y: Int, seed: Int): Float =
+        0.62f * hash(x, y, seed) + 0.38f * hash(x shr 1, y shr 1, seed + 101)
+
+    /** Smooth noise 0..1, one random value every [cell] pixels with the gaps blended: patchy ink density. */
+    private fun lowNoise(w: Int, h: Int, cell: Int, seed: Int): FloatArray {
+        val gw = w / cell + 3
+        val gh = h / cell + 3
+        val g = FloatArray(gw * gh) { hash(it % gw, it / gw, seed) }
+        return FloatArray(w * h) {
+            val fx = (it % w).toFloat() / cell
+            val fy = (it / w).toFloat() / cell
+            val x0 = fx.toInt(); val y0 = fy.toInt()
+            val tx = fx - x0; val ty = fy - y0
+            val top = g[y0 * gw + x0] * (1 - tx) + g[y0 * gw + x0 + 1] * tx
+            val bot = g[(y0 + 1) * gw + x0] * (1 - tx) + g[(y0 + 1) * gw + x0 + 1] * tx
+            top * (1 - ty) + bot * ty
+        }
+    }
+
+    private fun scale(c: Int, f: Float): Int {
+        fun ch(sh: Int) = (((c shr sh) and 255) * f).roundToInt().coerceIn(0, 255)
+        return (255 shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
     /** Stable noise 0..1 for a pixel; the same picture always gives the same grain. */

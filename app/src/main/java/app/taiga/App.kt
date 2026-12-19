@@ -103,6 +103,19 @@ fun App(sil: Sil, art: Art) {
         } else null
         onDispose { stop?.invoke() }
     }
+    // everyone's signature; one that has not changed keeps the same object, so it does not write itself again
+    var signatures by remember { mutableStateOf<Map<String, Sign>>(emptyMap()) }
+    val signCache = remember { HashMap<String, Pair<String, Sign>>() }
+    DisposableEffect(verified) {
+        val stop = if (verified) Cloud.listenSignatures { docs ->
+            signatures = docs.mapNotNull { (n, text) ->
+                val c = signCache[n]
+                if (c != null && c.first == text) n to c.second
+                else Signatures.decode(text)?.let { s -> signCache[n] = text to s; n to s }
+            }.toMap()
+        } else null
+        onDispose { stop?.invoke() }
+    }
     var game by remember { mutableStateOf<String?>(null) }
     var deck by remember { mutableStateOf<String?>(null) }
     var wipe by remember { mutableStateOf(true) }
@@ -176,7 +189,7 @@ fun App(sil: Sil, art: Art) {
 
     val rootHaze = rememberHazeState()
     val tabHaze = rememberHazeState()
-    CompositionLocalProvider(LocalArt provides art, LocalAvatars provides avatars, LocalVotes provides Votes(proposals, if (storiesOn) who else null)) {
+    CompositionLocalProvider(LocalArt provides art, LocalAvatars provides avatars, LocalSignatures provides signatures, LocalVotes provides Votes(proposals, if (storiesOn) who else null)) {
     Box(Modifier.fillMaxSize().background(Black)) {
         Box(Modifier.fillMaxSize().hazeSource(rootHaze)) {
         Column(Modifier.fillMaxSize()) {
