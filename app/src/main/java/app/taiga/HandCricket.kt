@@ -484,7 +484,7 @@ private object Rooms {
 
     fun fresh(host: String, t0: List<String>, t1: List<String>, limit: Int, firstBat: Int, id: Long): Map<String, Any> = mapOf(
         "host" to host, "t0" to t0, "t1" to t1, "limit" to limit, "firstBat" to firstBat, "at" to id,
-        "status" to "lobby", "joined" to listOf(host), "inn" to 1, "batTeam" to firstBat,
+        "status" to "lobby", "joined" to listOf(host), "seen" to RoomPresence.fresh(host), "inn" to 1, "batTeam" to firstBat,
         "runs" to 0, "wkts" to 0, "balls" to 0, "ballNo" to 0, "pickBat" to 0, "pickBowl" to 0,
         "lastBat" to 0, "lastBowl" to 0, "lastOut" to false, "log" to "",
     )
@@ -574,7 +574,8 @@ private fun Chooser(who: String?, canOnline: Boolean, onLocal: () -> Unit, onNew
         val off: () -> Unit = if (canOnline) Cloud.listenRooms { rooms = it } else ({})
         onDispose { off() }
     }
-    val mine = rooms.filter { (_, m) -> m.rStr("status") != "done" && who in (m.rNames("t0") + m.rNames("t1")) }.sortedByDescending { it.first }
+    val clock = rememberRoomClock()
+    val mine = rooms.filter { (_, m) -> RoomPresence.alive(m, clock) && who in (m.rNames("t0") + m.rNames("t1")) }.sortedByDescending { it.first }
     Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(top = 28.dp, bottom = 140.dp, start = 18.dp, end = 18.dp)) {
             BasicText("HAND CRICKET", style = sans(800, 11.sp, Orange, tracking = 1.4.sp))
@@ -680,6 +681,7 @@ private fun OnlineSetup(who: String, onCreate: (String, Map<String, Any>) -> Uni
 @Composable
 private fun OnlineRoom(id: String, who: String, repo: MatchRepo?, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
+    RoomHeartbeat("handlive", id, who)
     val haptic = LocalHapticFeedback.current
     var room by remember { mutableStateOf<Map<String, Any?>?>(null) }
     DisposableEffect(id) {

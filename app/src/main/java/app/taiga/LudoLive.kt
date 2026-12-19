@@ -48,7 +48,7 @@ object LudoLive {
 
     fun fresh(host: String, id: Long): Map<String, Any> = mapOf(
         "host" to host, "at" to id, "status" to "lobby", "seats" to LUDO_SEATS, "joined" to listOf(host),
-        "state" to "", "rev" to 0L, "ev" to emptyList<String>(), "actor" to "", "log" to "",
+        "seen" to RoomPresence.fresh(host), "state" to "", "rev" to 0L, "ev" to emptyList<String>(), "actor" to "", "log" to "",
     )
 
     fun create(id: String, data: Map<String, Any>) { room(id).set(data) }
@@ -232,7 +232,8 @@ fun LudoHub(who: String?, repo: MatchRepo?, verified: Boolean, onBack: () -> Uni
                 val off: () -> Unit = if (canOnline) LudoLive.listenRooms { rooms = it } else ({})
                 onDispose { off() }
             }
-            val mine = rooms.filter { (_, m) -> m["status"] != "done" && who in LudoLive.names(m["seats"]) }.sortedByDescending { it.first }
+            val clock = rememberRoomClock()
+            val mine = rooms.filter { (_, m) -> RoomPresence.alive(m, clock) && who in LudoLive.names(m["seats"]) }.sortedByDescending { it.first }
             Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(top = 28.dp, bottom = 140.dp, start = 18.dp, end = 18.dp)) {
                     BasicText("LUDO", style = sans(800, 11.sp, Orange, tracking = 1.4.sp))
@@ -291,6 +292,7 @@ fun LudoHub(who: String?, repo: MatchRepo?, verified: Boolean, onBack: () -> Uni
 /** A room: the waiting screen until all four are in, then the match. */
 @Composable
 private fun LudoRoom(id: String, me: String, repo: MatchRepo?, onBack: () -> Unit) {
+    RoomHeartbeat("ludolive", id, me)
     var room by remember { mutableStateOf<Map<String, Any?>?>(null) }
     DisposableEffect(id) {
         val off = LudoLive.listen(id) { room = it }

@@ -210,10 +210,9 @@ fun BoxScope.RoomInviteStrip(who: String?, verified: Boolean, hidden: Boolean, o
         onDispose { off() }
     }
     if (hidden || !can) return
-    val now = System.currentTimeMillis()
+    val now = rememberRoomClock()
     val inv = rooms.filter { (_, m) ->
-        val at = (m["at"] as? Number)?.toLong() ?: 0L
-        m.rStr("status") == "lobby" && now - at < 3L * 3600_000L &&
+        m.rStr("status") == "lobby" && RoomPresence.alive(m, now) &&
             who in (m.rNames("t0") + m.rNames("t1")) && who !in m.rNames("joined")
     }.maxByOrNull { it.first } ?: return
     val host = inv.second.rStr("host")
