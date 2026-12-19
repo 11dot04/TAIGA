@@ -1,6 +1,15 @@
 package app.taiga
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,6 +42,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -39,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.random.Random
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun LudoPlayScreen(onBack: () -> Unit) {
@@ -51,6 +65,13 @@ fun LudoPlayScreen(onBack: () -> Unit) {
             else "Four players. One phone. Pass it after every turn.",
         )
     }
+    // while the die tumbles or a token walks, the screen takes no input
+    var busy by remember { mutableStateOf(false) }
+    var tumbling by remember { mutableStateOf(false) }
+    var face by remember { mutableStateOf<Int?>(null) }      // what the die shows
+    var spin by remember { mutableStateOf(0f) }
+    var mover by remember { mutableStateOf<Mover?>(null) }   // the token being walked along its path
+    val scope = rememberCoroutineScope()
     // starting over mid-game asks twice, so a stray tap does not throw the game away
     var sure by remember { mutableStateOf(false) }
     LaunchedEffect(sure) { if (sure) { delay(3000); sure = false } }
@@ -79,6 +100,7 @@ fun LudoPlayScreen(onBack: () -> Unit) {
                             if (sure) {
                                 store.clear()
                                 state = LudoEngine.newGame()
+                                face = null
                                 announcement = "Four players. One phone. Pass it after every turn."
                                 sure = false
                             } else sure = true
@@ -96,11 +118,19 @@ fun LudoPlayScreen(onBack: () -> Unit) {
             }
         }
         Spacer(Modifier.height(8.dp))
-        LudoBoard(state, legal) { tokenId ->
+        LudoBoard(state, if (busy) emptySet() else legal, mover) { tokenId ->
+            if (busy) return@LudoBoard
             val result = LudoEngine.apply(state, LudoCommand.MoveToken(state.currentPlayerId, tokenId, commandId(state, "move"), state.revision))
             if (result is LudoTransition.Accepted) {
-                state = result.state
-                announcement = result.events.lastOrNull()?.let(::eventCopy) ?: "Move complete."
+                scope.launch {
+                    busy = true
+                    val moved = result.events.filterIsInstance<LudoEvent.TokenMoved>().firstOrNull()
+                    if (moved != null) walk(moved, tokenId) { mover = it }
+                    mover = null
+                    state = result.state
+                    announcement = result.events.lastOrNull()?.let(::eventCopy) ?: "Move complete."
+                    busy = false
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -122,15 +152,13 @@ fun LudoPlayScreen(onBack: () -> Unit) {
                 ActionBox("NEW GAME", true) {
                     store.clear()
                     state = LudoEngine.newGame()
+                    face = null
                     announcement = "Four players. One phone. Pass it after every turn."
                 }
             }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    Modifier.size(56.dp).background(Paper, CircleShape).border(2.dp, current?.id?.let(::inkOf) ?: Orange, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) { BasicText(state.die?.toString() ?: "—", style = sans(900, 29.sp, Black, tracking = (-1).sp)) }
+                Die(face ?: state.die, current?.id?.let(::inkOf) ?: Orange, tumbling, spin)
                 Column(Modifier.weight(1f)) {
                     BasicText(current?.id ?: "", style = sans(800, 13.sp, current?.id?.let(::inkOf) ?: Paper))
                     BasicText(
@@ -141,12 +169,26 @@ fun LudoPlayScreen(onBack: () -> Unit) {
                         }, style = sans(500, 11.sp, Paper.copy(alpha = 0.7f)),
                     )
                 }
-                ActionBox("ROLL", state.phase == LudoPhase.AWAIT_ROLL) {
-                    val value = Random.nextInt(1, 7)
-                    val result = LudoEngine.apply(state, LudoCommand.Roll(state.currentPlayerId, value, commandId(state, "roll"), state.revision))
-                    if (result is LudoTransition.Accepted) {
-                        state = result.state
-                        announcement = result.events.lastOrNull()?.let(::eventCopy) ?: "Rolled $value."
+                ActionBox("ROLL", state.phase == LudoPhase.AWAIT_ROLL && !busy) {
+                    scope.launch {
+                        busy = true
+                        tumbling = true
+                        repeat(10) {
+                            face = Random.nextInt(1, 7)
+                            spin += 80f + Random.nextInt(0, 70)
+                            delay(70)
+                        }
+                        val value = Random.nextInt(1, 7)
+                        face = value
+                        spin = Math.ceil(spin / 360.0).toFloat() * 360f   // settle square
+                        tumbling = false
+                        delay(260)
+                        val result = LudoEngine.apply(state, LudoCommand.Roll(state.currentPlayerId, value, commandId(state, "roll"), state.revision))
+                        if (result is LudoTransition.Accepted) {
+                            state = result.state
+                            announcement = result.events.lastOrNull()?.let(::eventCopy) ?: "Rolled $value."
+                        }
+                        busy = false
                     }
                 }
             }
@@ -176,9 +218,80 @@ private fun ActionBox(label: String, enabled: Boolean, onClick: () -> Unit) {
     ) { BasicText(label, style = sans(800, 11.sp, if (enabled) Black else Paper.copy(alpha = 0.35f), tracking = 1.sp)) }
 }
 
-@Composable
-private fun LudoBoard(state: LudoState, legalMoves: Set<String>, onMove: (String) -> Unit) {
+/** A token being walked from one square to the next: where it is now, in cells, and which one it is. */
+private class Mover(val tokenId: String, val x: Float, val y: Float)
+
+/** Progress along a player's whole walk: the yard is -1, the ring 0..50, the home lane 51..55, home 56. */
+private fun walkIndex(p: TokenPosition): Int = when (p) {
+    TokenPosition.Yard -> -1
+    is TokenPosition.Track -> p.progress
+    is TokenPosition.Home -> 50 + p.progress
+    TokenPosition.Finished -> 56
+}
+
+private fun positionAt(walk: Int): TokenPosition = when {
+    walk < 0 -> TokenPosition.Yard
+    walk <= 50 -> TokenPosition.Track(walk)
+    walk <= 55 -> TokenPosition.Home(walk - 50)
+    else -> TokenPosition.Finished
+}
+
+private fun cellOf(rules: LudoRules, playerId: String, position: TokenPosition, tokenIndex: Int): BoardLayout.Cell = when (position) {
+    TokenPosition.Yard -> BoardLayout.yardCells(playerId, rules)[tokenIndex]
+    is TokenPosition.Track -> BoardLayout.track[(rules.startIndexByPlayer.getValue(playerId) + position.progress) % rules.trackSize]
+    is TokenPosition.Home -> BoardLayout.homeLane(playerId, rules)[position.progress - 1]
+    TokenPosition.Finished -> BoardLayout.homeLane(playerId, rules).last()
+}
+
+/** Walks the token over every square between where it was and where it lands, one hop each. */
+private suspend fun walk(moved: LudoEvent.TokenMoved, tokenId: String, show: (Mover) -> Unit) {
     val rules = LudoRules.STANDARD
+    val index = tokenId.substringAfterLast('-').toInt() - 1
+    val from = walkIndex(moved.from)
+    val to = walkIndex(moved.to)
+    val start = cellOf(rules, moved.playerId, moved.from, index)
+    val anim = Animatable(Offset(start.col + 0.5f, start.row + 0.5f), Offset.VectorConverter)
+    show(Mover(tokenId, anim.value.x, anim.value.y))
+    for (w in (from + 1)..to) {
+        val c = cellOf(rules, moved.playerId, positionAt(w), index)
+        val long = from < 0   // out of the yard is a longer hop
+        anim.animateTo(Offset(c.col + 0.5f, c.row + 0.5f), tween(if (long) 320 else 150, easing = LinearOutSlowInEasing)) {
+            show(Mover(tokenId, value.x, value.y))
+        }
+    }
+}
+
+/** The area tint of a colour. NIKK is paper, which vanishes on a paper board, so his areas are a warm grey. */
+private fun tintOf(id: String): Color = if (id == "NIKK") Color(0xFF8A8A82) else inkOf(id)
+
+@Composable
+private fun Die(face: Int?, ring: Color, tumbling: Boolean, spin: Float) {
+    val rotation by animateFloatAsState(spin, tween(70), label = "dieSpin")
+    val grow by animateFloatAsState(if (tumbling) 1.14f else 1f, tween(120), label = "dieGrow")
+    Canvas(Modifier.size(58.dp).graphicsLayer { rotationZ = rotation; scaleX = grow; scaleY = grow }) {
+        val u = size.width
+        drawRoundRect(Paper, Offset.Zero, size, CornerRadius(u * 0.2f))
+        drawRoundRect(ring, Offset.Zero, size, CornerRadius(u * 0.2f), style = Stroke(u * 0.07f))
+        val pips = when (face) {
+            1 -> listOf(1 to 1)
+            2 -> listOf(0 to 0, 2 to 2)
+            3 -> listOf(0 to 0, 1 to 1, 2 to 2)
+            4 -> listOf(0 to 0, 2 to 0, 0 to 2, 2 to 2)
+            5 -> listOf(0 to 0, 2 to 0, 1 to 1, 0 to 2, 2 to 2)
+            6 -> listOf(0 to 0, 2 to 0, 0 to 1, 2 to 1, 0 to 2, 2 to 2)
+            else -> emptyList()
+        }
+        if (face == null) drawRoundRect(Black, Offset(u * 0.32f, u * 0.46f), Size(u * 0.36f, u * 0.08f), CornerRadius(u * 0.04f))
+        pips.forEach { (cx, cy) -> drawCircle(Black, u * 0.085f, Offset(u * (0.25f + 0.25f * cx), u * (0.25f + 0.25f * cy))) }
+    }
+}
+
+@Composable
+private fun LudoBoard(state: LudoState, legalMoves: Set<String>, mover: Mover?, onMove: (String) -> Unit) {
+    val rules = LudoRules.STANDARD
+    val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "halo",
+    )
     Canvas(
         Modifier.fillMaxWidth().aspectRatio(1f).background(Paper)
             .pointerInput(state.revision, legalMoves) {
@@ -189,7 +302,7 @@ private fun LudoBoard(state: LudoState, legalMoves: Set<String>, onMove: (String
                     }
                     if (hit != null) {
                         val dx = hit.x - point.x; val dy = hit.y - point.y
-                        if (dx * dx + dy * dy <= (size.width / 30f) * (size.width / 30f)) onMove(hit.token.id)
+                        if (dx * dx + dy * dy <= (size.width / 22f) * (size.width / 22f)) onMove(hit.token.id)
                     }
                 }
             },
@@ -197,7 +310,7 @@ private fun LudoBoard(state: LudoState, legalMoves: Set<String>, onMove: (String
         val cell = size.width / 15f
         fun rect(c: BoardLayout.Cell) = Offset(c.col * cell, c.row * cell) to Size(cell, cell)
         val players = rules.turnOrder
-        val baseColors = players.associateWith { inkOf(it) }
+        val baseColors = players.associateWith { tintOf(it) }
         drawRect(Paper)
         val bases = mapOf(
             "ARYR" to BoardLayout.Cell(0, 0), "NIKK" to BoardLayout.Cell(0, 9),
@@ -240,38 +353,61 @@ private fun LudoBoard(state: LudoState, legalMoves: Set<String>, onMove: (String
         drawPath(center, Color(0xFFD9D9D2))
         drawPath(center, Black.copy(alpha = 0.35f), style = Stroke(cell * 0.04f))
 
-        val centers = tokenCenters(state, size.width, rules)
-        centers.forEach { placed ->
-            val token = placed.token
-            val color = baseColors[token.id.substringBeforeLast('-')] ?: Orange
-            val radius = cell * if (token.position is TokenPosition.Yard) 0.30f else 0.34f
-            if (token.id in legalMoves) drawCircle(Orange, radius * 1.45f, Offset(placed.x, placed.y), style = Stroke(cell * 0.11f))
-            drawCircle(Black.copy(alpha = 0.8f), radius * 1.15f, Offset(placed.x, placed.y))
-            drawCircle(color, radius, Offset(placed.x, placed.y))
-            drawCircle(Paper, radius * 0.28f, Offset(placed.x, placed.y))
+        // the token being walked is drawn last, lifted, so it passes over the others
+        tokenCenters(state, size.width, rules).filter { it.token.id != mover?.tokenId }.forEach { placed ->
+            val owner = placed.token.id.substringBeforeLast('-')
+            val index = placed.token.id.substringAfterLast('-').toInt() - 1
+            drawToken(Offset(placed.x, placed.y), cell * 0.36f * placed.scale, inkOf(owner), index, cell,
+                halo = if (placed.token.id in legalMoves) pulse else null, lifted = false)
+        }
+        if (mover != null) {
+            val owner = mover.tokenId.substringBeforeLast('-')
+            val index = mover.tokenId.substringAfterLast('-').toInt() - 1
+            drawToken(Offset(mover.x * cell, mover.y * cell), cell * 0.40f, inkOf(owner), index, cell, halo = null, lifted = true)
         }
     }
 }
 
-private data class TokenCenter(val token: LudoToken, val x: Float, val y: Float)
+/**
+ * One token: a heavy black ring so every colour holds on the board (NIKK's paper included), the player's colour
+ * inside, and a mark that tells a player's four tokens apart: dot, bar, triangle, diamond.
+ */
+private fun DrawScope.drawToken(at: Offset, r: Float, color: Color, index: Int, cell: Float, halo: Float?, lifted: Boolean) {
+    if (halo != null) drawCircle(Orange, r * (1.55f + 0.12f * halo), at, alpha = 0.55f + 0.45f * halo, style = Stroke(cell * 0.11f))
+    if (lifted) drawCircle(Black.copy(alpha = 0.28f), r * 1.2f, at + Offset(0f, r * 0.42f))
+    drawCircle(Black, r * 1.2f, at)
+    drawCircle(color, r, at)
+    val dark = (color.red * 0.299f + color.green * 0.587f + color.blue * 0.114f) > 0.55f
+    val mark = if (dark) Black else Paper
+    val m = r * 0.5f
+    when (index) {
+        0 -> drawCircle(mark, m * 0.62f, at)
+        1 -> drawRoundRect(mark, Offset(at.x - m, at.y - m * 0.28f), Size(m * 2f, m * 0.56f), CornerRadius(m * 0.2f))
+        2 -> drawPath(Path().apply { moveTo(at.x, at.y - m); lineTo(at.x + m, at.y + m * 0.8f); lineTo(at.x - m, at.y + m * 0.8f); close() }, mark)
+        else -> drawPath(Path().apply { moveTo(at.x, at.y - m); lineTo(at.x + m, at.y); lineTo(at.x, at.y + m); lineTo(at.x - m, at.y); close() }, mark)
+    }
+}
+
+private data class TokenCenter(val token: LudoToken, val x: Float, val y: Float, val scale: Float)
 
 private fun tokenCenters(state: LudoState, boardSize: Float, rules: LudoRules): List<TokenCenter> {
     val cell = boardSize / 15f
     val cells = state.players.flatMap { player -> player.tokens.mapIndexed { i, token ->
-        val position = token.position
-        val c = when (position) {
-            TokenPosition.Yard -> BoardLayout.yardCells(player.id, rules)[i]
-            is TokenPosition.Track -> BoardLayout.track[(rules.startIndexByPlayer.getValue(player.id) + position.progress) % rules.trackSize]
-            is TokenPosition.Home -> BoardLayout.homeLane(player.id, rules)[position.progress - 1]
-            TokenPosition.Finished -> BoardLayout.homeLane(player.id, rules).last()
-        }
-        Triple(player.id, token, c)
+        Triple(player.id, token, cellOf(rules, player.id, token.position, i))
     } }
+    // tokens sharing a square are shrunk and spread, so each can be seen and tapped
     return cells.groupBy { it.third }.values.flatMap { group ->
+        val n = group.size
+        val scale = when (n) { 1 -> 1f; 2 -> 0.74f; 3 -> 0.64f; else -> 0.58f }
+        val spots = when (n) {
+            1 -> listOf(Offset(0f, 0f))
+            2 -> listOf(Offset(-0.22f, 0f), Offset(0.22f, 0f))
+            3 -> listOf(Offset(0f, -0.24f), Offset(-0.24f, 0.2f), Offset(0.24f, 0.2f))
+            else -> listOf(Offset(-0.23f, -0.23f), Offset(0.23f, -0.23f), Offset(-0.23f, 0.23f), Offset(0.23f, 0.23f))
+        }
         group.mapIndexed { index, (_, token, c) ->
-            val offsets = listOf(Offset(-0.18f, -0.18f), Offset(0.18f, -0.18f), Offset(-0.18f, 0.18f), Offset(0.18f, 0.18f))
-            val offset = if (group.size == 1) Offset.Zero else offsets[index % offsets.size]
-            TokenCenter(token, (c.col + 0.5f + offset.x) * cell, (c.row + 0.5f + offset.y) * cell)
+            val o = spots[index % spots.size]
+            TokenCenter(token, (c.col + 0.5f + o.x) * cell, (c.row + 0.5f + o.y) * cell, scale)
         }
     }
 }
