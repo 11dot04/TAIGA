@@ -210,7 +210,7 @@ fun LudoPlayScreen(who: String?, repo: MatchRepo?, online: LudoOnline? = null, o
     // online: every player's phone files the result under the room's number, so only the first write lands
     LaunchedEffect(state.phase, doc) {
         val d = doc
-        if (online != null && d != null && state.phase == LudoPhase.COMPLETE && d["status"] == "done") {
+        if (online != null && d != null && state.phase == LudoPhase.COMPLETE && d["status"] == "done" && state.players.size == 4) {
             runCatching {
                 repo?.add(
                     LoggedMatch(
@@ -298,12 +298,13 @@ fun LudoPlayScreen(who: String?, repo: MatchRepo?, online: LudoOnline? = null, o
                     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         BasicText("${i + 1}.", Modifier.size(28.dp), style = sans(800, 16.sp, Black))
                         BasicText(id, Modifier.weight(1f), style = sans(800, 17.sp, inkOf(id)))
-                        BasicText("$points PTS", style = sans(800, 11.sp, Black, tracking = 0.8.sp))
+                        BasicText(if (state.players.size == 4) "$points PTS" else "", style = sans(800, 11.sp, Black, tracking = 0.8.sp))
                     }
                 }
                 Spacer(Modifier.height(4.dp))
                 BasicText(
                     when {
+                        online != null && state.players.size < 4 -> "Fewer than four played, so this is not added to the match history."
                         online != null -> "Added to match history."
                         logged -> "Added to match history."
                         else -> "Played on one phone. Add it to match history?"
@@ -415,6 +416,13 @@ fun LudoPlayScreen(who: String?, repo: MatchRepo?, online: LudoOnline? = null, o
 /** A player's name at the corner of their yard; the one whose turn it is gets a solid block. */
 @Composable
 private fun PlayerTag(id: String, state: LudoState, side: Alignment.Horizontal, pop: String?) {
+    if (state.player(id) == null) {
+        Column(Modifier.padding(horizontal = 7.dp, vertical = 3.dp), horizontalAlignment = side) {
+            BasicText(id, style = sans(800, 14.sp, Paper.copy(alpha = 0.25f), tracking = 0.3.sp))
+            BasicText("NOT PLAYING", style = sans(700, 8.sp, Paper.copy(alpha = 0.25f), tracking = 0.6.sp))
+        }
+        return
+    }
     val home = state.player(id)?.tokens?.count { it.position == TokenPosition.Finished } ?: 0
     val active = state.phase != LudoPhase.COMPLETE && state.currentPlayerId == id
     val ink = if (id == "NIKK") Paper else inkOf(id)
@@ -550,7 +558,7 @@ private fun LudoBoard(state: LudoState, legalMoves: Set<String>, mover: Mover?, 
         bases.forEach { (id, top0) ->
             val a = rotCell(top0, turns); val b = rotCell(BoardLayout.Cell(top0.row + 5, top0.col + 5), turns)
             val top = BoardLayout.Cell(minOf(a.row, b.row), minOf(a.col, b.col))
-            drawRect(baseColors.getValue(id).copy(alpha = 0.23f), Offset(top.col * cell, top.row * cell), Size(cell * 6, cell * 6))
+            drawRect(baseColors.getValue(id).copy(alpha = if (state.player(id) != null) 0.23f else 0.07f), Offset(top.col * cell, top.row * cell), Size(cell * 6, cell * 6))
             BoardLayout.yardCells(id, rules).map { rotCell(it, turns) }.forEach { y ->
                 val cx = (y.col + 0.5f) * cell
                 val cy = (y.row + 0.5f) * cell

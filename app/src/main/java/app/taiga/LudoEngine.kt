@@ -36,6 +36,17 @@ data class LudoRules(
             startIndexByPlayer = mapOf("ARYR" to 0, "NIKK" to 13, "ARYK" to 26, "AYUR" to 39),
             safeTrackIndices = setOf(0, 8, 13, 21, 26, 34, 39, 47),
         )
+
+        /** The same board and rules for fewer than four seated players, in the usual turn order. Their ruleset id says who plays. */
+        fun forPlayers(ids: List<String>): LudoRules {
+            val seated = STANDARD.turnOrder.filter { it in ids }
+            return if (seated.size >= STANDARD.turnOrder.size || seated.size < 2) STANDARD
+            else STANDARD.copy(id = STANDARD.id + ":" + seated.joinToString("."), turnOrder = seated)
+        }
+
+        /** The rules a state was started under. */
+        fun byId(id: String): LudoRules =
+            if (id.startsWith(STANDARD.id + ":")) forPlayers(id.substringAfter(':').split('.')) else STANDARD
     }
 }
 
@@ -119,7 +130,7 @@ object LudoEngine {
         currentPlayerId = rules.turnOrder.first(),
     )
 
-    fun legalMoves(state: LudoState, rules: LudoRules = LudoRules.STANDARD): Set<String> {
+    fun legalMoves(state: LudoState, rules: LudoRules = LudoRules.byId(state.rulesetId)): Set<String> {
         if (state.phase != LudoPhase.AWAIT_MOVE || state.die == null) return emptySet()
         val player = state.player(state.currentPlayerId) ?: return emptySet()
         return player.tokens.filter { token -> destination(player.id, token.position, state.die, rules) != null }
@@ -127,7 +138,7 @@ object LudoEngine {
             .map { it.id }.toSet()
     }
 
-    fun apply(state: LudoState, command: LudoCommand, rules: LudoRules = LudoRules.STANDARD): LudoTransition {
+    fun apply(state: LudoState, command: LudoCommand, rules: LudoRules = LudoRules.byId(state.rulesetId)): LudoTransition {
         if (!isValid(state, rules)) return LudoTransition.Rejected(LudoRejection.INVALID_STATE)
         if (command.commandId.isBlank() || command.expectedRevision < 0) return LudoTransition.Rejected(LudoRejection.INVALID_COMMAND)
         if (command.commandId == state.lastCommandId) return LudoTransition.Rejected(LudoRejection.DUPLICATE_COMMAND)
@@ -141,7 +152,7 @@ object LudoEngine {
         }
     }
 
-    fun isValid(state: LudoState, rules: LudoRules = LudoRules.STANDARD): Boolean {
+    fun isValid(state: LudoState, rules: LudoRules = LudoRules.byId(state.rulesetId)): Boolean {
         if (state.schemaVersion != LudoState.CURRENT_SCHEMA || state.rulesetId != rules.id) return false
         if (state.revision < 0 || state.consecutiveSixes !in 0 until rules.consecutiveSixesToForfeit) return false
         if (state.currentPlayerId !in rules.turnOrder) return false

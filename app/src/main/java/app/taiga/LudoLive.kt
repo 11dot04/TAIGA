@@ -82,6 +82,19 @@ object LudoLive {
         }
     }
 
+    /** Starts a waiting room with the players who are in, two or three of them. Everyone else watches. */
+    fun start(id: String, me: String) {
+        val ref = room(id)
+        db.runTransaction<Boolean> { tx ->
+            val cur = tx.get(ref).data ?: return@runTransaction false
+            val joined = names(cur["joined"])
+            if (cur["status"] != "lobby" || me !in joined || joined.size !in 2 until LUDO_SEATS.size) return@runTransaction false
+            val rules = LudoRules.forPlayers(joined)
+            tx.update(ref, mapOf("status" to "play", "state" to LudoStateCodec.encode(LudoEngine.newGame(rules)), "players" to rules.turnOrder))
+            true
+        }
+    }
+
     /**
      * Applies one command to the room's own copy of the game, in a transaction, so two phones cannot both move.
      * [make] builds the command from the state as it is on the server.
@@ -278,7 +291,7 @@ fun LudoHub(who: String?, repo: MatchRepo?, verified: Boolean, onBack: () -> Uni
                                         style = sans(500, 12.sp, Paper.copy(alpha = 0.6f)),
                                     )
                                 }
-                                BasicText(if (who in joined) "OPEN" else "JOIN", style = sans(800, 11.sp, Orange, tracking = 1.sp))
+                                BasicText(if (who in joined) "OPEN" else if (m["status"] == "play") "WATCH" else "JOIN", style = sans(800, 11.sp, Orange, tracking = 1.sp))
                             }
                         }
                     }
@@ -324,6 +337,19 @@ private fun LudoRoom(id: String, me: String, repo: MatchRepo?, onBack: () -> Uni
                 style = sans(400, 12.sp, Paper.copy(alpha = 0.55f), line = 17.sp),
             )
             Spacer(Modifier.height(22.dp))
+            var sure by remember { mutableStateOf(false) }
+            androidx.compose.runtime.LaunchedEffect(sure) { if (sure) { kotlinx.coroutines.delay(3000); sure = false } }
+            if (m != null && me in joined && joined.size in 2 until LUDO_SEATS.size) {
+                Box(Modifier.background(if (sure) Orange else Paper).press("start-now") { if (sure) LudoLive.start(id, me) else sure = true }.padding(horizontal = 22.dp, vertical = 15.dp)) {
+                    BasicText(if (sure) "SURE? TAP AGAIN" else "START NOW WITH ${joined.size}", style = sans(800, 13.sp, Black, tracking = 1.2.sp))
+                }
+                Spacer(Modifier.height(8.dp))
+                BasicText(
+                    "Whoever is not in by then watches. A game with fewer than four players is not added to the match history.",
+                    style = sans(400, 12.sp, Paper.copy(alpha = 0.55f), line = 17.sp),
+                )
+                Spacer(Modifier.height(14.dp))
+            }
             if (m != null && me !in joined && me in LUDO_SEATS) {
                 Box(Modifier.background(Orange).press("join") { LudoLive.join(id, me) }.padding(horizontal = 22.dp, vertical = 15.dp)) {
                     BasicText("JOIN", style = sans(800, 13.sp, Black, tracking = 1.2.sp))
