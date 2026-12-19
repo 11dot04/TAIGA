@@ -63,7 +63,6 @@ import com.google.android.filament.gltfio.AssetLoader
 import com.google.android.filament.gltfio.FilamentAsset
 import com.google.android.filament.gltfio.MaterialProvider
 import com.google.android.filament.gltfio.ResourceLoader
-import com.google.android.filament.gltfio.UbershaderLoader
 import kotlinx.coroutines.delay
 import java.nio.ByteBuffer
 import kotlin.math.PI
@@ -318,7 +317,7 @@ private class FilamentPenController(
     private val camera: Camera
     private val swapChain: SwapChain
     private val assetLoader: AssetLoader
-    private val materialProvider: MaterialProvider
+    private val materialProvider: MaterialProvider? = null
     private val resourceLoader: ResourceLoader
     private val asset: FilamentAsset
     private val baseTransforms = HashMap<Int, FloatArray>()
@@ -341,7 +340,7 @@ private class FilamentPenController(
 
         scene.indirectLight = IndirectLight.Builder()
             .intensity(32_000f)
-            .build()
+            .build(engine)
         LightManager.Builder(LightManager.Type.DIRECTIONAL)
             .color(1.0f, 0.98f, 0.95f)
             .intensity(110_000f)
@@ -350,8 +349,7 @@ private class FilamentPenController(
             .build(engine, keyLight)
         scene.addEntity(keyLight)
 
-        materialProvider = UbershaderLoader(engine)
-        assetLoader = AssetLoader(engine, materialProvider, EntityManager.get())
+        assetLoader = AssetLoader(engine, materialProvider, engine.entityManager)
         resourceLoader = ResourceLoader(engine)
 
         val bytes = context.assets.open("pen_exploded.glb").use { it.readBytes() }
@@ -450,9 +448,9 @@ private class FilamentPenController(
         resourceLoader.evictResourceData()
         assetLoader.destroyAsset(asset)
         assetLoader.destroy()
-        materialProvider.destroy()
+        materialProvider?.destroy()
         scene.removeEntity(keyLight)
-        EntityManager.get().destroy(keyLight)
+        engine.entityManager.destroy(keyLight)
         engine.destroyRenderer(renderer)
         engine.destroyView(view)
         engine.destroyScene(scene)
