@@ -69,21 +69,37 @@ private const val BLOOB_JS = """
   // In this embedded browser the page's vh unit comes out tiny (100vh measured about 3px), so the pull lever,
   // which the game sizes as 50vh up to 200px, ended up 2px tall and every pull counted as full power.
   // Give it the height it would have in Chrome, from the real window height.
+  var TAIGA_CSS = '.pool-launcher-wrapper .pool-launcher.vertical { height: min(calc(var(--taiga-vh, 6px) * 50), 200px) !important; }' +
+    ' .pool-field, .pool-game canvas { touch-action: none !important; }' +
+    ' html, body { overscroll-behavior: none; }' +
+    ' html:has(.pool-game), body:has(.pool-game) { overflow: hidden !important; }';
+  // The page redraws itself now and then and throws our style tag away (the debug log of a bad match showed the
+  // tag gone while the height variable was still set), so everything here is put back whenever it goes missing,
+  // and the lever also gets its height directly on the element, which survives a head rewrite.
   function fixVh() {
-    safe(function() { document.documentElement.style.setProperty('--taiga-vh', (window.innerHeight / 100) + 'px'); });
+    safe(function() {
+      document.documentElement.style.setProperty('--taiga-vh', (window.innerHeight / 100) + 'px');
+      if (!document.querySelector('style[data-taiga]')) {
+        var st = document.createElement('style');
+        st.setAttribute('data-taiga', '1');
+        st.textContent = TAIGA_CSS;
+        (document.head || document.documentElement).appendChild(st);
+      }
+      var l = document.querySelector('.pool-launcher-wrapper .pool-launcher.vertical');
+      if (l) l.style.setProperty('height', Math.min(window.innerHeight / 2, 200) + 'px', 'important');
+    });
   }
-  safe(function() {
-    var st = document.createElement('style');
-    st.setAttribute('data-taiga', '1');
-    st.textContent = '.pool-launcher-wrapper .pool-launcher.vertical { height: min(calc(var(--taiga-vh, 6px) * 50), 200px) !important; }' +
-      ' .pool-field, .pool-game canvas { touch-action: none !important; }' +
-      ' html, body { overscroll-behavior: none; }' +
-      ' html:has(.pool-game), body:has(.pool-game) { overflow: hidden !important; }';
-    (document.head || document.documentElement).appendChild(st);
-  });
   fixVh();
   window.addEventListener('resize', fixVh);
-  setInterval(fixVh, 2000);
+  setInterval(fixVh, 700);
+  safe(function() {
+    var pending = false;
+    new MutationObserver(function() {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(function() { pending = false; fixVh(); });
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  });
   // ---- debug capture: what the page says, never the login token ----
   var dbgLast = {};
   function hex(b) {
