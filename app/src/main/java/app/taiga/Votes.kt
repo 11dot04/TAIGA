@@ -104,7 +104,7 @@ fun VoteStrip(p: Proposal) {
                     me !in p.approvals -> Choice("APPROVE", true) { Cloud.approve(p, me) }
                 }
                 if (!p.passed && me in p.approvals) Choice(if (p.approvals == setOf(me)) "CANCEL" else "TAKE BACK", false) { Cloud.withdraw(p, me) }
-                if (me !in p.approvals && (p.action == "delete" || p.action == "edit")) Choice("REJECT", false) { Cloud.reject(p) }
+                if (!p.passed && me !in p.approvals && (p.action == "delete" || p.action == "edit")) Choice("REJECT", false) { Cloud.reject(p) }
             }
         }
     }

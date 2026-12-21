@@ -116,13 +116,22 @@ fun PourScreen(who: String?, verified: Boolean, art: Art, onBack: () -> Unit) {
     LaunchedEffect(cloud) {
         if (!cloud) return@LaunchedEffect
         var wasOn = false
+        var sentX = -1f; var sentY = -1f; var sentAt = 0L
         while (true) {
-            kotlinx.coroutines.delay(90)
+            // about 3 writes a second at most: every write is billed and fans out to the other phones
+            kotlinx.coroutines.delay(350)
             val f = finger
             val w = size.width.toFloat().coerceAtLeast(1f)
             val h = size.height.toFloat().coerceAtLeast(1f)
-            if (f != null) { Cloud.setTouch(who!!, f.x / w, f.y / h, true); wasOn = true }
-            else if (wasOn) { Cloud.setTouch(who!!, 0f, 0f, false); wasOn = false }
+            if (f != null) {
+                val x = f.x / w; val y = f.y / h
+                val now = System.currentTimeMillis()
+                val moved = kotlin.math.abs(x - sentX) > 0.02f || kotlin.math.abs(y - sentY) > 0.02f
+                // a held finger still refreshes every 3 s so friends' rings (8 s lifetime) stay lit
+                if (!wasOn || moved || now - sentAt > 3000) {
+                    Cloud.setTouch(who!!, x, y, true); sentX = x; sentY = y; sentAt = now; wasOn = true
+                }
+            } else if (wasOn) { Cloud.setTouch(who!!, 0f, 0f, false); wasOn = false }
         }
     }
 

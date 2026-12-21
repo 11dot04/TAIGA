@@ -26,7 +26,7 @@ object Cloud {
         val a = FirebaseAuth.getInstance()
         val u = a.currentUser
         if (u != null) done(u.uid)
-        else a.signInAnonymously().addOnCompleteListener { done(it.result?.user?.uid) }
+        else a.signInAnonymously().addOnCompleteListener { done(if (it.isSuccessful) it.result?.user?.uid else null) }
     }
 
     /** The name this phone has already claimed, or null. */
@@ -46,7 +46,11 @@ object Cloud {
             b.set(db.collection("members").document(uid), mapOf("name" to name))
             b.commit()
                 .addOnSuccessListener { done(null) }
-                .addOnFailureListener { done("That code doesn’t match $name.") }
+                .addOnFailureListener { e ->
+                    val denied = (e as? com.google.firebase.firestore.FirebaseFirestoreException)?.code ==
+                        com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
+                    done(if (denied) "That code doesn’t match $name." else "Couldn’t reach the server. Check your connection and try again.")
+                }
         }
     }
 
