@@ -143,6 +143,7 @@ fun App(sil: Sil, art: Art) {
     var ludoWatcher by remember { mutableStateOf(false) }
     var ludoPlay by remember { mutableStateOf(false) }
     var sketch by remember { mutableStateOf(false) }
+    var ground by remember { mutableStateOf(false) }
     LaunchedEffect(Opened.target) {
         val t = Opened.target ?: return@LaunchedEffect
         tab = 2
@@ -346,6 +347,7 @@ fun App(sil: Sil, art: Art) {
                 ) { profile = null; swiped = false; kickIn = 0f }
             }
         }
+        if (ground) GroundScreen { ground = false }
         if (sketch) SketchScreen(who, verified) { sketch = false }
         if (tour) TourScreen { tour = false }
         else if (news.isNotEmpty()) WhatsNewScreen(news) { news = emptyList() }
@@ -368,13 +370,13 @@ fun App(sil: Sil, art: Art) {
         }
         // the web view in the pool screen cannot be blurred, and its controls reach the edges
         // full-screen play and drawing screens are flat: no edge blur and no page title laid over them
-        val flat = HandLive.open || pour || sketch || tickets || about || playlist || chain || h2h ||
+        val flat = ground || HandLive.open || pour || sketch || tickets || about || playlist || chain || h2h ||
             forReal || profile != null || game != null || room != null || story != null || deck != null || ludoPlay
         // Home draws its own header, and the blur would smear its text
         if (!bloobPool && !flat && tab != 0) EdgeBlur(rootHaze)
         if (!flat) TopChromeRow()
         if (!flat && !bloobPool && !ludoWatcher && logGame == null && !HandLive.open && !tour && news.isEmpty()) {
-            FloatingIndex(TABS, tab, lift = if (updateBandShowing()) 72.dp else 0.dp) { tab = it }
+            FloatingIndex(TABS, tab, lift = if (updateBandShowing()) 72.dp else 0.dp, haze = rootHaze, onMap = { ground = true }) { tab = it }
         }
         RoomInviteStrip(who, verified, hidden = HandLive.open || ludoPlay || tour || news.isNotEmpty()) { id ->
             HandLive.target = id

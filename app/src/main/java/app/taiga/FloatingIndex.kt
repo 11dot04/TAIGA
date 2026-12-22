@@ -1,11 +1,9 @@
-@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 package app.taiga
 
-import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.*
-import androidx.compose.animation.core.animateDpAsState
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -13,89 +11,87 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.*
-import kotlin.coroutines.cancellation.CancellationException
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
 
-/**
- * The navigation. At rest, a small pill naming where you are: tap it and it grows into a contents
- * page, or slide along it to step through sections. The section's name travels between the two.
- */
+/** A round button at the side that becomes the menu: the circle itself grows into the panel. */
 @Composable
-fun FloatingIndex(tabs: List<String>, selected: Int, lift: Dp, onSelect: (Int) -> Unit) {
+fun FloatingIndex(tabs: List<String>, selected: Int, lift: Dp, haze: HazeState, onMap: () -> Unit, onSelect: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    var back by remember { mutableFloatStateOf(0f) }
-    val haptic = LocalHapticFeedback.current
-    val current by rememberUpdatedState(selected)
-    val select by rememberUpdatedState(onSelect)
-    PredictiveBackHandler(open) { events ->
-        try { events.collect { back = it.progress }; open = false }
-        catch (e: CancellationException) { back = 0f; throw e }
-    }
-    SharedTransitionLayout(Modifier.fillMaxSize()) {
-        AnimatedContent(open, label = "index") { isOpen ->
-            @Composable
-            fun Modifier.shared(key: String) =
-                sharedBounds(rememberSharedContentState(key), this@AnimatedContent)
-            Box(Modifier.fillMaxSize()) {
-                if (!isOpen) Row(
-                    Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp + lift)
-                        .shared("shell")
-                        .clip(RoundedCornerShape(50)).background(Orange)
-                        // a black ring keeps it apart from the orange blocks it floats over
-                        .border(3.dp, Black, RoundedCornerShape(50))
-                        .animateContentSize()
-                        .pointerInput(Unit) { detectTapGestures { back = 0f; open = true; haptic.performHapticFeedback(Hx.tick) } }
-                        .pointerInput(tabs) {
-                            var run = 0f
-                            detectHorizontalDragGestures(onDragStart = { run = 0f }) { change, dx ->
-                                change.consume()
-                                run += dx
-                                if (kotlin.math.abs(run) > 48.dp.toPx()) {
-                                    val next = (current + if (run > 0) 1 else -1).coerceIn(tabs.indices)
-                                    if (next != current) { select(next); haptic.performHapticFeedback(Hx.tick) }
-                                    run = 0f
-                                }
+    val p by animateFloatAsState(if (open) 1f else 0f, spring(dampingRatio = 0.72f, stiffness = 300f), label = "menu")
+    BackHandler(open) { open = false }
+    val items = tabs + "Our ground"
+    val style = remember { HazeBlurStyle { blurRadius(28.dp) } }
+    Box(Modifier.fillMaxSize()) {
+        if (open) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { open = false } })
+        val shape = RoundedCornerShape(lerp(28.dp, 32.dp, p.coerceIn(0f, 1f)))
+        Box(
+            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 16.dp + lift)
+                .size((56 + 184 * p).dp, (56 + (items.size * 58 + 12) * p).dp)
+                .clip(shape)
+                .hazeBlur(input = HazeInput.Backdrop(haze), style = style)
+                .background(Black.copy(alpha = 0.6f))
+                .border(1.dp, Paper.copy(alpha = 0.3f), shape)
+                .pointerInput(Unit) { detectTapGestures { } },
+        ) {
+            if (p > 0.05f) Column(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).width(240.dp).padding(top = 10.dp)) {
+                items.forEachIndexed { i, name ->
+                    Row(
+                        Modifier.fillMaxWidth().height(58.dp)
+                            .graphicsLayer {
+                                val t = (p * 1.8f - i * 0.14f).coerceIn(0f, 1f)
+                                alpha = t; translationX = (1f - t) * 40.dp.toPx()
                             }
-                        }
-                        .padding(horizontal = 24.dp, vertical = 17.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BasicText(tabs[selected], Modifier.shared("tab$selected"), style = sans(900, 16.sp, Black, tracking = (-0.3).sp))
-                    Spacer(Modifier.width(16.dp))
-                    tabs.indices.forEach { i ->
-                        val w by animateDpAsState(if (i == selected) 18.dp else 4.dp, label = "tick")
-                        Box(Modifier.padding(start = 3.dp).size(w, 4.dp).background(Black))
-                    }
-                } else Column(
-                    Modifier.fillMaxSize()
-                        .graphicsLayer { val s = 1f - back * 0.1f; scaleX = s; scaleY = s }
-                        .shared("shell")
-                        .clip(RoundedCornerShape((back * 40).dp)).background(Black)
-                        .pointerInput(Unit) { detectTapGestures { open = false } }
-                        .systemBarsPadding().padding(horizontal = 18.dp, vertical = 24.dp),
-                    verticalArrangement = Arrangement.Bottom,
-                ) {
-                    tabs.forEachIndexed { i, name ->
-                        val here = i == selected
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .background(if (here) Orange else Black)
-                                .pointerInput(i) { detectTapGestures { select(i); open = false; haptic.performHapticFeedback(Hx.open) } }
-                                .padding(vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            BasicText(name, Modifier.shared("tab$i"), style = sans(if (here) 900 else 300, 48.sp, if (here) Black else Paper, tracking = (-3).sp))
-                            Spacer(Modifier.weight(1f))
-                            TallHindi(listOf("घर", "खेल", "योजना", "संग्रहालय")[i], if (here) Black else Orange, 30.sp, Modifier.padding(end = 8.dp))
-                        }
+                            .pointerInput(i) { detectTapGestures { open = false; if (i < tabs.size) onSelect(i) else onMap() } }
+                            .padding(horizontal = 22.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BasicText(name, style = sans(if (i == selected) 900 else 400, 24.sp, if (i == selected) Orange else Paper, tracking = (-0.8).sp))
+                        Spacer(Modifier.weight(1f))
+                        if (i == selected) Box(Modifier.size(10.dp).background(Orange))
                     }
                 }
             }
+            Canvas(
+                Modifier.align(Alignment.BottomEnd).size(56.dp)
+                    .pointerInput(Unit) { detectTapGestures { open = !open } },
+            ) {
+                val t = p.coerceIn(0f, 1f)
+                rotate(90f * t) { tabIcon(selected, 1f - t) }
+                val c = center
+                val r = 9.dp.toPx() * t
+                if (t > 0f) rotate(-90f * (1f - t)) {
+                    drawLine(Orange, c + Offset(-r, -r), c + Offset(r, r), 3.dp.toPx(), StrokeCap.Round)
+                    drawLine(Orange, c + Offset(-r, r), c + Offset(r, -r), 3.dp.toPx(), StrokeCap.Round)
+                }
+            }
         }
+    }
+}
+
+/** House, die, calendar, columns: drawn on a 24 unit grid. */
+private fun DrawScope.tabIcon(i: Int, a: Float) {
+    if (a <= 0f) return
+    val u = 1.dp.toPx()
+    val o = center - Offset(12 * u, 12 * u)
+    fun line(x: Float, y: Float, x2: Float, y2: Float) =
+        drawLine(Orange, o + Offset(x * u, y * u), o + Offset(x2 * u, y2 * u), 2.2f * u, StrokeCap.Round, alpha = a)
+    fun box(x: Float, y: Float, w: Float, h: Float) =
+        drawRect(Orange, o + Offset(x * u, y * u), Size(w * u, h * u), alpha = a, style = Stroke(2.2f * u))
+    when (i) {
+        0 -> { line(3f, 11f, 12f, 3f); line(12f, 3f, 21f, 11f); box(6f, 11f, 12f, 10f) }
+        1 -> { box(4f, 4f, 16f, 16f); line(8.5f, 8.5f, 8.6f, 8.5f); line(12f, 12f, 12.1f, 12f); line(15.5f, 15.5f, 15.6f, 15.5f) }
+        2 -> { box(4f, 5f, 16f, 15f); line(4f, 10f, 20f, 10f); line(8f, 2f, 8f, 6f); line(16f, 2f, 16f, 6f) }
+        else -> { line(3f, 8f, 12f, 3f); line(12f, 3f, 21f, 8f); line(6f, 10f, 6f, 17f); line(12f, 10f, 12f, 17f); line(18f, 10f, 18f, 17f); line(3f, 20f, 21f, 20f) }
     }
 }
