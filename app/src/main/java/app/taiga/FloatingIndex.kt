@@ -84,13 +84,14 @@ fun FloatingIndex(tabs: List<String>, selected: Int, lift: Dp, onSelect: (Int) -
                         Box(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
                         Row(
                             Modifier.fillMaxWidth()
+                                .background(if (here) Orange else Black)
                                 .pointerInput(i) { detectTapGestures { select(i); open = false; haptic.performHapticFeedback(Hx.open) } }
                                 .padding(vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            BasicText(name, Modifier.shared("tab$i"), style = sans(if (here) 900 else 300, 64.sp, if (here) Orange else Paper, tracking = (-3).sp))
+                            BasicText(name, Modifier.shared("tab$i"), style = sans(if (here) 900 else 300, 48.sp, if (here) Black else Paper, tracking = (-3).sp))
                             Spacer(Modifier.weight(1f))
-                            if (here) Box(Modifier.size(16.dp).background(Orange))
+                            TallHindi(listOf("घर", "खेल", "योजना", "संग्रहालय")[i], if (here) Black else Orange, 30.sp, Modifier.padding(end = 8.dp))
                         }
                     }
                 }
