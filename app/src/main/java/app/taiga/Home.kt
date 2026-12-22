@@ -169,6 +169,7 @@ fun HomeScreen(
         // 1. The scrolling content
         Column(Modifier.fillMaxSize().verticalScroll(scroll, flingBehavior = dockFling)) {
             Box(Modifier.fillMaxWidth().height(maxH)) {
+                Contours(2017, Modifier.fillMaxWidth().height(maxH * 0.6f).graphicsLayer { translationY = scroll.value * 0.4f; alpha = 1f - f() })
                 Box(
                     Modifier
                         .offset { IntOffset(0, wm0.toInt()) }
