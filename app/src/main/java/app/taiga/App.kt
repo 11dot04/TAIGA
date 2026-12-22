@@ -5,11 +5,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +35,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -204,11 +200,17 @@ fun App(sil: Sil, art: Art) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) {
                 Box(Modifier.fillMaxSize().hazeSource(tabHaze)) {
-                AnimatedContent(
-                    tab,
-                    transitionSpec = { (fadeIn(tween(220, 90)) + scaleIn(tween(300), initialScale = 0.96f)) togetherWith fadeOut(tween(90)) },
-                    label = "tabs",
-                ) { shown -> when (shown) {
+                // Only one tab is ever composed. It gets a frame to build before it starts to move.
+                val enter = remember(tab) { Animatable(0f) }
+                LaunchedEffect(tab) {
+                    withFrameNanos { }
+                    enter.animateTo(1f, tween(220))
+                }
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    alpha = enter.value.coerceAtLeast(0.01f)
+                    scaleX = 0.97f + 0.03f * enter.value
+                    scaleY = scaleX
+                }) { when (tab) {
                     0 -> HomeScreen(
                         sil = sil,
                         seen = seen,
@@ -254,7 +256,7 @@ fun App(sil: Sil, art: Art) {
                             }
                         },
                     )
-                    else -> Soon(TABS[shown])
+                    else -> Soon(TABS[tab])
                 } }
                 }
                 // with the update band up, Home is shorter and the blur would sit on its last line
