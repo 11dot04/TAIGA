@@ -1,0 +1,75 @@
+package app.taiga
+
+import java.time.Instant
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.cos
+import kotlin.math.sin
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Reference events are public astronomical facts; the tolerances are what the low-precision method can honestly promise. */
+class HeavensTest {
+    private fun ms(iso: String) = Instant.parse(iso).toEpochMilli()
+    private val D = Math.PI / 180
+
+    private fun separation(a: Pair<Double, Double>, b: Pair<Double, Double>): Double =
+        acos((sin(a.second * D) * sin(b.second * D) + cos(a.second * D) * cos(b.second * D) * cos((a.first - b.first) * D)).coerceIn(-1.0, 1.0)) / D
+
+    @Test fun sunAtJ2000() {
+        val (ra, dec) = Heavens.equatorial(Body.SUN, ms("2000-01-01T12:00:00Z"))
+        assertEquals(281.3, ra, 0.1)
+        assertEquals(-23.03, dec, 0.1)
+    }
+
+    @Test fun jupiterSaturnConjunction2020() {
+        val t = ms("2020-12-21T18:20:00Z")
+        val arcmin = separation(Heavens.equatorial(Body.JUPITER, t), Heavens.equatorial(Body.SATURN, t)) * 60
+        assertTrue("separation was $arcmin arcmin", arcmin < 10.0) // true value is about 6'
+    }
+
+    @Test fun venusAndMercuryGreatestElongation() {
+        val v = ms("2020-03-24T12:00:00Z")
+        assertEquals(46.1, separation(Heavens.equatorial(Body.VENUS, v), Heavens.equatorial(Body.SUN, v)), 0.5)
+        val m = ms("2020-11-10T12:00:00Z")
+        assertEquals(19.1, separation(Heavens.equatorial(Body.MERCURY, m), Heavens.equatorial(Body.SUN, m)), 0.5)
+    }
+
+    @Test fun moonMatchesPublishedPosition() { // Meeus, Astronomical Algorithms, example 47.a
+        val (ra, dec) = Heavens.equatorial(Body.MOON, ms("1992-04-12T00:00:00Z"))
+        assertEquals(134.688, ra, 0.3)
+        assertEquals(13.768, dec, 0.3)
+    }
+
+    @Test fun newAndFullMoons() {
+        assertTrue(Heavens.moonPhase(ms("2000-01-06T18:14:00Z")).illumination < 0.01)
+        assertTrue(Heavens.moonPhase(ms("2000-01-21T04:40:00Z")).illumination > 0.99)
+        assertTrue(Heavens.moonPhase(ms("2020-12-14T16:17:00Z")).illumination < 0.01)
+        assertTrue(Heavens.moonPhase(ms("2020-12-30T03:28:00Z")).illumination > 0.99)
+        assertTrue(Heavens.moonPhase(ms("2020-12-20T00:00:00Z")).waxing)
+    }
+
+    @Test fun polarisSitsNearLatitudeAndDueNorth() {
+        val s = Heavens.at(ms("2026-12-22T20:00:00Z"), 22.57, 88.36)
+        val p = s.stars.first { it.name == "Polaris" }.h
+        assertEquals(22.57, p.alt, 1.0)
+        assertTrue(p.az < 3.0 || p.az > 357.0)
+    }
+
+    @Test fun sunIsUpAtLocalNoonAndDownAtMidnight() {
+        // Kolkata is UTC+5:30: 12:00 local is 06:30 UTC; 00:00 local is 18:30 UTC the day before
+        assertTrue(Heavens.at(ms("2026-12-22T06:30:00Z"), 22.57, 88.36).bodies.getValue(Body.SUN).alt > 30.0)
+        assertTrue(Heavens.at(ms("2026-12-21T18:30:00Z"), 22.57, 88.36).bodies.getValue(Body.SUN).alt < -30.0)
+    }
+
+    @Test fun azimuthAndAltitudeStayInRange() {
+        for (h in 0 until 24) {
+            val s = Heavens.at(ms("2026-12-22T00:00:00Z") + h * 3_600_000L, 22.57, 88.36)
+            for (x in s.bodies.values + s.stars.map { it.h }) {
+                assertTrue(abs(x.alt) <= 90.0)
+                assertTrue(x.az in 0.0..360.0)
+            }
+        }
+    }
+}
