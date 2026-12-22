@@ -5,6 +5,12 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
@@ -198,7 +204,11 @@ fun App(sil: Sil, art: Art) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) {
                 Box(Modifier.fillMaxSize().hazeSource(tabHaze)) {
-                when (tab) {
+                AnimatedContent(
+                    tab,
+                    transitionSpec = { (fadeIn(tween(220, 90)) + scaleIn(tween(300), initialScale = 0.96f)) togetherWith fadeOut(tween(90)) },
+                    label = "tabs",
+                ) { shown -> when (shown) {
                     0 -> HomeScreen(
                         sil = sil,
                         seen = seen,
@@ -244,8 +254,8 @@ fun App(sil: Sil, art: Art) {
                             }
                         },
                     )
-                    else -> Soon(TABS[tab])
-                }
+                    else -> Soon(TABS[shown])
+                } }
                 }
                 // with the update band up, Home is shorter and the blur would sit on its last line
                 if (tab != 0 || !updateBandShowing()) TabBottomBlur(tabHaze)
