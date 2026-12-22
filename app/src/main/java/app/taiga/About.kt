@@ -43,11 +43,11 @@ import androidx.compose.ui.unit.sp
  * this quiet, which is why it only lives here.
  */
 
-private val HAIR = Black.copy(alpha = 0.2f)
+private val HAIR = Paper.copy(alpha = 0.2f)
 
 @Composable
 private fun Tiny(text: String, modifier: Modifier = Modifier, strong: Boolean = false) {
-    BasicText(text, modifier, style = sans(if (strong) 800 else 500, 11.sp, Black, tracking = 0.6.sp, line = 14.sp))
+    BasicText(text, modifier, style = sans(if (strong) 800 else 500, 11.sp, Paper, tracking = 0.6.sp, line = 14.sp))
 }
 
 @Composable
@@ -71,14 +71,14 @@ private fun GridRow(min: Dp, vararg cells: Pair<Float, @Composable BoxScope.() -
 @Composable
 private fun IndexLine(left: String, right: String) {
     Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        BasicText(left, Modifier.weight(1f), style = sans(800, 12.sp, Black, tracking = 0.2.sp, line = 15.sp))
+        BasicText(left, Modifier.weight(1f), style = sans(800, 12.sp, Paper, tracking = 0.2.sp, line = 15.sp))
         Tiny(right)
     }
 }
 
 @Composable
 private fun Prose(text: String) {
-    BasicText(text, style = sans(400, 13.sp, Black.copy(alpha = 0.85f), tracking = (-0.1).sp, line = 18.sp))
+    BasicText(text, style = sans(400, 13.sp, Paper.copy(alpha = 0.85f), tracking = (-0.1).sp, line = 18.sp))
 }
 
 @Composable
@@ -88,7 +88,7 @@ fun AboutScreen(onTour: () -> Unit = {}, onNews: () -> Unit = {}, onBack: () -> 
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) { a.animateTo(1f, tween(260)) }
     Box(
-        Modifier.fillMaxSize().background(Paper)
+        Modifier.fillMaxSize().background(Black)
             .graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 24.dp.toPx() }
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
@@ -101,7 +101,7 @@ fun AboutScreen(onTour: () -> Unit = {}, onNews: () -> Unit = {}, onBack: () -> 
             )
             GridRow(
                 210.dp,
-                1f to { BasicText("TAIGA", Modifier.align(Alignment.BottomStart), style = sans(300, 76.sp, Black, tracking = (-3.5).sp), softWrap = false) },
+                1f to { BasicText("TAIGA", Modifier.align(Alignment.BottomStart), style = sans(300, 76.sp, Paper, tracking = (-3.5).sp), softWrap = false) },
             )
             GridRow(
                 110.dp,
@@ -146,7 +146,7 @@ fun AboutScreen(onTour: () -> Unit = {}, onNews: () -> Unit = {}, onBack: () -> 
                     Column(Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { Updater.next(ctx) } }) {
                         Tiny("VERSION ${Updater.versionName(ctx)}")
                         Spacer(Modifier.height(6.dp))
-                        BasicText(updateLine(Updater.state), style = sans(800, 12.sp, Black, tracking = 0.2.sp, line = 15.sp))
+                        BasicText(updateLine(Updater.state), style = sans(800, 12.sp, Paper, tracking = 0.2.sp, line = 15.sp))
                     }
                 },
             )
@@ -178,9 +178,9 @@ fun AboutScreen(onTour: () -> Unit = {}, onNews: () -> Unit = {}, onBack: () -> 
                 1f to { Tiny("(H)") },
                 2f to {
                     Column {
-                        BasicText("TAKE THE TOUR AGAIN", Modifier.press("tour") { onTour() }, style = sans(800, 12.sp, Black, tracking = 0.2.sp, line = 15.sp))
+                        BasicText("TAKE THE TOUR AGAIN", Modifier.press("tour") { onTour() }, style = sans(800, 12.sp, Paper, tracking = 0.2.sp, line = 15.sp))
                         Spacer(Modifier.height(10.dp))
-                        BasicText("WHAT’S NEW", Modifier.press("news") { onNews() }, style = sans(800, 12.sp, Black, tracking = 0.2.sp, line = 15.sp))
+                        BasicText("WHAT’S NEW", Modifier.press("news") { onNews() }, style = sans(800, 12.sp, Paper, tracking = 0.2.sp, line = 15.sp))
                     }
                 },
             )

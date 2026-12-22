@@ -438,21 +438,21 @@ fun PlansScreen(
         }
 
         // Still unsettled
-        Sec(Paper) {
-            Head("Still", "unsettled", Black, no = "4.0")
+        Sec(Black) {
+            Head("Still", "unsettled", Paper, no = "4.0")
             Spacer(Modifier.height(14.dp))
             OWED.forEach { (a, s, p) ->
-                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
                 Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        BasicText(a, style = sans(800, 18.sp, Black, tracking = (-0.4).sp))
-                        BasicText(s, style = sans(400, 14.sp, Black.copy(alpha = 0.7f)))
+                        BasicText(a, style = sans(800, 18.sp, Paper, tracking = (-0.4).sp))
+                        BasicText(s, style = sans(400, 14.sp, Paper.copy(alpha = 0.7f)))
                     }
                     Box(
-                        Modifier.border(1.5.dp, Black).pointerInput(p) {
+                        Modifier.border(1.5.dp, Paper).pointerInput(p) {
                             detectTapGestures { add(p); scope.launch { scroll.animateScrollTo(boardTop.toInt()) } }
                         }.padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) { BasicText("PITCH IT", style = sans(700, 11.sp, Black, tracking = 0.8.sp)) }
+                    ) { BasicText("PITCH IT", style = sans(700, 11.sp, Paper, tracking = 0.8.sp)) }
                 }
             }
             Spacer(Modifier.height(96.dp))

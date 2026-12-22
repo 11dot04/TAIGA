@@ -99,12 +99,12 @@ fun GamesScreen(
 ) {
     val haptic = LocalHapticFeedback.current
     val games = remember(matches) { liveGames(matches).filter { it.onTab } }
-    Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(Black).statusBarsPadding().verticalScroll(rememberScrollState())) {
         // The poster
-        Poster(listOf("WHO", "KEEPS—", "WINNING"), Black)
+        Poster(listOf("WHO", "KEEPS—", "WINNING"), Paper)
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 26.dp), verticalAlignment = Alignment.Bottom) {
-            BasicText("${NUM_WORDS.getOrElse(games.size) { games.size.toString() }} GAMES ON FILE. TAP A ROW\nFOR THE WHOLE RECORD.", Modifier.weight(1f), style = sans(700, 15.sp, Black, tracking = (-0.3).sp, line = 19.sp))
-            BasicText("TGA", style = sans(800, 15.sp, Black, tracking = (-0.3).sp))
+            BasicText("${NUM_WORDS.getOrElse(games.size) { games.size.toString() }} GAMES ON FILE. TAP A ROW\nFOR THE WHOLE RECORD.", Modifier.weight(1f), style = sans(700, 15.sp, Paper, tracking = (-0.3).sp, line = 19.sp))
+            BasicText("TGA", style = sans(800, 15.sp, Paper, tracking = (-0.3).sp))
         }
 
         PlaySection(onHand = { HandLive.open = true }, onLudo = onPlayLudo, onPool = onAutoPool, onWatcher = onAutoLudo)
@@ -124,11 +124,11 @@ fun GamesScreen(
                 val g = mine[i]
                 val x = g.v.getValue(who)
                 val lead = x > 0 && g.v.values.none { it > x }
-                val ink = if (x > 0) (if (lead) Black else Paper) else Black
+                val ink = if (x > 0) Black else Paper
                 Column(
                     Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))
                         .pointerInput(g.key) { detectTapGestures(onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold(g.key) }) { onOpen(g.key) } }
-                        .background(if (lead) Orange else if (x > 0) Black else Stone)
+                        .background(if (lead) Orange else if (x > 0) Paper else Grey)
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .wrapContentWidth(Alignment.Start, unbounded = true),
                 ) {
@@ -141,11 +141,11 @@ fun GamesScreen(
 
         // Legend
         Row(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf(Orange to "LEADS", Black to "NEXT", Stone to "THE REST").forEach { (c, t) ->
+            listOf(Orange to "LEADS", Paper to "NEXT", Grey to "THE REST").forEach { (c, t) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.size(14.dp).background(c))
                     Spacer(Modifier.size(8.dp))
-                    BasicText(t, style = sans(700, 14.sp, Black, tracking = (-0.2).sp))
+                    BasicText(t, style = sans(700, 14.sp, Paper, tracking = (-0.2).sp))
                 }
             }
         }
@@ -156,7 +156,7 @@ fun GamesScreen(
             if (g.school && !school) {
                 school = true
                 Row(Modifier.padding(start = 18.dp, top = 26.dp, bottom = 10.dp)) {
-                    BasicText(buildLead("From the "), style = sans(400, 22.sp, Black, tracking = (-0.6).sp))
+                    BasicText(buildLead("From the "), style = sans(400, 22.sp, Paper, tracking = (-0.6).sp))
                 }
             }
             CatalogueRow(i, g, who, art, onOpen, onHold)
@@ -180,7 +180,7 @@ private fun CatalogueRow(idx: Int, g: GameDef, who: String?, art: Art, onOpen: (
             detectTapGestures(onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold(g.key) }) { onOpen(g.key) }
         },
     ) {
-        Spacer(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(Black.copy(alpha = 0.25f)))
+        Spacer(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(Paper.copy(alpha = 0.25f)))
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp)
                 .graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 24.dp.toPx() },
@@ -192,12 +192,12 @@ private fun CatalogueRow(idx: Int, g: GameDef, who: String?, art: Art, onOpen: (
                     Column(Modifier.weight(1f).padding(horizontal = 2.dp)) {
                         if (x == null) Spacer(Modifier.height(62.dp)) else {
                             val better = all.count { it > x }
-                            val col = if (x == 0) Stone else if (better == 0) Orange else if (better == 1) Black else Stone
+                            val col = if (x == 0) Grey else if (better == 0) Orange else if (better == 1) Paper else Grey
                             Canvas(Modifier.fillMaxWidth().height(62.dp)) { cup(art.cups[g.cup], col, outline = x == 0) }
                             Spacer(Modifier.height(6.dp))
                             Row(Modifier.fillMaxWidth()) {
-                                BasicText(n, Modifier.weight(1f), style = sans(700, 10.sp, if (n == who) Orange else Black, tracking = (-0.1).sp))
-                                BasicText("$x", style = sans(700, 10.sp, if (n == who) Orange else Black))
+                                BasicText(n, Modifier.weight(1f), style = sans(700, 10.sp, if (n == who) Orange else Paper, tracking = (-0.1).sp))
+                                BasicText("$x", style = sans(700, 10.sp, if (n == who) Orange else Paper))
                             }
                         }
                     }
@@ -205,10 +205,10 @@ private fun CatalogueRow(idx: Int, g: GameDef, who: String?, art: Art, onOpen: (
             }.toMutableList()
             cells.add(g.slot, {
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    BasicText("${g.total}", style = sans(300, 52.sp, Black, tracking = (-2.5).sp, line = 62.sp), softWrap = false)
+                    BasicText("${g.total}", style = sans(300, if ("${g.total}".length > 2) 40.sp else 52.sp, Paper, tracking = (-2.5).sp, line = 62.sp), softWrap = false)
                     Spacer(Modifier.height(4.dp))
-                    BasicText(g.name, style = sans(600, 10.sp, Black).copy(textAlign = TextAlign.Center), maxLines = 1)
-                    BasicText(g.unit, style = sans(500, 10.sp, Black.copy(alpha = 0.6f)).copy(textAlign = TextAlign.Center), maxLines = 1)
+                    BasicText(g.name, style = sans(600, 10.sp, Paper).copy(textAlign = TextAlign.Center), maxLines = 1)
+                    BasicText(g.unit, style = sans(500, 10.sp, Paper.copy(alpha = 0.6f)).copy(textAlign = TextAlign.Center), maxLines = 1)
                 }
             })
             cells.forEach { it() }

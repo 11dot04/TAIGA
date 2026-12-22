@@ -480,9 +480,9 @@ private fun StoryRing(s: Story, seen: Boolean) {
 
 @Composable
 private fun Wall() {
-    Column(Modifier.fillMaxWidth().background(Paper).padding(horizontal = 18.dp).padding(top = 36.dp)) {
-        BasicText("ON THE WALL", style = sans(600, 12.sp, Black, tracking = 1.4.sp))
+    Column(Modifier.fillMaxWidth().background(Black).padding(horizontal = 18.dp).padding(top = 36.dp)) {
+        BasicText("ON THE WALL", style = sans(600, 12.sp, Paper, tracking = 1.4.sp))
         Spacer(Modifier.height(18.dp))
-        QUOTES.take(2).forEach { PullQuote(it, ink = Black, rule = Orange) }
+        QUOTES.take(2).forEach { PullQuote(it, ink = Paper, rule = Orange) }
     }
 }

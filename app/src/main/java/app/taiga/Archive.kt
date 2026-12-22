@@ -98,12 +98,12 @@ private val SHELF = listOf(
 fun CoversRoom(onBack: () -> Unit, onGame: (String) -> Unit) {
     var open by remember { mutableIntStateOf(-1) }
     BackHandler(enabled = open < 0, onBack = onBack)
-    Box(Modifier.fillMaxSize().background(Paper).pointerInput(Unit) { detectTapGestures { } }) {
+    Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 110.dp)) {
-            Poster(listOf("SINCE", "TWENTY—", "SEVEN—", "TEEN"), Black, setOf(1, 3))
+            Poster(listOf("SINCE", "TWENTY—", "SEVEN—", "TEEN"), Paper, setOf(1, 3))
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 26.dp), verticalAlignment = Alignment.Bottom) {
-                BasicText("EVERY COVER, FILED.", Modifier.weight(1f), style = sans(700, 15.sp, Black, tracking = (-0.3).sp, line = 19.sp))
-                BasicText("TGA", style = sans(800, 15.sp, Black, tracking = (-0.3).sp))
+                BasicText("EVERY COVER, FILED.", Modifier.weight(1f), style = sans(700, 15.sp, Paper, tracking = (-0.3).sp, line = 19.sp))
+                BasicText("TGA", style = sans(800, 15.sp, Paper, tracking = (-0.3).sp))
             }
             Modules { open = it }
         }
@@ -116,22 +116,22 @@ fun CoversRoom(onBack: () -> Unit, onGame: (String) -> Unit) {
 @Composable
 fun ShelfRoom(onBack: () -> Unit, onGame: (String) -> Unit, onForReal: () -> Unit) {
     BackHandler(onBack = onBack)
-    Box(Modifier.fillMaxSize().background(Paper).pointerInput(Unit) { detectTapGestures { } }) {
+    Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(top = 24.dp, bottom = 120.dp, start = 18.dp, end = 18.dp)) {
-            Head("The", "shelf", Black, no = "1.0")
+            Head("The", "shelf", Paper, no = "1.0")
             Spacer(Modifier.height(16.dp))
             SHELF.forEach { (a, b, k) ->
-                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
                 Row(
                     Modifier.fillMaxWidth().pointerInput(k) { detectTapGestures { if (k == "forreal") onForReal() else onGame(k) } }.padding(vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (k in GLYPHS) {
-                        Glyph(k, 28.dp, Black)
+                        Glyph(k, 28.dp, Paper)
                         Spacer(Modifier.width(14.dp))
                     }
-                    BasicText(a, Modifier.weight(1f), style = sans(800, 18.sp, Black, tracking = (-0.4).sp))
-                    BasicText(b.ifEmpty { "Not filed" }, style = sans(500, 13.sp, Black.copy(alpha = 0.6f)))
+                    BasicText(a, Modifier.weight(1f), style = sans(800, 18.sp, Paper, tracking = (-0.4).sp))
+                    BasicText(b.ifEmpty { "Not filed" }, style = sans(500, 13.sp, Paper.copy(alpha = 0.6f)))
                 }
             }
         }
@@ -159,8 +159,8 @@ private fun Modules(onOpen: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         // 1.0 Milestones: Vignelli-style numerals, black over paper on orange, bleeding off the edges.
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.Bottom) {
-            Box(Modifier.weight(1f)) { Head("The", "milestones", Black, no = "1.0") }
-            BasicText("${COVERS.size} COVERS IN ALL", style = sans(800, 11.sp, Black, tracking = 1.sp))
+            Box(Modifier.weight(1f)) { Head("The", "milestones", Paper, no = "1.0") }
+            BasicText("${COVERS.size} COVERS IN ALL", style = sans(800, 11.sp, Paper, tracking = 1.sp))
         }
         Spacer(Modifier.height(18.dp))
         BoxWithConstraints(Modifier.fillMaxWidth().background(Orange).clipToBounds()) {
@@ -169,15 +169,15 @@ private fun Modules(onOpen: (Int) -> Unit) {
             Box(Modifier.fillMaxWidth().height(w * 0.9f)) {
                 BasicText(
                     "9", Modifier.align(Alignment.BottomStart).offset(x = -(w * 0.04f)),
-                    style = sans(900, fs, Paper, tracking = (-fs.value * 0.06f).sp, line = fs * 0.8f), softWrap = false,
+                    style = sans(900, fs, Black, tracking = (-fs.value * 0.06f).sp, line = fs * 0.8f), softWrap = false,
                 )
                 BasicText(
                     "10", Modifier.align(Alignment.TopEnd).offset(x = w * 0.07f, y = -(w * 0.08f)),
-                    style = sans(900, fs, Black, tracking = (-fs.value * 0.08f).sp, line = fs * 0.8f), softWrap = false,
+                    style = sans(900, fs, Paper, tracking = (-fs.value * 0.08f).sp, line = fs * 0.8f), softWrap = false,
                 )
                 BasicText(
                     "SINCE 2017\nNINE YEARS STRONG\n10 YEARS ON", Modifier.align(Alignment.TopStart).padding(18.dp),
-                    style = sans(800, 11.sp, Black, tracking = 0.8.sp, line = 14.sp),
+                    style = sans(800, 11.sp, Paper, tracking = 0.8.sp, line = 14.sp),
                 )
             }
         }
@@ -189,7 +189,7 @@ private fun Modules(onOpen: (Int) -> Unit) {
                     Column(Modifier.width(u)) {
                         CoverTile(i, u, false, onOpen)
                         Spacer(Modifier.height(6.dp))
-                        BasicText(COVERS[i].t, style = sans(700, 11.sp, Black, tracking = (-0.1).sp, line = 13.sp))
+                        BasicText(COVERS[i].t, style = sans(700, 11.sp, Paper, tracking = (-0.1).sp, line = 13.sp))
                     }
                 }
             }
@@ -198,7 +198,7 @@ private fun Modules(onOpen: (Int) -> Unit) {
         // 2.0 Rewind: the six pairs, one cover each, with the pair named under it.
         Spacer(Modifier.height(30.dp))
         Column(Modifier.padding(horizontal = 18.dp)) {
-            Head("The", "rewind", Black, no = "2.0")
+            Head("The", "rewind", Paper, no = "2.0")
             Spacer(Modifier.height(16.dp))
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val u = (maxWidth - g * 2) / 3
@@ -209,8 +209,8 @@ private fun Modules(onOpen: (Int) -> Unit) {
                                 Column(Modifier.width(u)) {
                                     CoverTile(i, u, false, onOpen)
                                     Spacer(Modifier.height(6.dp))
-                                    BasicText(COVERS[i].t, style = sans(800, 12.sp, Black, tracking = (-0.2).sp, line = 14.sp))
-                                    BasicText(COVERS[i].s, style = sans(400, 11.sp, Black.copy(alpha = 0.6f), line = 14.sp))
+                                    BasicText(COVERS[i].t, style = sans(800, 12.sp, Paper, tracking = (-0.2).sp, line = 14.sp))
+                                    BasicText(COVERS[i].s, style = sans(400, 11.sp, Paper.copy(alpha = 0.6f), line = 14.sp))
                                 }
                             }
                         }
@@ -222,9 +222,9 @@ private fun Modules(onOpen: (Int) -> Unit) {
         // 3.0 Editions: a running index in large type, each title with its number, every one a link.
         Spacer(Modifier.height(36.dp))
         Column(Modifier.padding(horizontal = 18.dp)) {
-            Head("The", "editions", Black, no = "3.0")
+            Head("The", "editions", Paper, no = "3.0")
             Spacer(Modifier.height(16.dp))
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
             Spacer(Modifier.height(14.dp))
             FlowRow(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 editions.forEachIndexed { n, i ->
@@ -232,13 +232,13 @@ private fun Modules(onOpen: (Int) -> Unit) {
                         Modifier.pointerInput(i) { detectTapGestures { onOpen(i) } }.padding(end = 14.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        BasicText(COVERS[i].t, style = sans(if (n % 2 == 0) 800 else 300, 26.sp, Black, tracking = (-0.9).sp, line = 30.sp))
+                        BasicText(COVERS[i].t, style = sans(if (n % 2 == 0) 800 else 300, 26.sp, Paper, tracking = (-0.9).sp, line = 30.sp))
                         BasicText("${n + 1}", Modifier.padding(start = 2.dp, top = 3.dp), style = sans(800, 10.sp, Orange))
                     }
                 }
             }
             Spacer(Modifier.height(14.dp))
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
         }
 
         // 4.0 Marks: the small ones, on a dark strip.
@@ -286,7 +286,7 @@ private fun CoverDetail(start: Int, setOpen: (Int) -> Unit, onGame: (String) -> 
     val cv = COVERS[i]
     val bmp = assetBitmap("icons/${cv.id}.${if (cv.gif) "gif" else "jpg"}")
     Box(
-        Modifier.fillMaxSize().background(Paper)
+        Modifier.fillMaxSize().background(Black)
             .graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 28.dp.toPx() }
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
@@ -301,33 +301,33 @@ private fun CoverDetail(start: Int, setOpen: (Int) -> Unit, onGame: (String) -> 
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicText(
                     "${(i + 1).toString().padStart(2, '0')} — ${COVERS.size}", Modifier.weight(1f),
-                    style = sans(800, 12.sp, Black, tracking = 1.sp),
+                    style = sans(800, 12.sp, Paper, tracking = 1.sp),
                 )
                 listOf("←" to -1, "→" to 1).forEach { (l, d) ->
                     Box(
-                        Modifier.padding(start = 8.dp).border(1.5.dp, Black)
+                        Modifier.padding(start = 8.dp).border(1.5.dp, Paper)
                             .pointerInput(d, i) { detectTapGestures { haptic.performHapticFeedback(Hx.tick); setOpen((i + d + COVERS.size) % COVERS.size) } }
                             .padding(horizontal = 14.dp, vertical = 4.dp),
-                    ) { Arrow(if (d < 0) Dir.W else Dir.E, 28.dp, Black) }
+                    ) { Arrow(if (d < 0) Dir.W else Dir.E, 28.dp, Paper) }
                 }
             }
             Column(Modifier.padding(horizontal = 18.dp)) {
-                BasicText(cv.t, style = sans(800, 40.sp, Black, tracking = (-1.8).sp, line = 37.sp))
+                BasicText(cv.t, style = sans(800, 40.sp, Paper, tracking = (-1.8).sp, line = 37.sp))
                 Spacer(Modifier.height(18.dp))
-                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.3f)))
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.3f)))
                 Spacer(Modifier.height(12.dp))
-                LabelRow("SET:", cv.g, Black)
-                if (cv.s.isNotEmpty()) { Spacer(Modifier.height(8.dp)); LabelRow("VER:", cv.s, Black) }
-                if (i == 0) { Spacer(Modifier.height(8.dp)); LabelRow("NOW:", "Wearing this one", Black, strong = true) }
-                if (cv.gif) { Spacer(Modifier.height(8.dp)); LabelRow("FMT:", "Moving; the still is shown here", Black) }
+                LabelRow("SET:", cv.g, Paper)
+                if (cv.s.isNotEmpty()) { Spacer(Modifier.height(8.dp)); LabelRow("VER:", cv.s, Paper) }
+                if (i == 0) { Spacer(Modifier.height(8.dp)); LabelRow("NOW:", "Wearing this one", Paper, strong = true) }
+                if (cv.gif) { Spacer(Modifier.height(8.dp)); LabelRow("FMT:", "Moving; the still is shown here", Paper) }
                 if (cv.id == "736739dc") {
                     Spacer(Modifier.height(26.dp))
-                    PullQuote(Quote(listOf("“Bhagwa " to false, "dp" to true, "”" to false), "ARYK", "Cover note · 30 Oct"), ink = Black, rule = Orange, size = 28)
+                    PullQuote(Quote(listOf("“Bhagwa " to false, "dp" to true, "”" to false), "ARYK", "Cover note · 30 Oct"), ink = Paper, rule = Orange, size = 28)
                 }
                 if (cv.id == "e876d792") {
                     Spacer(Modifier.height(22.dp))
-                    Box(Modifier.border(1.5.dp, Black).pointerInput(Unit) { detectTapGestures { onGame("pfl") } }.padding(horizontal = 16.dp, vertical = 11.dp)) {
-                        ArrowLabel("THEIR LEAGUE RECORD", Dir.NE, sans(700, 12.sp, Black, tracking = 0.8.sp), Black)
+                    Box(Modifier.border(1.5.dp, Paper).pointerInput(Unit) { detectTapGestures { onGame("pfl") } }.padding(horizontal = 16.dp, vertical = 11.dp)) {
+                        ArrowLabel("THEIR LEAGUE RECORD", Dir.NE, sans(700, 12.sp, Paper, tracking = 0.8.sp), Paper)
                     }
                 }
             }
