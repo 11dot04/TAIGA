@@ -3,6 +3,7 @@ package app.taiga
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -43,8 +44,10 @@ fun FloatingIndex(tabs: List<String>, selected: Int, lift: Dp, onSelect: (Int) -
                 if (!isOpen) Row(
                     Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp + lift)
                         .shared("shell")
-                        .clip(RoundedCornerShape(50)).background(Black)
-                        .border(1.dp, Paper.copy(alpha = 0.3f), RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(50)).background(Orange)
+                        // a black ring keeps it apart from the orange blocks it floats over
+                        .border(3.dp, Black, RoundedCornerShape(50))
+                        .animateContentSize()
                         .pointerInput(Unit) { detectTapGestures { back = 0f; open = true; haptic.performHapticFeedback(Hx.tick) } }
                         .pointerInput(tabs) {
                             var run = 0f
@@ -58,12 +61,15 @@ fun FloatingIndex(tabs: List<String>, selected: Int, lift: Dp, onSelect: (Int) -
                                 }
                             }
                         }
-                        .padding(horizontal = 22.dp, vertical = 15.dp),
+                        .padding(horizontal = 24.dp, vertical = 17.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(8.dp).background(Orange))
-                    Spacer(Modifier.width(12.dp))
-                    BasicText(tabs[selected], Modifier.shared("tab$selected"), style = sans(800, 15.sp, Paper))
+                    BasicText(tabs[selected], Modifier.shared("tab$selected"), style = sans(900, 16.sp, Black, tracking = (-0.3).sp))
+                    Spacer(Modifier.width(16.dp))
+                    tabs.indices.forEach { i ->
+                        val w by animateDpAsState(if (i == selected) 18.dp else 4.dp, label = "tick")
+                        Box(Modifier.padding(start = 3.dp).size(w, 4.dp).background(Black))
+                    }
                 } else Column(
                     Modifier.fillMaxSize()
                         .graphicsLayer { val s = 1f - back * 0.1f; scaleX = s; scaleY = s }
