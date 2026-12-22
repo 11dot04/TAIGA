@@ -2,6 +2,7 @@ package app.taiga
 
 import android.content.Intent
 import android.os.Bundle
+import android.service.quicksettings.TileService
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,9 +17,15 @@ object Opened {
 }
 
 class MainActivity : ComponentActivity() {
+    private fun routeFrom(intent: Intent?): String? = when {
+        intent == null -> null
+        intent.action == TileService.ACTION_QS_TILE_PREFERENCES -> "walkie"
+        else -> intent.getStringExtra("open")
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        Opened.target = intent.getStringExtra("open")
+        Opened.target = routeFrom(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,7 +34,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) Opened.target = intent?.getStringExtra("open")
+        if (savedInstanceState == null) Opened.target = routeFrom(intent)
         val sil = Sil.load(applicationContext)
         val art = Art.load(applicationContext)
         setContent { App(sil, art) }

@@ -111,7 +111,7 @@ class SketchWidget : TaigaWidget() {
 
 object Widgets {
     fun refresh(ctx: Context) {
-        listOf(WeatherWidget::class.java, SketchWidget::class.java).forEach {
+        listOf(WeatherWidget::class.java, SketchWidget::class.java, NowPlayingWidget::class.java).forEach {
             ctx.sendBroadcast(Intent(ctx, it).setAction(TICK))
         }
     }

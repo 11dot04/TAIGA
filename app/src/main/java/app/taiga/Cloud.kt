@@ -329,6 +329,62 @@ object Cloud {
         sheet(day).update("s", FieldValue.arrayRemove(strokeMap(s)))
     }
 
+    // ---- walkie-talkie: short voice drops (base64 AAC), one latest doc per person ----
+
+    fun walkieFrom(id: String, d: Map<String, Any?>): VoiceDrop? {
+        val audio = d["audio"] as? String ?: return null
+        return VoiceDrop(
+            by = d["by"] as? String ?: id,
+            audio = audio,
+            ms = (d["ms"] as? Number)?.toInt() ?: 0,
+            at = (d["at"] as? Number)?.toLong() ?: 0L,
+        )
+    }
+
+    fun walkieTask() = db.collection("walkie").get()
+
+    fun listenWalkie(onChange: (Map<String, VoiceDrop>) -> Unit): () -> Unit {
+        val r = db.collection("walkie").addSnapshotListener { s, _ ->
+            if (s != null) onChange(s.documents.mapNotNull { d -> d.data?.let { walkieFrom(d.id, it) }?.let { d.id to it } }.toMap())
+        }
+        return { r.remove() }
+    }
+
+    fun setWalkie(name: String, audioBase64: String, ms: Int, onDone: (Boolean) -> Unit = {}) {
+        db.collection("walkie").document(name)
+            .set(mapOf("by" to name, "audio" to audioBase64, "ms" to ms, "at" to System.currentTimeMillis()))
+            .addOnCompleteListener { onDone(it.isSuccessful) }
+    }
+
+    // ---- now playing: passive music state from NotificationListenerService ----
+
+    fun nowPlayingFrom(id: String, d: Map<String, Any?>): NowPlaying? {
+        val title = d["title"] as? String ?: return null
+        return NowPlaying(
+            by = id,
+            title = title,
+            artist = d["artist"] as? String ?: "",
+            app = d["app"] as? String ?: "",
+            color = (d["color"] as? Number)?.toInt() ?: 0xFFFF3D00.toInt(),
+            playing = d["playing"] as? Boolean ?: false,
+            at = (d["at"] as? Number)?.toLong() ?: 0L,
+        )
+    }
+
+    fun nowPlayingTask() = db.collection("nowplaying").get()
+
+    fun listenNowPlaying(onChange: (Map<String, NowPlaying>) -> Unit): () -> Unit {
+        val r = db.collection("nowplaying").addSnapshotListener { s, _ ->
+            if (s != null) onChange(s.documents.mapNotNull { d -> d.data?.let { nowPlayingFrom(d.id, it) }?.let { d.id to it } }.toMap())
+        }
+        return { r.remove() }
+    }
+
+    fun setNowPlaying(name: String, title: String, artist: String, app: String, color: Int, playing: Boolean) {
+        db.collection("nowplaying").document(name)
+            .set(mapOf("title" to title.take(160), "artist" to artist.take(160), "app" to app.take(40), "color" to color, "playing" to playing, "at" to System.currentTimeMillis()))
+    }
+
     // ---- proposals: changes that wait for others to agree (numbers in Votes.kt and firestore.rules) ----
 
     private fun proposal(id: String) = db.collection("proposals").document(id)

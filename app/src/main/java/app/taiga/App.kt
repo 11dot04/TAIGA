@@ -144,10 +144,16 @@ fun App(sil: Sil, art: Art) {
     var ludoPlay by remember { mutableStateOf(false) }
     var sketch by remember { mutableStateOf(false) }
     var ground by remember { mutableStateOf(false) }
+    var walkie by remember { mutableStateOf(false) }
+    var vinyl by remember { mutableStateOf(false) }
     LaunchedEffect(Opened.target) {
         val t = Opened.target ?: return@LaunchedEffect
-        tab = 2
-        sketch = t == "sketch"
+        when (t) {
+            "walkie" -> walkie = true
+            "vinyl" -> vinyl = true
+            "sketch" -> { tab = 2; sketch = true }
+            else -> { tab = 2; sketch = false }
+        }
         Opened.target = null
     }
 
@@ -255,7 +261,7 @@ fun App(sil: Sil, art: Art) {
                     )
                     2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null }, onSketch = { sketch = true }, onTickets = { tickets = true })
                     3 -> MuseumScreen(
-                        active = room == null && game == null && !forReal && !about && !playlist && !chain && !h2h && !pour,
+                        active = room == null && game == null && !forReal && !about && !playlist && !chain && !h2h && !pour && !walkie && !vinyl,
                         onOpen = { k ->
                             when (k) {
                                 "h2h" -> h2h = true
@@ -264,6 +270,8 @@ fun App(sil: Sil, art: Art) {
                                 "about" -> about = true
                                 "forreal" -> forReal = true
                                 "pour" -> pour = true
+                                "walkie" -> walkie = true
+                                "vinyl" -> vinyl = true
                                 else -> room = k
                             }
                         },
@@ -354,6 +362,8 @@ fun App(sil: Sil, art: Art) {
         }
         if (ground) GroundScreen { ground = false }
         if (sketch) SketchScreen(who, verified) { sketch = false }
+        if (walkie) WalkieScreen(who, verified) { walkie = false }
+        if (vinyl) NowPlayingScreen(who, verified) { vinyl = false }
         if (tour) TourScreen { tour = false }
         else if (news.isNotEmpty()) WhatsNewScreen(news) { news = emptyList() }
         if (picking) WhoDialog(
@@ -376,7 +386,7 @@ fun App(sil: Sil, art: Art) {
         // the web view in the pool screen cannot be blurred, and its controls reach the edges
         // full-screen play and drawing screens are flat: no edge blur and no page title laid over them
         val flat = ground || HandLive.open || pour || sketch || tickets || about || playlist || chain || h2h ||
-            forReal || profile != null || game != null || room != null || story != null || deck != null || ludoPlay
+            forReal || profile != null || game != null || room != null || story != null || deck != null || ludoPlay || walkie || vinyl
         // Home draws its own header, and the blur would smear its text
         if (!bloobPool && !flat && tab != 0) EdgeBlur(rootHaze)
         if (!flat) TopChromeRow()

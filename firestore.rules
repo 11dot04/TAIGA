@@ -113,6 +113,25 @@ service cloud.firestore {
       allow create, update: if isMember() && request.resource.data.keys().hasOnly(['s']);
     }
 
+    // Walkie-talkie: each person's latest short voice drop (base64 AAC). Everyone reads; you write only your own.
+    match /walkie/{name} {
+      allow read: if isMember();
+      allow write: if isMember() && name == me()
+        && request.resource.data.keys().hasOnly(['by', 'audio', 'ms', 'at'])
+        && request.resource.data.by == me()
+        && request.resource.data.audio is string
+        && request.resource.data.audio.size() < 80000;
+    }
+
+    // Now playing: whatever track each person is spinning, synced passively. Everyone reads; you write only your own.
+    match /nowplaying/{name} {
+      allow read: if isMember();
+      allow write: if isMember() && name == me()
+        && request.resource.data.keys().hasOnly(['title', 'artist', 'app', 'color', 'playing', 'at'])
+        && request.resource.data.title is string && request.resource.data.title.size() <= 160
+        && request.resource.data.artist is string && request.resource.data.artist.size() <= 160;
+    }
+
     // Stories: members ask for one by saving a request; only the story job (which bypasses these rules) writes the result.
     match /storyRequests/{id} {
       allow read: if isMember();

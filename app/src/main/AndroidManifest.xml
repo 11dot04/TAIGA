@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:allowBackup="true"
@@ -25,6 +28,9 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
             </intent-filter>
         </activity>
         <receiver
@@ -49,6 +55,17 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_sketch_info" />
         </receiver>
+        <receiver
+            android:name=".NowPlayingWidget"
+            android:label="TAIGA vinyl"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_nowplaying_info" />
+        </receiver>
         <service
             android:name=".LudoWatcherService"
             android:exported="false"
@@ -66,5 +83,31 @@
             android:name=".LiveFollowService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".WalkieService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <service
+            android:name=".WalkieTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_walkie"
+            android:label="TAIGA Walkie"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+        <service
+            android:name=".TaigaMediaListener"
+            android:exported="true"
+            android:label="TAIGA Now Playing"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
