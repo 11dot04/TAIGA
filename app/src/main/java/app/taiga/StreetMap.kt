@@ -36,15 +36,7 @@ private class Road(val points: List<Offset>, val major: Boolean)
 private fun load(dir: File, lat: Double, lon: Double): List<Road> {
     val file = File(dir, "streets_${lat}_$lon.json")
     val cached = file.exists()
-    val text = if (cached) file.readText() else {
-        val q = "[out:json][timeout:25];way[highway](around:1000,$lat,$lon);out geom;"
-        // this instance is open to apps that say who they are
-        val c = URL("https://overpass.private.coffee/api/interpreter?data=" + URLEncoder.encode(q, "UTF-8")).openConnection() as HttpURLConnection
-        c.setRequestProperty("User-Agent", "TAIGA-companion/1.0 (https://github.com/11dot04/TAIGA)")
-        c.connectTimeout = 15000; c.readTimeout = 40000
-        check(c.responseCode == 200) { "server said ${c.responseCode}" }
-        c.inputStream.bufferedReader().use { it.readText() }
-    }
+    val text = if (cached) file.readText() else fetch(lat, lon)
     val ways = JSONObject(text).getJSONArray("elements")
     check(ways.length() > 0) { "no streets found there" }
     if (!cached) file.writeText(text)
@@ -63,6 +55,28 @@ private fun load(dir: File, lat: Double, lon: Double): List<Road> {
 private fun parseSpot(s: String): Pair<Double, Double>? {
     val n = s.trim().trim('(', ')').split(",").map { it.trim().toDoubleOrNull() ?: return null }
     return if (n.size == 2 && n[0] in -85.0..85.0 && n[1] in -180.0..180.0) n[0] to n[1] else null
+}
+
+/** A busy server answers with a web page instead of data, so check before reading it, and try another. */
+private fun fetch(lat: Double, lon: Double): String {
+    val q = URLEncoder.encode("[out:json][timeout:25];way[highway](around:800,$lat,$lon);out geom;", "UTF-8")
+    var why = "no connection"
+    for (server in listOf("https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter")) {
+        try {
+            val c = URL("$server?data=$q").openConnection() as HttpURLConnection
+            c.setRequestProperty("User-Agent", "TAIGA-companion/1.0 (https://github.com/11dot04/TAIGA)")
+            c.setRequestProperty("Referer", "https://github.com/11dot04/TAIGA")
+            c.connectTimeout = 15000; c.readTimeout = 40000
+            if (c.responseCode == 200) {
+                val body = c.inputStream.bufferedReader().use { it.readText() }
+                if (body.trimStart().startsWith("{")) return body
+            }
+            why = "the map servers are busy, give it a minute"
+        } catch (e: java.io.IOException) {
+            why = "no answer from the map servers"
+        }
+    }
+    error(why)
 }
 
 /** Our ground: the streets draw themselves outward from the meeting spot. Pinch, drag and twist. */

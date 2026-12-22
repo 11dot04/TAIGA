@@ -25,11 +25,11 @@ fun Summits(wins: Map<String, Int>, modifier: Modifier = Modifier, onPick: (Stri
     val spots = listOf(Offset(0.27f, 0.25f), Offset(0.73f, 0.33f), Offset(0.28f, 0.44f), Offset(0.72f, 0.52f))
     val most = (wins.values.maxOrNull() ?: 0).coerceAtLeast(1)
     val ranked = ORDER.sortedByDescending { wins[it] ?: 0 }
-    val peaks = remember(wins) { ORDER.mapIndexed { i, n -> spots[i] to (0.45f + 1.35f * (wins[n] ?: 0) / most) } }
+    val peaks = remember(wins) { ORDER.mapIndexed { i, n -> spots[i] to (0.3f + 0.7f * (wins[n] ?: 0) / most) } }
     BoxWithConstraints(modifier) {
         Contours(2017, Modifier.fillMaxSize().drawWithContent {
             drawContent()
-            drawRect(Brush.verticalGradient(0.55f to Color.Transparent, 0.85f to Black))
+            drawRect(Brush.verticalGradient(0.68f to Color.Transparent, 0.86f to Black))
         }, peaks)
         ORDER.forEachIndexed { i, n ->
             var at by remember { mutableStateOf(Offset.Zero) }
@@ -39,7 +39,7 @@ fun Summits(wins: Map<String, Int>, modifier: Modifier = Modifier, onPick: (Stri
                 Modifier.offset(maxWidth * spots[i].x - 14.dp, maxHeight * spots[i].y - 22.dp)
                     .onGloballyPositioned { at = it.positionInRoot() }
                     .pointerInput(n) { detectTapGestures { onPick(n, at + it) } }
-                    .background(Black.copy(alpha = 0.75f)).padding(8.dp),
+                    .background(Black.copy(alpha = 0.85f)).padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // a shape each, so nobody is told apart by colour alone

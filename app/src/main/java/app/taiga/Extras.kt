@@ -1,5 +1,6 @@
 package app.taiga
 
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -19,44 +20,68 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlin.math.*
 
-/** A vintage survey sheet of invented ground: thin contours, every fifth one heavy. */
+/** A vintage survey sheet of invented ground: index lines, heights and a faint grid. */
 @Composable
-fun Contours(seed: Int, modifier: Modifier = Modifier, peaks: List<Pair<Offset, Float>> = emptyList()) {
+fun Contours(seed: Int, modifier: Modifier = Modifier, peaks: List<Pair<Offset, Float>> = emptyList(), strength: Float = 1f) {
     Spacer(modifier.drawWithCache {
-        val cell = 7.dp.toPx()
+        val dp = density
+        val cell = 4f * dp
         val nx = (size.width / cell).toInt() + 2
         val ny = (size.height / cell).toInt() + 2
-        val r = kotlin.random.Random(seed)
-        val hills = List(7) { floatArrayOf(r.nextFloat() * nx, r.nextFloat() * ny, 7f + r.nextFloat() * 16f, r.nextFloat() * 1.4f - 0.4f) }
-        val summits = peaks.map { (at, high) -> floatArrayOf(at.x * nx, at.y * ny, 7f + 3f * high, high) }
-        val ground = if (peaks.isEmpty()) 1f else 0.25f
-        val z = Array(ny) { y -> FloatArray(nx) { x ->
-            var v = 0.04f * sin(x * 0.31f + seed) * cos(y * 0.23f)
-            for (h in hills) v += ground * h[3] * exp(-((x - h[0]).pow(2) + (y - h[1]).pow(2)) / (2 * h[2] * h[2]))
-            for (h in summits) v += h[3] * exp(-((x - h[0]).pow(2) + (y - h[1]).pow(2)) / (2 * h[2] * h[2]))
-            v
+        fun hash(i: Double, j: Double, s: Int): Double { val v = sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453; return v - floor(v) }
+        fun noise(x: Double, y: Double, scale: Double, s: Int): Double {
+            val fx = x / scale; val fy = y / scale
+            val i = floor(fx); val j = floor(fy)
+            var u = fx - i; var v = fy - j
+            u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v)
+            return ((hash(i, j, s) * (1 - u) + hash(i + 1, j, s) * u) * (1 - v) + (hash(i, j + 1, s) * (1 - u) + hash(i + 1, j + 1, s) * u) * v) * 2 - 1
+        }
+        val z = Array(ny) { row -> FloatArray(nx) { col ->
+            val x = col * 4.0; val y = row * 4.0
+            var h = noise(x, y, 110.0, seed) * 0.34 + noise(x, y, 48.0, seed + 1) * 0.14 + noise(x, y, 20.0, seed + 2) * 0.03
+            for ((at, high) in peaks) {
+                val px = x - at.x * size.width / dp; val py = y - at.y * size.height / dp
+                h += high * exp(-(px * px + py * py) / (2 * 52.0 * 52.0))
+            }
+            h.toFloat()
         } }
+        val step = 0.065f
         val thin = Path()
         val heavy = Path()
-        for (step in -8..30) {
-            val level = step * 0.075f
-            val path = if (step % 5 == 0) heavy else thin
-            for (y in 0 until ny - 1) for (x in 0 until nx - 1) {
-                val v = floatArrayOf(z[y][x], z[y][x + 1], z[y + 1][x + 1], z[y + 1][x])
-                val cuts = ArrayList<Offset>(4)
-                for (e in 0..3) {
-                    val a = v[e]; val b = v[(e + 1) % 4]
-                    if ((a > level) == (b > level)) continue
-                    val t = (level - a) / (b - a)
-                    val p = when (e) { 0 -> Offset(t, 0f); 1 -> Offset(1f, t); 2 -> Offset(1f - t, 1f); else -> Offset(0f, 1f - t) }
-                    cuts.add(Offset((x + p.x) * cell, (y + p.y) * cell))
-                }
-                for (i in 0 until cuts.size - 1 step 2) { path.moveTo(cuts[i].x, cuts[i].y); path.lineTo(cuts[i + 1].x, cuts[i + 1].y) }
+        val labels = HashMap<Int, Offset>()
+        val cx = FloatArray(4)
+        val cy = FloatArray(4)
+        for (y in 0 until ny - 1) for (x in 0 until nx - 1) {
+            val a = z[y][x]; val b = z[y][x + 1]; val c = z[y + 1][x + 1]; val d = z[y + 1][x]
+            for (k in ceil(minOf(a, b, c, d) / step).toInt()..floor(maxOf(a, b, c, d) / step).toInt()) {
+                val l = k * step
+                var n = 0
+                if ((a > l) != (b > l)) { cx[n] = x + (l - a) / (b - a); cy[n] = y.toFloat(); n++ }
+                if ((b > l) != (c > l)) { cx[n] = x + 1f; cy[n] = y + (l - b) / (c - b); n++ }
+                if ((c > l) != (d > l)) { cx[n] = x + 1f - (l - c) / (d - c); cy[n] = y + 1f; n++ }
+                if ((d > l) != (a > l)) { cx[n] = x.toFloat(); cy[n] = y + 1f - (l - d) / (a - d); n++ }
+                val major = k.mod(5) == 0
+                val path = if (major) heavy else thin
+                for (i in 0 until n - 1 step 2) { path.moveTo(cx[i] * cell, cy[i] * cell); path.lineTo(cx[i + 1] * cell, cy[i + 1] * cell) }
+                // one height written on each heavy line, at a different depth down the sheet for each
+                if (major && n > 1 && k !in labels && y > ny * (0.12f + 0.13f * (k / 5).mod(5)) && x > nx / 8 && x < nx * 7 / 8) labels[k] = Offset(cx[0] * cell, cy[0] * cell)
             }
         }
+        val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(255, 61, 0); textSize = 9f * dp; textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.ITALIC)
+        }
         onDrawBehind {
-            drawPath(thin, Orange.copy(alpha = 0.22f), style = androidx.compose.ui.graphics.drawscope.Stroke(0.7.dp.toPx()))
-            drawPath(heavy, Orange.copy(alpha = 0.5f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.4.dp.toPx()))
+            var g = 98f * dp
+            while (g < size.width) { drawLine(Orange, Offset(g, 0f), Offset(g, size.height), 1f, alpha = 0.2f * strength); g += 98f * dp }
+            g = 120f * dp
+            while (g < size.height) { drawLine(Orange, Offset(0f, g), Offset(size.width, g), 1f, alpha = 0.2f * strength); g += 120f * dp }
+            drawPath(thin, Orange.copy(alpha = 0.5f * strength), style = androidx.compose.ui.graphics.drawscope.Stroke(0.7f * dp, cap = StrokeCap.Round))
+            drawPath(heavy, Orange.copy(alpha = 0.95f * strength), style = androidx.compose.ui.graphics.drawscope.Stroke(1.7f * dp, cap = StrokeCap.Round))
+            labels.forEach { (k, at) ->
+                drawRect(Black, Offset(at.x - 10f * dp, at.y - 5f * dp), androidx.compose.ui.geometry.Size(20f * dp, 10f * dp))
+                drawContext.canvas.nativeCanvas.drawText("${300 + k * 20}", at.x, at.y + 3f * dp, ink)
+            }
         }
     })
 }
@@ -91,7 +116,7 @@ fun SkyThatNight(date: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp)) {
         BasicText("The sky that night", style = sans(800, 26.sp, Paper, tracking = (-0.8).sp))
         Box(Modifier.fillMaxWidth().height(220.dp)) {
-            Contours(date.hashCode(), Modifier.fillMaxSize())
+            Contours(date.hashCode(), Modifier.fillMaxSize(), strength = 0.35f)
             Canvas(Modifier.fillMaxSize()) {
                 // the horizon is the bottom edge, north to north from left to right
                 fun at(h: Horizon) = Offset((h.az / 360).toFloat() * size.width, size.height * (1f - (h.alt / 90).toFloat()))
