@@ -21,16 +21,19 @@ import kotlin.math.*
 
 /** A vintage survey sheet of invented ground: thin contours, every fifth one heavy. */
 @Composable
-fun Contours(seed: Int, modifier: Modifier = Modifier) {
+fun Contours(seed: Int, modifier: Modifier = Modifier, peaks: List<Pair<Offset, Float>> = emptyList()) {
     Spacer(modifier.drawWithCache {
         val cell = 7.dp.toPx()
         val nx = (size.width / cell).toInt() + 2
         val ny = (size.height / cell).toInt() + 2
         val r = kotlin.random.Random(seed)
         val hills = List(7) { floatArrayOf(r.nextFloat() * nx, r.nextFloat() * ny, 7f + r.nextFloat() * 16f, r.nextFloat() * 1.4f - 0.4f) }
+        val summits = peaks.map { (at, high) -> floatArrayOf(at.x * nx, at.y * ny, 7f + 3f * high, high) }
+        val ground = if (peaks.isEmpty()) 1f else 0.25f
         val z = Array(ny) { y -> FloatArray(nx) { x ->
             var v = 0.04f * sin(x * 0.31f + seed) * cos(y * 0.23f)
-            for (h in hills) v += h[3] * exp(-((x - h[0]).pow(2) + (y - h[1]).pow(2)) / (2 * h[2] * h[2]))
+            for (h in hills) v += ground * h[3] * exp(-((x - h[0]).pow(2) + (y - h[1]).pow(2)) / (2 * h[2] * h[2]))
+            for (h in summits) v += h[3] * exp(-((x - h[0]).pow(2) + (y - h[1]).pow(2)) / (2 * h[2] * h[2]))
             v
         } }
         val thin = Path()

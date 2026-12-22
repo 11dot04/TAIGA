@@ -1,5 +1,7 @@
 package app.taiga
 
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.BasicTextField
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -28,48 +30,64 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-// Placeholder: the middle of Kolkata. Change these two numbers to the real hangout.
-private const val LAT = 22.5726
-private const val LON = 88.3639
-
 /** A road as metres from the middle, north up. */
 private class Road(val points: List<Offset>, val major: Boolean)
 
-private fun load(dir: File): List<Road> {
-    val file = File(dir, "ground_${LAT}_$LON.json")
-    val text = if (file.exists()) file.readText() else {
-        val q = "[out:json][timeout:25];way[highway](around:1200,$LAT,$LON);out geom;"
-        val c = URL("https://overpass-api.de/api/interpreter?data=" + URLEncoder.encode(q, "UTF-8")).openConnection() as HttpURLConnection
-        c.setRequestProperty("User-Agent", "TAIGA-app")
-        c.connectTimeout = 15000; c.readTimeout = 30000
-        c.inputStream.bufferedReader().readText().also { file.writeText(it) }
+private fun load(dir: File, lat: Double, lon: Double): List<Road> {
+    val file = File(dir, "streets_${lat}_$lon.json")
+    val cached = file.exists()
+    val text = if (cached) file.readText() else {
+        val q = "[out:json][timeout:25];way[highway](around:1000,$lat,$lon);out geom;"
+        // this instance is open to apps that say who they are
+        val c = URL("https://overpass.private.coffee/api/interpreter?data=" + URLEncoder.encode(q, "UTF-8")).openConnection() as HttpURLConnection
+        c.setRequestProperty("User-Agent", "TAIGA-companion/1.0 (https://github.com/11dot04/TAIGA)")
+        c.connectTimeout = 15000; c.readTimeout = 40000
+        check(c.responseCode == 200) { "server said ${c.responseCode}" }
+        c.inputStream.bufferedReader().use { it.readText() }
     }
     val ways = JSONObject(text).getJSONArray("elements")
-    val kx = 111_320.0 * cos(Math.toRadians(LAT))
+    check(ways.length() > 0) { "no streets found there" }
+    if (!cached) file.writeText(text)
+    val kx = 111_320.0 * cos(Math.toRadians(lat))
     return List(ways.length()) { i ->
         val w = ways.getJSONObject(i)
         val g = w.getJSONArray("geometry")
         val kind = w.getJSONObject("tags").optString("highway")
         Road(
-            List(g.length()) { j -> g.getJSONObject(j).let { Offset(((it.getDouble("lon") - LON) * kx).toFloat(), ((LAT - it.getDouble("lat")) * 110_540.0).toFloat()) } },
+            List(g.length()) { j -> g.getJSONObject(j).let { Offset(((it.getDouble("lon") - lon) * kx).toFloat(), ((lat - it.getDouble("lat")) * 110_540.0).toFloat()) } },
             kind in setOf("motorway", "trunk", "primary", "secondary", "tertiary"),
         )
     }
+}
+
+private fun parseSpot(s: String): Pair<Double, Double>? {
+    val n = s.trim().trim('(', ')').split(",").map { it.trim().toDoubleOrNull() ?: return null }
+    return if (n.size == 2 && n[0] in -85.0..85.0 && n[1] in -180.0..180.0) n[0] to n[1] else null
 }
 
 /** Our ground: the streets draw themselves outward from the meeting spot. Pinch, drag and twist. */
 @Composable
 fun GroundScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
-    val dir = LocalContext.current.filesDir
+    val ctx = LocalContext.current
+    val dir = ctx.filesDir
+    val prefs = remember { ctx.getSharedPreferences("ground", 0) }
+    // starts in central Kolkata until someone sets the spot
+    var spot by remember { mutableStateOf(prefs.getString("spot", null) ?: "22.5726, 88.3639") }
+    var draft by remember { mutableStateOf(spot) }
+    var editing by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf<String?>(null) }
     var roads by remember { mutableStateOf<List<Road>?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        roads = withContext(Dispatchers.IO) { runCatching { load(dir) }.getOrNull() }
-        failed = roads == null
+    LaunchedEffect(spot, attempt) {
+        roads = null; error = null
+        val (lat, lon) = parseSpot(spot) ?: return@LaunchedEffect
+        val result = withContext(Dispatchers.IO) { runCatching { load(dir, lat, lon) } }
+        roads = result.getOrNull()
+        error = result.exceptionOrNull()?.let { it.message ?: "no connection" }
     }
     val reveal = remember { Animatable(0f) }
-    LaunchedEffect(roads) { if (roads != null) reveal.animateTo(1f, tween(2400, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(roads) { reveal.snapTo(0f); if (roads != null) reveal.animateTo(1f, tween(2400, easing = FastOutSlowInEasing)) }
     val pulse by rememberInfiniteTransition(label = "spot").animateFloat(0f, 1f, infiniteRepeatable(tween(1800)), label = "pulse")
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -102,7 +120,23 @@ fun GroundScreen(onBack: () -> Unit) {
         }
         Column(Modifier.statusBarsPadding().padding(18.dp)) {
             BasicText("OUR\nGROUND", style = sans(900, 72.sp, Paper, tracking = (-3.5).sp, line = 64.sp))
-            if (roads == null) BasicText(if (failed) "The map needs a connection the first time." else "Surveying…", style = sans(500, 14.sp, Orange))
+            val small = sans(700, 15.sp, Orange)
+            fun Modifier.tap(action: () -> Unit) = pointerInput(action) { detectTapGestures { action() } }.padding(vertical = 12.dp)
+            if (error != null) BasicText("Couldn’t draw it: $error. Tap to retry.", Modifier.tap { attempt++ }, style = small)
+            else if (roads == null) BasicText("Surveying… this can take half a minute.", Modifier.padding(vertical = 12.dp), style = small)
+            BasicText(if (editing) "Cancel" else "Move the spot", Modifier.tap { editing = !editing; draft = spot }, style = small)
+            if (editing) {
+                BasicText("Long-press the place in Google Maps, then paste its two numbers.", style = sans(500, 13.sp, Paper))
+                BasicTextField(
+                    draft, { draft = it },
+                    Modifier.padding(vertical = 10.dp).fillMaxWidth().background(Black).border(1.dp, Orange).padding(14.dp),
+                    textStyle = sans(700, 20.sp, Paper), cursorBrush = SolidColor(Orange), singleLine = true,
+                )
+                val ok = parseSpot(draft) != null
+                BasicText(if (ok) "Save and survey" else "Latitude, longitude", Modifier.tap {
+                    if (ok) { spot = draft.trim(); prefs.edit().putString("spot", spot).apply(); editing = false }
+                }, style = sans(900, 18.sp, if (ok) Orange else Paper.copy(alpha = 0.5f)))
+            }
         }
         BasicText("© OpenStreetMap contributors", Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(18.dp), style = sans(500, 11.sp, Paper.copy(alpha = 0.6f)))
         BackPill(onBack, Modifier.align(Alignment.BottomStart))

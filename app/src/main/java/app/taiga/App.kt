@@ -219,6 +219,10 @@ fun App(sil: Sil, art: Art) {
                     scaleY = scaleX
                 }) { when (tab) {
                     0 -> HomeScreen(
+                        wins = remember(matches) {
+                            val days = GAMES.flatMap { record(ctx, it.key, matches) }
+                            ORDER.associateWith { p -> days.count { p in winnersOf(it) } }
+                        },
                         sil = sil,
                         seen = seen,
                         onProfile = { n, from -> profileFrom = from; profile = n },

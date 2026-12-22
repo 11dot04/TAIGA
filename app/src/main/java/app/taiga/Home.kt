@@ -94,6 +94,7 @@ fun HomeScreen(
     onPlaylist: () -> Unit = {},
     onH2H: () -> Unit = {},
     onPlay: () -> Unit = {},
+    wins: Map<String, Int> = emptyMap(),
 ) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -170,11 +171,7 @@ fun HomeScreen(
         // 1. The scrolling content
         Column(Modifier.fillMaxSize().verticalScroll(scroll, flingBehavior = dockFling)) {
             Box(Modifier.fillMaxWidth().height(maxH)) {
-                Contours(2017, Modifier.fillMaxWidth().height(maxH).graphicsLayer { translationY = scroll.value * 0.4f; alpha = 1f - f() }
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0.4f to androidx.compose.ui.graphics.Color.Transparent, 0.85f to Black))
-                    })
+                Summits(wins, Modifier.fillMaxWidth().height(maxH).graphicsLayer { translationY = scroll.value * 0.4f; alpha = 1f - f() }, onProfile)
                 Box(
                     Modifier
                         .offset { IntOffset(0, wm0.toInt()) }
