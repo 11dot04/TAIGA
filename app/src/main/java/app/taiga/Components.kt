@@ -1,5 +1,20 @@
 package app.taiga
 
+import kotlin.math.roundToInt
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalView
+import android.view.View
 import androidx.compose.foundation.border
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.composed
@@ -59,24 +74,65 @@ import androidx.compose.ui.unit.sp
  */
 @Composable
 fun BackPill(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    // A blur cannot sample the layer it sits in, so here we only hold the place and BackHost draws the
+    // button above. Inside a dialog (another window) it draws itself, without the blur.
+    val hosted = LocalView.current === BackSlots.root
+    val slot = remember { BackSlot() }
+    slot.back = onBack
+    DisposableEffect(hosted) {
+        if (hosted) BackSlots.stack.add(slot)
+        onDispose { BackSlots.stack.remove(slot) }
+    }
+    var spot by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // pages scale in, which moves us without a new layout, so keep looking for a moment
+    LaunchedEffect(spot) {
+        repeat(90) { withFrameNanos { }; spot?.takeIf { it.isAttached }?.let { slot.at = it.positionInRoot() } }
+    }
+    Box(modifier.navigationBarsPadding().padding(start = 18.dp, bottom = 16.dp)) {
+        if (hosted) Spacer(Modifier.size(56.dp).onGloballyPositioned { spot = it; slot.at = it.positionInRoot() })
+        else BackButton(onBack, null)
+    }
+}
+
+class BackSlot {
+    var at by mutableStateOf<Offset?>(null)
+    var back: () -> Unit = {}
+}
+
+object BackSlots {
+    var root: View? = null
+    val stack = mutableStateListOf<BackSlot>()
+}
+
+/** Draws the Back button of whichever page is on top. */
+@Composable
+fun BackHost(haze: HazeState) {
+    val slot = BackSlots.stack.lastOrNull() ?: return
+    val at = slot.at ?: return
+    BackButton({ slot.back() }, haze, Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) })
+}
+
+@Composable
+private fun BackButton(onBack: () -> Unit, haze: HazeState?, modifier: Modifier = Modifier) {
     val haptic = LocalHapticFeedback.current
+    val back by rememberUpdatedState(onBack)
     var down by remember { mutableStateOf(false) }
     val sc by animateFloatAsState(if (down) 0.9f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "back")
-    Box(modifier.navigationBarsPadding().padding(start = 18.dp, bottom = 16.dp)) {
-        Box(
-            Modifier
-                .graphicsLayer { scaleX = sc; scaleY = sc; shape = RoundedCornerShape(50); clip = true }
-                .background(if (down) Orange else Black.copy(alpha = 0.7f))
-                .border(1.dp, Paper.copy(alpha = 0.3f), RoundedCornerShape(50))
-                .pointerInput(Unit) {
-                    detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) {
-                        haptic.performHapticFeedback(Hx.tick)
-                        onBack()
-                    }
+    val style = remember { HazeBlurStyle { blurRadius(22.dp) } }
+    Box(
+        modifier.size(56.dp)
+            .graphicsLayer { scaleX = sc; scaleY = sc; shape = RoundedCornerShape(50); clip = true }
+            .then(if (haze != null) Modifier.hazeBlur(input = HazeInput.Backdrop(haze), style = style) else Modifier)
+            .background(if (down) Orange else Black.copy(alpha = if (haze != null) 0.38f else 0.7f))
+            .border(1.dp, Paper.copy(alpha = 0.3f), RoundedCornerShape(50))
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) {
+                    haptic.performHapticFeedback(Hx.tick)
+                    back()
                 }
-                .padding(15.dp),
-        ) { Arrow(Dir.W, 26.dp, Paper) }
-    }
+            },
+        contentAlignment = Alignment.Center,
+    ) { Arrow(Dir.W, 26.dp, Paper) }
 }
 
 /**

@@ -31,7 +31,7 @@ fun FloatingIndex(tabs: List<String>, selected: Int, lift: Dp, haze: HazeState, 
     val p by animateFloatAsState(if (open) 1f else 0f, spring(dampingRatio = 0.72f, stiffness = 300f), label = "menu")
     BackHandler(open) { open = false }
     val items = tabs + "Our ground"
-    val style = remember { HazeBlurStyle { blurRadius(28.dp) } }
+    val style = remember { HazeBlurStyle { blurRadius(22.dp) } }
     Box(Modifier.fillMaxSize()) {
         if (open) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { open = false } })
         val shape = RoundedCornerShape(lerp(28.dp, 32.dp, p.coerceIn(0f, 1f)))
@@ -40,7 +40,7 @@ fun FloatingIndex(tabs: List<String>, selected: Int, lift: Dp, haze: HazeState, 
                 .size((56 + 184 * p).dp, (56 + (items.size * 58 + 12) * p).dp)
                 .clip(shape)
                 .hazeBlur(input = HazeInput.Backdrop(haze), style = style)
-                .background(Black.copy(alpha = 0.6f))
+                .background(Black.copy(alpha = 0.38f))
                 .border(1.dp, Paper.copy(alpha = 0.3f), shape)
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {

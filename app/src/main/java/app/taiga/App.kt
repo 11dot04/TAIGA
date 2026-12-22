@@ -198,6 +198,7 @@ fun App(sil: Sil, art: Art) {
 
     val tapAt = remember { arrayOf(Offset.Zero) }
     val rootHaze = rememberHazeState()
+    BackSlots.root = androidx.compose.ui.platform.LocalView.current
     val tabHaze = rememberHazeState()
     CompositionLocalProvider(LocalArt provides art, LocalAvatars provides avatars, LocalSignatures provides signatures, LocalVotes provides Votes(proposals, if (storiesOn) who else null)) {
     Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) {
@@ -379,6 +380,7 @@ fun App(sil: Sil, art: Art) {
         // Home draws its own header, and the blur would smear its text
         if (!bloobPool && !flat && tab != 0) EdgeBlur(rootHaze)
         if (!flat) TopChromeRow()
+        BackHost(rootHaze)
         if (!flat && !bloobPool && !ludoWatcher && logGame == null && !HandLive.open && !tour && news.isEmpty()) {
             FloatingIndex(TABS, tab, lift = if (updateBandShowing()) 72.dp else 0.dp, haze = rootHaze, onMap = { ground = true }) { tab = it }
         }

@@ -68,16 +68,16 @@ fun Contours(seed: Int, modifier: Modifier = Modifier, peaks: List<Pair<Offset, 
             }
         }
         val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.rgb(255, 61, 0); textSize = 9f * dp; textAlign = android.graphics.Paint.Align.CENTER
+            color = android.graphics.Color.argb((190 * strength).toInt(), 255, 61, 0); textSize = 9f * dp; textAlign = android.graphics.Paint.Align.CENTER
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.ITALIC)
         }
         onDrawBehind {
             var g = 98f * dp
-            while (g < size.width) { drawLine(Orange, Offset(g, 0f), Offset(g, size.height), 1f, alpha = 0.2f * strength); g += 98f * dp }
+            while (g < size.width) { drawLine(Orange, Offset(g, 0f), Offset(g, size.height), 1f, alpha = 0.08f * strength); g += 98f * dp }
             g = 120f * dp
-            while (g < size.height) { drawLine(Orange, Offset(0f, g), Offset(size.width, g), 1f, alpha = 0.2f * strength); g += 120f * dp }
-            drawPath(thin, Orange.copy(alpha = 0.5f * strength), style = androidx.compose.ui.graphics.drawscope.Stroke(0.7f * dp, cap = StrokeCap.Round))
-            drawPath(heavy, Orange.copy(alpha = 0.95f * strength), style = androidx.compose.ui.graphics.drawscope.Stroke(1.7f * dp, cap = StrokeCap.Round))
+            while (g < size.height) { drawLine(Orange, Offset(0f, g), Offset(size.width, g), 1f, alpha = 0.08f * strength); g += 120f * dp }
+            drawPath(thin, Orange.copy(alpha = 0.22f * strength), style = androidx.compose.ui.graphics.drawscope.Stroke(0.7f * dp, cap = StrokeCap.Round))
+            drawPath(heavy, Orange.copy(alpha = 0.5f * strength), style = androidx.compose.ui.graphics.drawscope.Stroke(1.4f * dp, cap = StrokeCap.Round))
             labels.forEach { (k, at) ->
                 drawRect(Black, Offset(at.x - 10f * dp, at.y - 5f * dp), androidx.compose.ui.geometry.Size(20f * dp, 10f * dp))
                 drawContext.canvas.nativeCanvas.drawText("${300 + k * 20}", at.x, at.y + 3f * dp, ink)
@@ -116,7 +116,7 @@ fun SkyThatNight(date: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp)) {
         BasicText("The sky that night", style = sans(800, 26.sp, Paper, tracking = (-0.8).sp))
         Box(Modifier.fillMaxWidth().height(220.dp)) {
-            Contours(date.hashCode(), Modifier.fillMaxSize(), strength = 0.35f)
+            Contours(date.hashCode(), Modifier.fillMaxSize(), strength = 0.8f)
             Canvas(Modifier.fillMaxSize()) {
                 // the horizon is the bottom edge, north to north from left to right
                 fun at(h: Horizon) = Offset((h.az / 360).toFloat() * size.width, size.height * (1f - (h.alt / 90).toFloat()))

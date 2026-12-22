@@ -1,5 +1,18 @@
 package app.taiga
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.ScrollState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
@@ -44,39 +57,70 @@ private val ROOMS = listOf(
 
 @Composable
 fun MuseumScreen(active: Boolean, onOpen: (String) -> Unit) {
-    val haptic = LocalHapticFeedback.current
-    val ctx = LocalContext.current
-    Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding().verticalScroll(rememberScrollState())) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding().verticalScroll(scroll)) {
         Poster(listOf("THE", "MUSEUM"), Black, setOf(1))
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 26.dp), verticalAlignment = Alignment.Bottom) {
             BasicText("EVERYTHING ELSE, IN ${ROOMS.size} ROOMS.", Modifier.weight(1f), style = sans(700, 15.sp, Black, tracking = (-0.3).sp, line = 19.sp))
             BasicText("TGA", style = sans(800, 15.sp, Black, tracking = (-0.3).sp))
         }
-        ROOMS.forEachIndexed { i, r ->
-            val bg = when (i % 3) { 0 -> Paper; 1 -> Black; else -> Orange }
-            val ink: Color = if (bg == Paper || bg == Orange) Black else Paper
-            Column(
-                Modifier.fillMaxWidth().background(bg)
-                    .pointerInput(r.key) { detectTapGestures { haptic.performHapticFeedback(Hx.open); Fresh.mark(ctx, r.key); onOpen(r.key) } }
-                    .padding(horizontal = 18.dp, vertical = 26.dp),
-            ) {
-                if (bg == Paper) {
-                    Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
-                    Spacer(Modifier.height(18.dp))
+        // one wide cell, then pairs, then one wide cell to close; the gaps are the ruled lines
+        Column(Modifier.fillMaxWidth().background(Grey).padding(vertical = 1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Cell(0, Modifier.fillMaxWidth().height(260.dp), scroll, onOpen)
+            for (i in 1 until ROOMS.lastIndex step 2) {
+                Row(Modifier.fillMaxWidth().height(220.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Cell(i, Modifier.weight(1f).fillMaxHeight(), scroll, onOpen)
+                    Cell(i + 1, Modifier.weight(1f).fillMaxHeight(), scroll, onOpen)
                 }
-                Row(verticalAlignment = Alignment.Top) {
-                    BasicText("${i + 1}.0", Modifier.weight(1f), style = sans(600, 11.sp, ink.copy(alpha = 0.6f), tracking = 1.2.sp))
-                    Arrow(Dir.NE, 26.dp, if (bg == Black) Orange else ink)
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BasicText(r.title, style = sans(800, 40.sp, ink, tracking = (-1.8).sp, line = 38.sp))
-                    if (r.key == "chain") { Spacer(Modifier.width(10.dp)); NewTag("chain", onOrange = bg == Orange) }
-                }
-                Spacer(Modifier.height(10.dp))
-                BasicText(r.line, style = sans(400, 14.sp, ink.copy(alpha = 0.78f), tracking = (-0.1).sp, line = 19.sp))
             }
+            Cell(ROOMS.lastIndex, Modifier.fillMaxWidth().height(220.dp), scroll, onOpen)
         }
-        Spacer(Modifier.height(30.dp))
+        Spacer(Modifier.height(96.dp))
+    }
+}
+
+/** What is printed huge in each room, and the colour of its wall. */
+private val FIGURES = listOf("4", "20", "§", "v", "∞", "17", "8", "’17")
+private val WALLS = listOf(Orange, Black, Paper, Paper, Orange, Black, Paper, Orange)
+
+@Composable
+private fun Cell(i: Int, modifier: Modifier, scroll: ScrollState, onOpen: (String) -> Unit) {
+    val r = ROOMS[i]
+    val haptic = LocalHapticFeedback.current
+    val ctx = LocalContext.current
+    var down by remember { mutableStateOf(false) }
+    val grow by animateFloatAsState(if (down) 1.18f else 1f, spring(dampingRatio = 0.6f), label = "figure")
+    val bg = WALLS[i]
+    val ink = if (bg == Black) Paper else Black
+    Box(
+        modifier.clipToBounds().background(bg).pointerInput(r.key) {
+            detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) {
+                haptic.performHapticFeedback(Hx.open); Fresh.mark(ctx, r.key); onOpen(r.key)
+            }
+        },
+    ) {
+        // the figure runs off the corner and drifts a little slower than the page
+        BasicText(
+            FIGURES[i],
+            Modifier.align(Alignment.BottomEnd).wrapContentSize(unbounded = true).graphicsLayer {
+                scaleX = grow; scaleY = grow
+                translationX = 24.dp.toPx()
+                translationY = 56.dp.toPx() - scroll.value * 0.05f
+            },
+            style = sans(900, 210.sp, if (bg == Black) Orange else Black.copy(alpha = if (bg == Paper) 1f else 0.9f), tracking = (-12).sp),
+            softWrap = false,
+        )
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicText("${i + 1}.0", Modifier.weight(1f), style = sans(600, 11.sp, ink, tracking = 1.2.sp))
+                if (r.key == "chain") NewTag("chain", onOrange = bg == Orange)
+                Spacer(Modifier.width(8.dp))
+                Arrow(Dir.NE, 20.dp, ink)
+            }
+            Spacer(Modifier.height(10.dp))
+            // a patch of wall behind the words keeps them clear of the figure
+            BasicText(r.title, Modifier.background(bg), style = sans(900, 30.sp, ink, tracking = (-1.2).sp, line = 30.sp))
+            if (i == 0) BasicText(r.line, Modifier.padding(top = 8.dp).fillMaxWidth(0.6f), style = sans(500, 14.sp, ink, line = 19.sp))
+        }
     }
 }
