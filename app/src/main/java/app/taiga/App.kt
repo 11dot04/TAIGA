@@ -1,6 +1,9 @@
 package app.taiga
 
 import android.Manifest
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -192,10 +195,13 @@ fun App(sil: Sil, art: Art) {
         if (ok && id != null) LiveFollowService.start(ctx, id)
     }
 
+    val tapAt = remember { arrayOf(Offset.Zero) }
     val rootHaze = rememberHazeState()
     val tabHaze = rememberHazeState()
     CompositionLocalProvider(LocalArt provides art, LocalAvatars provides avatars, LocalSignatures provides signatures, LocalVotes provides Votes(proposals, if (storiesOn) who else null)) {
-    Box(Modifier.fillMaxSize().background(Black)) {
+    Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) {
+        awaitEachGesture { tapAt[0] = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position }
+    }) {
         Box(Modifier.fillMaxSize().hazeSource(rootHaze)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) {
@@ -233,7 +239,7 @@ fun App(sil: Sil, art: Art) {
                         art = art,
                         active = game == null && deck == null && !bloobPool && !ludoWatcher && logGame == null,
                         matches = matches,
-                        onOpen = { wipe = true; game = it },
+                        onOpen = { wipe = false; game = it },
                         onWho = { picking = true },
                         onHold = { deck = it },
                         onLog = { logGame = it },
@@ -265,11 +271,12 @@ fun App(sil: Sil, art: Art) {
             UpdateBand()
         }
 
-        if (room == "covers") CoversRoom(onBack = { room = null }, onGame = { game = it })
-        if (room == "shelf") ShelfRoom(onBack = { room = null }, onGame = { game = it }, onForReal = { forReal = true })
+        if (room == "covers") Grow(tapAt[0]) { CoversRoom(onBack = { room = null }, onGame = { game = it }) }
+        if (room == "shelf") Grow(tapAt[0]) { ShelfRoom(onBack = { room = null }, onGame = { game = it }, onForReal = { forReal = true }) }
         story?.let { id -> StoryViewer(STORIES.first { it.id == id }) { story = null } }
         deck?.let { k -> GameDeck(k, who, matches = matches, onOpen = { g -> deck = null; wipe = false; game = g }, onClose = { deck = null }) }
         game?.let { k ->
+            Grow(tapAt[0]) {
             GameDetail(
                 key = k,
                 who = who,
@@ -290,6 +297,7 @@ fun App(sil: Sil, art: Art) {
                 onHold = { game = null; wipe = false; deck = it },
                 onPlayLudo = { ludoPlay = true },
             ) { game = null }
+            }
         }
         if (ludoPlay) LudoHub(who, matchRepo, verified) { ludoPlay = false }
         if (about) AboutScreen(

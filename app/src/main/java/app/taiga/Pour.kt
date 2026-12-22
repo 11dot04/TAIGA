@@ -113,6 +113,7 @@ fun PourScreen(who: String?, verified: Boolean, art: Art, onBack: () -> Unit) {
     var snapUntil by remember { mutableLongStateOf(0L) }
 
     // my finger goes out to the others, a few times a second
+    val eased = remember { HashMap<String, Offset>() }
     LaunchedEffect(cloud) {
         if (!cloud) return@LaunchedEffect
         var wasOn = false
@@ -213,7 +214,10 @@ fun PourScreen(who: String?, verified: Boolean, art: Art, onBack: () -> Unit) {
             val nowMs = System.currentTimeMillis()
             for ((name, t) in others) {
                 if (!t.on || nowMs - t.at > 8000) continue
-                val c = Offset(t.x * size.width, t.y * size.height)
+                val to = Offset(t.x * size.width, t.y * size.height)
+                // updates come about three times a second, so ease between them
+                val c = eased[name]?.let { it + (to - it) * 0.2f } ?: to
+                eased[name] = c
                 drawCircle(inkOf(name), 46f, c, style = Stroke(3f))
                 drawCircle(inkOf(name), 6f, c)
             }
