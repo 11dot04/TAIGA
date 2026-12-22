@@ -761,7 +761,7 @@ fun BloobPoolScreen(
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF171715))
+                .background(Black)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -831,7 +831,7 @@ fun BloobPoolScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF171715))
+                    .background(Black)
                     .padding(14.dp),
             ) {
                 BasicText("BLOOB.IO DISPLAY NAMES", style = sans(700, 10.sp, Orange, tracking = 1.sp))

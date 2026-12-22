@@ -1,5 +1,6 @@
 package app.taiga
 
+import androidx.compose.foundation.border
 import android.graphics.Bitmap
 import android.graphics.Paint
 import androidx.activity.compose.BackHandler
@@ -130,7 +131,7 @@ fun SketchScreen(who: String?, verified: Boolean, onBack: () -> Unit) {
             )
             Spacer(Modifier.height(18.dp))
             Canvas(
-                Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF161614)).clipToBounds()
+                Modifier.fillMaxWidth().aspectRatio(1f).background(Black).border(1.dp, Paper.copy(alpha = 0.2f)).clipToBounds()
                     .pointerInput(verified, me) {
                         if (!verified) return@pointerInput
                         awaitEachGesture {

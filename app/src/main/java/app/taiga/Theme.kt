@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-val Black = Color(0xFF0E0E0E)
+val Black = Color(0xFF000000)
 val Paper = Color(0xFFF3F3EF)
 val Orange = Color(0xFFFF3D00)
 val Grey = Color(0xFF5C5C58)

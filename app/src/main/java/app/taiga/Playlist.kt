@@ -46,7 +46,7 @@ import kotlin.math.sin
  */
 
 private val Lav = Color(0xFFA897FF)
-private val Night = Color(0xFF05040B)
+private val Night = Color(0xFF000000)
 private const val PLAYLIST_URL = "https://open.spotify.com/playlist/04ofZMIhJJX1taWZIAPOaF"
 
 /** The Wrapped Party card, whole. It carries its own title, tagline and link, so nothing is laid over it. */
