@@ -35,11 +35,16 @@ private class Road(val points: List<Offset>, val major: Boolean)
 
 private fun load(dir: File, lat: Double, lon: Double): List<Road> {
     val file = File(dir, "streets_${lat}_$lon.json")
-    val cached = file.exists()
-    val text = if (cached) file.readText() else fetch(lat, lon)
-    val ways = JSONObject(text).getJSONArray("elements")
-    check(ways.length() > 0) { "no streets found there" }
-    if (!cached) file.writeText(text)
+    // a saved copy that no longer parses (or is empty) is thrown away and fetched again, so it can never stick
+    val saved = if (file.exists()) runCatching { JSONObject(file.readText()).getJSONArray("elements") }.getOrNull() else null
+    val ways = if (saved != null && saved.length() > 0) saved else {
+        file.delete()
+        val text = fetch(lat, lon)
+        val fresh = JSONObject(text).getJSONArray("elements")
+        check(fresh.length() > 0) { "no streets found there" }
+        file.writeText(text)
+        fresh
+    }
     val kx = 111_320.0 * cos(Math.toRadians(lat))
     return List(ways.length()) { i ->
         val w = ways.getJSONObject(i)
@@ -137,7 +142,7 @@ fun GroundScreen(onBack: () -> Unit) {
             val small = sans(700, 15.sp, Orange)
             fun Modifier.tap(action: () -> Unit) = pointerInput(action) { detectTapGestures { action() } }.padding(vertical = 12.dp)
             if (error != null) BasicText("Couldn’t draw it: $error. Tap to retry.", Modifier.tap { attempt++ }, style = small)
-            else if (roads == null) BasicText("Surveying… this can take half a minute.", Modifier.padding(vertical = 12.dp), style = small)
+            else if (roads == null) BasicText("Surveying… a busy server can take a minute or two.", Modifier.padding(vertical = 12.dp), style = small)
             BasicText(if (editing) "Cancel" else "Move the spot", Modifier.tap { editing = !editing; draft = spot }, style = small)
             if (editing) {
                 BasicText("Long-press the place in Google Maps, then paste its two numbers.", style = sans(500, 13.sp, Paper))
@@ -152,7 +157,7 @@ fun GroundScreen(onBack: () -> Unit) {
                 }, style = sans(900, 18.sp, if (ok) Orange else Paper.copy(alpha = 0.5f)))
             }
         }
-        BasicText("© OpenStreetMap contributors", Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(18.dp), style = sans(500, 11.sp, Paper.copy(alpha = 0.6f)))
+        BasicText("© OpenStreetMap contributors\nThe spot is sent to public map servers to fetch the streets.", Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(18.dp), style = sans(500, 11.sp, Paper.copy(alpha = 0.6f)))
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
     }
 }
