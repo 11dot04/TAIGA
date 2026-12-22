@@ -1,5 +1,6 @@
 package app.taiga
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
@@ -44,7 +45,7 @@ fun UpdateBand() {
     if (!updateBandShowing()) return
     val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    Row(Modifier.fillMaxWidth().background(Orange), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(Orange).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
         Column(
             Modifier.weight(1f)
                 .pointerInput(Unit) {

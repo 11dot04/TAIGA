@@ -251,7 +251,6 @@ fun App(sil: Sil, art: Art) {
                 if (tab != 0 || !updateBandShowing()) TabBottomBlur(tabHaze)
             }
             UpdateBand()
-            NavBar(tab) { tab = it }
         }
 
         if (room == "covers") CoversRoom(onBack = { room = null }, onGame = { game = it })
@@ -354,6 +353,9 @@ fun App(sil: Sil, art: Art) {
         // Home draws its own header, and the blur would smear its text
         if (!bloobPool && !flat && tab != 0) EdgeBlur(rootHaze)
         if (!flat) TopChromeRow()
+        if (!flat && !bloobPool && !ludoWatcher && logGame == null && !HandLive.open && !tour && news.isEmpty()) {
+            FloatingIndex(TABS, tab, lift = if (updateBandShowing()) 72.dp else 0.dp) { tab = it }
+        }
         RoomInviteStrip(who, verified, hidden = HandLive.open || ludoPlay || tour || news.isNotEmpty()) { id ->
             HandLive.target = id
             HandLive.open = true
@@ -377,28 +379,6 @@ fun App(sil: Sil, art: Art) {
         }
         AutoStatusIcons()
     }
-    }
-}
-
-@Composable
-private fun NavBar(selected: Int, onSelect: (Int) -> Unit) {
-    val pos by animateFloatAsState(selected.toFloat(), label = "nav")
-    Column(Modifier.fillMaxWidth().background(Black).navigationBarsPadding()) {
-        Canvas(Modifier.fillMaxWidth().height(2.dp)) {
-            drawRect(Paper.copy(alpha = 0.15f))
-            val w = size.width / TABS.size
-            drawRect(Orange, Offset(pos * w, 0f), Size(w, size.height))
-        }
-        Row(Modifier.fillMaxWidth().height(56.dp)) {
-            TABS.forEachIndexed { i, t ->
-                Box(
-                    Modifier.weight(1f).fillMaxSize().pointerInput(i) { detectTapGestures { onSelect(i) } },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(t, style = sans(if (i == selected) 700 else 500, 14.sp, if (i == selected) Paper else Paper.copy(alpha = 0.5f)))
-                }
-            }
-        }
     }
 }
 
