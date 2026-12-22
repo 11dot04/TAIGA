@@ -181,7 +181,7 @@ fun HomeScreen(
                         },
                 )
                 Row(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 18.dp, vertical = 22.dp)
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 22.dp, bottom = 96.dp)
                         .graphicsLayer { alpha = 1f - f() },
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -201,7 +201,7 @@ fun HomeScreen(
             DiceSection(onPitch)
             ForRealFeature(onForReal)
             Wall()
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(96.dp))
         }
 
         // 2. Header bar (fades in as the wordmark docks); tapping the docked wordmark scrolls to the top

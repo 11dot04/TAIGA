@@ -455,7 +455,7 @@ fun PlansScreen(
                     ) { BasicText("PITCH IT", style = sans(700, 11.sp, Black, tracking = 0.8.sp)) }
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(96.dp))
         }
     }
         StatusBarFade(scroll, "PLANS", active)
