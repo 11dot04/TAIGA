@@ -46,22 +46,22 @@ private val ROOMS = listOf(
 fun MuseumScreen(active: Boolean, onOpen: (String) -> Unit) {
     val haptic = LocalHapticFeedback.current
     val ctx = LocalContext.current
-    Column(Modifier.fillMaxSize().background(Black).statusBarsPadding().verticalScroll(rememberScrollState())) {
-        Poster(listOf("THE", "MUSEUM"), Paper, setOf(1))
+    Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding().verticalScroll(rememberScrollState())) {
+        Poster(listOf("THE", "MUSEUM"), Black, setOf(1))
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 26.dp), verticalAlignment = Alignment.Bottom) {
-            BasicText("EVERYTHING ELSE, IN ${ROOMS.size} ROOMS.", Modifier.weight(1f), style = sans(700, 15.sp, Paper, tracking = (-0.3).sp, line = 19.sp))
-            BasicText("TGA", style = sans(800, 15.sp, Paper, tracking = (-0.3).sp))
+            BasicText("EVERYTHING ELSE, IN ${ROOMS.size} ROOMS.", Modifier.weight(1f), style = sans(700, 15.sp, Black, tracking = (-0.3).sp, line = 19.sp))
+            BasicText("TGA", style = sans(800, 15.sp, Black, tracking = (-0.3).sp))
         }
         ROOMS.forEachIndexed { i, r ->
-            val bg = if (i % 3 == 2) Orange else Black
-            val ink: Color = if (bg == Orange) Black else Paper
+            val bg = when (i % 3) { 0 -> Paper; 1 -> Black; else -> Orange }
+            val ink: Color = if (bg == Paper || bg == Orange) Black else Paper
             Column(
                 Modifier.fillMaxWidth().background(bg)
                     .pointerInput(r.key) { detectTapGestures { haptic.performHapticFeedback(Hx.open); Fresh.mark(ctx, r.key); onOpen(r.key) } }
                     .padding(horizontal = 18.dp, vertical = 26.dp),
             ) {
-                if (bg == Black) {
-                    Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
+                if (bg == Paper) {
+                    Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
                     Spacer(Modifier.height(18.dp))
                 }
                 Row(verticalAlignment = Alignment.Top) {

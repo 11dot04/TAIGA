@@ -155,12 +155,12 @@ fun ForRealFeature(onOpen: () -> Unit) {
     val c2 = assetBitmap("pool/c2.jpg")
     val c3 = assetBitmap("pool/c3.jpg")
     Box(
-        Modifier.fillMaxWidth().background(Black)
+        Modifier.fillMaxWidth().background(Paper)
             .pointerInput(Unit) { detectTapGestures { haptic.performHapticFeedback(Hx.open); onOpen() } },
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 22.dp, bottom = 24.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf("TAIGA", "FOR REAL", "2026").forEach { BasicText(it, style = sans(600, 9.sp, Paper, tracking = 0.8.sp)) }
+                listOf("TAIGA", "FOR REAL", "2026").forEach { BasicText(it, style = sans(600, 9.sp, Black, tracking = 0.8.sp)) }
             }
             Spacer(Modifier.height(54.dp))
             BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -172,19 +172,19 @@ fun ForRealFeature(onOpen: () -> Unit) {
                         listOf(Seg.Txt("POOL"), Seg.Img(c3), Seg.Txt("FOR")),
                         listOf(Seg.Txt("REAL")),
                     ),
-                    availPx, Paper, caps = true,
+                    availPx, Black, caps = true,
                 )
             }
             Spacer(Modifier.height(60.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                BasicText("2.2", style = sans(300, 24.sp, Paper, tracking = (-0.5).sp))
+                BasicText("2.2", style = sans(300, 24.sp, Black, tracking = (-0.5).sp))
                 Spacer(Modifier.width(16.dp))
-                BasicText("The 23 October hangout", Modifier.weight(1f), style = sans(500, 24.sp, Paper, tracking = (-0.8).sp, line = 24.sp))
+                BasicText("The 23 October hangout", Modifier.weight(1f), style = sans(500, 24.sp, Black, tracking = (-0.8).sp, line = 24.sp))
             }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                BasicText("POOL ARYR 2–0 · COD ARYK 5–4 · WWE ARYR 1–0", Modifier.weight(1f), style = sans(600, 9.sp, Paper.copy(alpha = 0.6f), tracking = 0.6.sp, line = 12.sp))
-                ArrowLabel("OPEN", Dir.NE, sans(800, 11.sp, Paper, tracking = 0.8.sp), Paper, 22.dp, Modifier.padding(start = 12.dp))
+                BasicText("POOL ARYR 2–0 · COD ARYK 5–4 · WWE ARYR 1–0", Modifier.weight(1f), style = sans(600, 9.sp, Black.copy(alpha = 0.6f), tracking = 0.6.sp, line = 12.sp))
+                ArrowLabel("OPEN", Dir.NE, sans(800, 11.sp, Black, tracking = 0.8.sp), Black, 22.dp, Modifier.padding(start = 12.dp))
             }
         }
     }

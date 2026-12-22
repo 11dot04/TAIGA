@@ -311,26 +311,26 @@ object News {
 @Composable
 fun WhatsNewScreen(releases: List<NewsRelease>, onDone: () -> Unit) {
     BackHandler(onBack = onDone)
-    Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+    Box(Modifier.fillMaxSize().background(Paper).pointerInput(Unit) { detectTapGestures { } }) {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 28.dp, bottom = 120.dp)) {
-            BasicText("SINCE YOU LAST OPENED IT", style = sans(800, 11.sp, Paper.copy(alpha = 0.6f), tracking = 1.4.sp))
-            BasicText("What’s new", style = sans(900, 56.sp, Paper, tracking = (-2.6).sp, line = 54.sp))
+            BasicText("SINCE YOU LAST OPENED IT", style = sans(800, 11.sp, Black.copy(alpha = 0.6f), tracking = 1.4.sp))
+            BasicText("What’s new", style = sans(900, 56.sp, Black, tracking = (-2.6).sp, line = 54.sp))
             releases.forEach { r ->
                 Spacer(Modifier.height(30.dp))
-                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
                 Spacer(Modifier.height(12.dp))
-                BasicText("VERSION ${r.v}", style = sans(800, 11.sp, Paper, tracking = 1.4.sp))
+                BasicText("VERSION ${r.v}", style = sans(800, 11.sp, Black, tracking = 1.4.sp))
                 r.items.forEach {
                     Spacer(Modifier.height(10.dp))
                     Row {
                         Box(Modifier.padding(top = 7.dp).size(6.dp).clip(CircleShape).background(Orange))
                         Spacer(Modifier.width(10.dp))
-                        BasicText(it, Modifier.weight(1f), style = sans(500, 15.sp, Paper, line = 21.sp))
+                        BasicText(it, Modifier.weight(1f), style = sans(500, 15.sp, Black, line = 21.sp))
                     }
                 }
             }
         }
-        Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(18.dp).press("done") { onDone() }.background(Paper).padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(18.dp).press("done") { onDone() }.background(Black).padding(horizontal = 18.dp, vertical = 12.dp)) {
             BasicText("GOT IT", style = sans(900, 12.sp, Orange, tracking = 1.sp))
         }
     }

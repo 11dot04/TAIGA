@@ -40,7 +40,7 @@ fun FloatingIndex(tabs: List<String>, selected: Int, lift: Dp, haze: HazeState, 
                 .size((56 + 184 * p).dp, (56 + (items.size * 58 + 12) * p).dp)
                 .clip(shape)
                 .hazeBlur(input = HazeInput.Backdrop(haze), style = style)
-                .background(Black.copy(alpha = 0.88f))
+                .background(Black.copy(alpha = 0.6f))
                 .border(1.dp, Paper.copy(alpha = 0.3f), shape)
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
