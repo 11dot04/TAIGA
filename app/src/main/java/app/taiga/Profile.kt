@@ -90,11 +90,14 @@ import kotlin.random.Random
  */
 @Composable
 fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatch> = emptyList(), me: String? = null,
-    arrivedBySwipe: Boolean = false, arrival: Float = 0f, onSwipe: (Float) -> Unit = { }, onBack: () -> Unit,
+    arrivedBySwipe: Boolean = false, arrival: Float = 0f, onSwipe: (Float) -> Unit = { }, onThemes: () -> Unit = { }, onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val p0 = PROFILES.getValue(name)
     val votes = LocalVotes.current
+    val themes = LocalThemes.current
+    val personTheme = if (name == me) ThemeState.own else (themes[name] ?: defaultMemberTheme(name))
+    val personPalette = personTheme.resolvedPalette()
     val ctx0 = androidx.compose.ui.platform.LocalContext.current
     // the cabinet follows the data: built-in titles, plus any season the group has ended in the app
     val shelves = remember(name, matches, votes.proposals) {
@@ -172,7 +175,7 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
             },
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            Hero(name, p, art, from, g, arrival, { leave.value }) { kick }
+            Hero(name, p, art, from, g, personPalette, arrival, { leave.value }) { kick }
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val days = remember(name, matches) { daysOf(ctx, name, matches) }
             Cabinet(shelves)
@@ -184,12 +187,26 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
             Spacer(Modifier.height(110.dp).navigationBarsPadding())
         }
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
-        // only on your own profile; paper like the back pill, so it shows on the orange and on the black
-        if (me != null && me == name) {
-            Pill(
-                "YOUR LOOK", Paper, Black,
-                Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 18.dp),
-            ) { looking = true }
+        // On your own profile: Theme Studio + Look. On a friend's: try their theme live.
+        Row(
+            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (me != null && me == name) {
+                Pill("THEME", Black, Paper, Modifier.border(1.dp, Paper.copy(alpha = 0.45f), androidx.compose.foundation.shape.RoundedCornerShape(50))) { onThemes() }
+                Pill("YOUR LOOK", Paper, Black) { looking = true }
+            } else {
+                val previewing = ThemeState.preview?.first == name
+                Pill(
+                    if (previewing) "EXIT LOOK" else "WEAR ${personTheme.resolvedPreset().label}",
+                    if (previewing) personPalette.accent else Paper,
+                    if (previewing) personPalette.onAccent else Black,
+                ) {
+                    if (previewing) ThemeState.clearPreview()
+                    else ThemeState.startPreview(name, personTheme)
+                }
+            }
         }
         if (looking) LookSheet(name, LocalAvatars.current[name]) { looking = false }
     }
@@ -201,9 +218,6 @@ private val FULL = mapOf(
     "NIKK" to ("Nikhil" to "Kumar"),
     "AYUR" to ("Ayush" to "Raj"),
 )
-
-/** One stock for every portrait: orange, with black halftone dots. */
-private val Stock = Orange
 
 private const val NAME_SP = 88f
 
@@ -241,8 +255,11 @@ private fun cloudY(n: Float) = (n - 0.5f) * 2f * 135f - 30f
 @Composable
 private fun Hero(
     name: String, p: Profile, art: Art, from: Offset, g: HeroGeo,
+    personPalette: TaigaPalette,
     arrival: Float = 0f, leave: () -> Float = { 0f }, kick: () -> Float = { 0f },
 ) {
+    val heroBg = personPalette.accent
+    val heroInk = personPalette.onAccent
     // A person who has uploaded a photo gets their own look; everyone else keeps the stock portrait.
     // Halftone feeds the same dot animation; every other look is a finished picture that fades in.
     val av = LocalAvatars.current[name]
@@ -278,7 +295,7 @@ private fun Hero(
     }
 
     BoxWithConstraints(
-        Modifier.fillMaxWidth().height(with(density) { g.heroH.toDp() }).background(Stock).pointerInput(name) {
+        Modifier.fillMaxWidth().height(with(density) { g.heroH.toDp() }).background(heroBg).pointerInput(name) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 finger = down.position
@@ -375,8 +392,19 @@ private fun Hero(
             }
         }
 
-        // The sheet: halftone screen and paper grain across the whole orange
-        GrainField(Modifier.fillMaxSize(), seed = name.hashCode(), ink = Black)
+        // The sheet: halftone screen and paper grain across the whole hero, plus crisp Swiss dots
+        GrainField(Modifier.fillMaxSize(), seed = name.hashCode(), ink = heroInk, strength = ThemeState.textureStrength)
+        DotMatrixField(
+            Modifier.fillMaxSize(),
+            color = heroInk,
+            alpha = 0.14f,
+            spacing = 24.dp,
+            dotRadius = 1.3.dp,
+            withCross = true,
+            crossAt = Offset(0.84f, 0.24f),
+            crossColor = heroInk.copy(alpha = 0.5f),
+            touchPoint = { finger },
+        )
 
         // The portrait: a finished look fades in; the stock dots (or halftone dots) assemble
         if (look != null) Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
@@ -423,8 +451,8 @@ private fun Hero(
                         val kk = kick()
                         val cx = cloudX(noise[i * 4], kk) * lv * k
                         val cy = cloudY(noise[i * 4 + 1]) * lv * k
-                        drawCircle(Black.copy(alpha = (0.2f + 0.8f * e) * (1f - 0.25f * lv)), r * (1f - 0.3f * lv), Offset(x + cx, y + cy))
-                    } else drawCircle(Black.copy(alpha = if (arrival != 0f) 0.75f + 0.25f * e else 0.2f + 0.8f * e), r, Offset(x, y))
+                        drawCircle(heroInk.copy(alpha = (0.2f + 0.8f * e) * (1f - 0.25f * lv)), r * (1f - 0.3f * lv), Offset(x + cx, y + cy))
+                    } else drawCircle(heroInk.copy(alpha = if (arrival != 0f) 0.75f + 0.25f * e else 0.2f + 0.8f * e), r, Offset(x, y))
                 }
             }
         }
@@ -435,17 +463,17 @@ private fun Hero(
             verticalAlignment = Alignment.Top,
         ) {
             Column(horizontalAlignment = Alignment.End) {
-                BasicText(name, style = sans(800, 12.sp, Black, tracking = 0.4.sp))
-                BasicText(p.title, style = sans(300, 12.sp, Black, tracking = 0.2.sp))
+                BasicText(name, style = sans(800, 12.sp, heroInk, tracking = 0.4.sp))
+                BasicText(p.title, style = sans(300, 12.sp, heroInk, tracking = 0.2.sp))
             }
             Spacer(Modifier.width(10.dp))
-            ArrowsMark(30.dp, Black)
+            ArrowsMark(30.dp, heroInk)
         }
 
         // The full name, tight, below the portrait, very slightly worn
         val (first, last) = FULL.getValue(name)
         TightStack(
-            listOf(first, last), NAME_SP.sp, Black,
+            listOf(first, last), NAME_SP.sp, heroInk,
             Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 18.dp, bottom = with(density) { g.bottomReserve.toDp() }),
             weights = listOf(800), tracking = -0.045f, pitch = 0.82f, distress = 0.6f, seed = name.hashCode(),
         )

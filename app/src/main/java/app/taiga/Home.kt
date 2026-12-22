@@ -434,6 +434,8 @@ private fun Highlights(seen: Set<String>, onStory: (String) -> Unit) {
             BasicText("LIGHTS", style = sans(800, 22.sp, Paper, tracking = (-0.4).sp))
             Spacer(Modifier.width(12.dp))
             CurvedArrow(34.dp)
+            Spacer(Modifier.weight(1f))
+            RegCross(14.dp, Orange, active = true)
         }
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {

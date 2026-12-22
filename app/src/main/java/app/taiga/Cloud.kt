@@ -287,6 +287,39 @@ object Cloud {
             .addOnCompleteListener { onDone(if (it.isSuccessful) null else (it.exception?.message ?: "unknown")) }
     }
 
+    // ---- themes: each person's Swiss palette and grid preferences ----
+
+    fun themeFrom(d: Map<String, Any?>): ThemeChoice = ThemeChoice(
+        preset = d["preset"] as? String ?: ThemePreset.TAIGA.id,
+        accent = (d["accent"] as? Number)?.toInt(),
+        polarity = d["polarity"] as? String ?: ThemePolarity.SPLIT.id,
+        texture = d["texture"] as? String ?: TextureLevel.PRINT.id,
+        gridMarks = d["gridMarks"] as? Boolean ?: true,
+        reducedMotion = d["reducedMotion"] as? Boolean ?: false,
+        at = (d["at"] as? Number)?.toLong() ?: 0L,
+    )
+
+    fun listenThemes(onChange: (Map<String, ThemeChoice>) -> Unit): () -> Unit {
+        val r = db.collection("themes").addSnapshotListener { s, _ ->
+            if (s != null) onChange(s.documents.mapNotNull { d -> d.data?.let { d.id to themeFrom(it) } }.toMap())
+        }
+        return { r.remove() }
+    }
+
+    fun setTheme(name: String, choice: ThemeChoice, onDone: (String?) -> Unit = {}) {
+        val doc = mutableMapOf<String, Any>(
+            "preset" to choice.preset,
+            "polarity" to choice.polarity,
+            "texture" to choice.texture,
+            "gridMarks" to choice.gridMarks,
+            "reducedMotion" to choice.reducedMotion,
+            "at" to System.currentTimeMillis(),
+        )
+        if (choice.accent != null) doc["accent"] = choice.accent
+        db.collection("themes").document(name).set(doc)
+            .addOnCompleteListener { onDone(if (it.isSuccessful) null else (it.exception?.message ?: "unknown")) }
+    }
+
     /** Where each of us has a finger on the Pour, as a fraction of the screen. */
     fun listenTouch(onChange: (Map<String, Touch>) -> Unit): () -> Unit {
         val r = db.collection("touch").addSnapshotListener { s, _ ->

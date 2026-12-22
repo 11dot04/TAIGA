@@ -146,6 +146,19 @@ fun App(sil: Sil, art: Art) {
     var ground by remember { mutableStateOf(false) }
     var walkie by remember { mutableStateOf(false) }
     var vinyl by remember { mutableStateOf(false) }
+    var themesOpen by remember { mutableStateOf(false) }
+    var themes by remember { mutableStateOf<Map<String, ThemeChoice>>(emptyMap()) }
+    LaunchedEffect(Unit) { ThemeState.load(ctx) }
+    DisposableEffect(verified) {
+        val stop = if (verified) Cloud.listenThemes { docs ->
+            themes = docs
+            val mine = who?.let { docs[it] }
+            if (mine != null && mine.at > ThemeState.own.at) {
+                ThemeState.applyOwn(ctx, mine, flash = false)
+            }
+        } else null
+        onDispose { stop?.invoke() }
+    }
     LaunchedEffect(Opened.target) {
         val t = Opened.target ?: return@LaunchedEffect
         when (t) {
@@ -206,7 +219,7 @@ fun App(sil: Sil, art: Art) {
     val rootHaze = rememberHazeState()
     BackSlots.root = androidx.compose.ui.platform.LocalView.current
     val tabHaze = rememberHazeState()
-    CompositionLocalProvider(LocalArt provides art, LocalAvatars provides avatars, LocalSignatures provides signatures, LocalVotes provides Votes(proposals, if (storiesOn) who else null)) {
+    CompositionLocalProvider(LocalArt provides art, LocalAvatars provides avatars, LocalSignatures provides signatures, LocalThemes provides themes, LocalVotes provides Votes(proposals, if (storiesOn) who else null)) {
     Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) {
         awaitEachGesture { tapAt[0] = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position }
     }) {
@@ -261,7 +274,7 @@ fun App(sil: Sil, art: Art) {
                     )
                     2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null }, onSketch = { sketch = true }, onTickets = { tickets = true })
                     3 -> MuseumScreen(
-                        active = room == null && game == null && !forReal && !about && !playlist && !chain && !h2h && !pour && !walkie && !vinyl,
+                        active = room == null && game == null && !forReal && !about && !playlist && !chain && !h2h && !pour && !walkie && !vinyl && !themesOpen,
                         onOpen = { k ->
                             when (k) {
                                 "h2h" -> h2h = true
@@ -272,6 +285,7 @@ fun App(sil: Sil, art: Art) {
                                 "pour" -> pour = true
                                 "walkie" -> walkie = true
                                 "vinyl" -> vinyl = true
+                                "themes" -> themesOpen = true
                                 else -> room = k
                             }
                         },
@@ -357,6 +371,7 @@ fun App(sil: Sil, art: Art) {
                         swiped = true
                         profile = next
                     },
+                    onThemes = { themesOpen = true },
                 ) { profile = null; swiped = false; kickIn = 0f }
             }
         }
@@ -364,6 +379,7 @@ fun App(sil: Sil, art: Art) {
         if (sketch) SketchScreen(who, verified) { sketch = false }
         if (walkie) WalkieScreen(who, verified) { walkie = false }
         if (vinyl) NowPlayingScreen(who, verified) { vinyl = false }
+        if (themesOpen) ThemeStudioScreen(who, verified) { themesOpen = false }
         if (tour) TourScreen { tour = false }
         else if (news.isNotEmpty()) WhatsNewScreen(news) { news = emptyList() }
         if (picking) WhoDialog(
@@ -386,7 +402,7 @@ fun App(sil: Sil, art: Art) {
         // the web view in the pool screen cannot be blurred, and its controls reach the edges
         // full-screen play and drawing screens are flat: no edge blur and no page title laid over them
         val flat = ground || HandLive.open || pour || sketch || tickets || about || playlist || chain || h2h ||
-            forReal || profile != null || game != null || room != null || story != null || deck != null || ludoPlay || walkie || vinyl
+            forReal || profile != null || game != null || room != null || story != null || deck != null || ludoPlay || walkie || vinyl || themesOpen
         // Home draws its own header, and the blur would smear its text
         if (!bloobPool && !flat && tab != 0) EdgeBlur(rootHaze)
         if (!flat) TopChromeRow()
@@ -415,6 +431,10 @@ fun App(sil: Sil, art: Art) {
                 }
             }
         }
+        PreviewBanner(onKeep = { chosen ->
+            if (verified && who != null) Cloud.setTheme(who!!, chosen)
+        })
+        RegistrationPlateOverlay()
         AutoStatusIcons()
     }
     }

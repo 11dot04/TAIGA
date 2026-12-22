@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.sp
  * this quiet, which is why it only lives here.
  */
 
-private val HAIR = Black.copy(alpha = 0.2f)
+private val HAIR get() = Black.copy(alpha = 0.2f)
 
 @Composable
 private fun Tiny(text: String, modifier: Modifier = Modifier, strong: Boolean = false) {
