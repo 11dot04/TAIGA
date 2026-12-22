@@ -1,5 +1,6 @@
 package app.taiga
 
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.ScrollableDefaults
@@ -106,7 +107,11 @@ fun HomeScreen(
         val hPx = with(density) { maxH.toPx() }
         val k = wPx / Sil.W
         val wmH = Sil.H * k
-        val footerPx = with(density) { 96.dp.toPx() }
+        // the footer clears the floating index, and the wordmark rises with it. With the update band up,
+        // the band already covers the system bar.
+        val navPx = if (updateBandShowing()) 0 else WindowInsets.navigationBars.getBottom(density)
+        val footerBottom = with(density) { navPx.toDp() } + 80.dp
+        val footerPx = with(density) { (footerBottom + 74.dp).toPx() }
         val topInset = WindowInsets.statusBars.getTop(density).toFloat()
         val dockY = topInset + with(density) { 6.dp.toPx() }
         val wm0 = hPx - footerPx - wmH          // wordmark top at rest
@@ -181,7 +186,7 @@ fun HomeScreen(
                         },
                 )
                 Row(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 22.dp, bottom = 96.dp)
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 22.dp, bottom = footerBottom)
                         .graphicsLayer { alpha = 1f - f() },
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
