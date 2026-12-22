@@ -62,26 +62,49 @@ private fun parseSpot(s: String): Pair<Double, Double>? {
     return if (n.size == 2 && n[0] in -85.0..85.0 && n[1] in -180.0..180.0) n[0] to n[1] else null
 }
 
-/** A busy server answers with a web page instead of data, so check before reading it, and try another. */
-private fun fetch(lat: Double, lon: Double): String {
-    val q = URLEncoder.encode("[out:json][timeout:25];way[highway](around:800,$lat,$lon);out geom;", "UTF-8")
-    var why = "no connection"
-    for (server in listOf("https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter")) {
-        try {
-            val c = URL("$server?data=$q").openConnection() as HttpURLConnection
-            c.setRequestProperty("User-Agent", "TAIGA-companion/1.0 (https://github.com/11dot04/TAIGA)")
-            c.setRequestProperty("Referer", "https://github.com/11dot04/TAIGA")
-            c.connectTimeout = 15000; c.readTimeout = 40000
-            if (c.responseCode == 200) {
-                val body = c.inputStream.bufferedReader().use { it.readText() }
-                if (body.trimStart().startsWith("{")) return body
+private val OVERPASS = listOf(
+    "https://overpass.private.coffee/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+)
+
+/** Streets a person or a vehicle uses. Footpaths, steps and the like only make the answer large enough for a public server to refuse. */
+private fun roadQuery(lat: Double, lon: Double) =
+    "[out:json][timeout:25];way[highway][highway!~\"^(footway|path|steps|cycleway|bridleway|corridor|track|proposed|construction)$\"](around:800,$lat,$lon);out geom;"
+
+/**
+ * A busy server answers with a web page or an error code instead of data, so check before reading it, and try another.
+ * A rate limit (429, 503) is quick to answer, so it gets one more go after a short pause. The message names what each
+ * server said, so a failure can be reported and understood instead of guessed at.
+ */
+private fun fetch(lat: Double, lon: Double, servers: List<String> = OVERPASS, pauseMs: Long = 2000): String {
+    val q = URLEncoder.encode(roadQuery(lat, lon), "UTF-8")
+    val said = ArrayList<String>()
+    for (server in servers) {
+        val host = URL(server).host.removePrefix("overpass.").removePrefix("overpass-")
+        for (attempt in 0..1) {
+            try {
+                val c = URL("$server?data=$q").openConnection() as HttpURLConnection
+                c.setRequestProperty("User-Agent", "TAIGA-companion/1.0 (https://github.com/11dot04/TAIGA)")
+                c.setRequestProperty("Referer", "https://github.com/11dot04/TAIGA")
+                c.connectTimeout = 15000; c.readTimeout = 30000
+                val code = c.responseCode
+                if (code == 200) {
+                    val body = c.inputStream.bufferedReader().use { it.readText() }
+                    if (body.trimStart().startsWith("{")) return body
+                    said += "$host sent a web page"
+                    break
+                }
+                said += "$host $code"
+                if ((code == 429 || code == 503) && attempt == 0) { Thread.sleep(pauseMs); continue }
+                break
+            } catch (e: java.io.IOException) {
+                said += "$host no answer"
+                break
             }
-            why = "the map servers are busy, give it a minute"
-        } catch (e: java.io.IOException) {
-            why = "no answer from the map servers"
         }
     }
-    error(why)
+    error("the map servers are busy (${said.joinToString(", ")}), give it a minute")
 }
 
 /** Our ground: the streets draw themselves outward from the meeting spot. Pinch, drag and twist. */
