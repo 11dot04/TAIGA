@@ -1,5 +1,15 @@
 package app.taiga
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
@@ -161,9 +171,39 @@ private fun UpText(text: String, style: TextStyle, modifier: Modifier = Modifier
  */
 @Composable
 fun PastSeasonsScreen(game: String, past: List<GameSeason>, onOpen: (Int) -> Unit, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
+    var picked by remember { mutableStateOf<GameSeason?>(null) }
+    var shown by remember { mutableStateOf<GameSeason?>(null) }
+    BackHandler { if (picked != null) picked = null else onBack() }
+    val p by animateFloatAsState(if (picked != null) 1f else 0f, spring(dampingRatio = 0.82f, stiffness = 260f), label = "rail")
     val big = sans(900, 62.sp, Black, tracking = (-2.6).sp, line = 56.sp)
-    Box(Modifier.fillMaxSize().background(Acid).pointerInput(Unit) { detectTapGestures { } }) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+        val full = maxWidth
+        // the record underneath, uncovered as the card slides into a rail
+        shown?.let { s ->
+            Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = 90.dp, end = 18.dp, top = 24.dp)) {
+                BasicText(seasonNumber(s.n), style = sans(900, 150.sp, Orange, tracking = (-8).sp), softWrap = false)
+                BasicText("${s.days.size} sessions", style = sans(500, 16.sp, Paper))
+                Spacer(Modifier.height(28.dp))
+                ORDER.map { n -> n to s.days.sumOf { m -> if (m.order.isNotEmpty()) ludoPointsForOrder(m.order)[n] ?: 0 else m.scores[n] ?: 0 } }
+                    .sortedByDescending { it.second }
+                    .forEachIndexed { i, (n, score) ->
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.25f)))
+                        Row(
+                            Modifier.fillMaxWidth().graphicsLayer {
+                                val t = (p * 2f - 0.6f - i * 0.15f).coerceIn(0f, 1f)
+                                alpha = t; translationY = (1f - t) * 30.dp.toPx()
+                            }.padding(vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            BasicText(n, style = sans(if (i == 0) 900 else 300, 30.sp, if (i == 0) Orange else Paper))
+                            BasicText("$score", style = sans(800, 30.sp, Paper))
+                        }
+                    }
+                BasicText("Full record", Modifier.pointerInput(s.n) { detectTapGestures { onOpen(s.n) } }.padding(vertical = 18.dp), style = sans(800, 16.sp, Orange))
+            }
+        }
+        Box(Modifier.width(full - (full - 72.dp) * p.coerceIn(0f, 1f)).fillMaxHeight().clipToBounds().background(Orange)) {
+        Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(full).fillMaxHeight().graphicsLayer { alpha = (1f - p * 2f).coerceIn(0f, 1f) }) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 18.dp, vertical = 22.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top,
@@ -182,7 +222,7 @@ fun PastSeasonsScreen(game: String, past: List<GameSeason>, onOpen: (Int) -> Uni
         ) {
             past.forEach { s ->
                 Row(
-                    Modifier.pointerInput(s.n) { detectTapGestures { onOpen(s.n) } },
+                    Modifier.pointerInput(s.n) { detectTapGestures { if (picked == null) { picked = s; shown = s } } },
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom,
                 ) {
                     UpText("SEASON ${seasonNumber(s.n)}", big)
@@ -190,6 +230,13 @@ fun PastSeasonsScreen(game: String, past: List<GameSeason>, onOpen: (Int) -> Uni
                 }
             }
         }
-        BackPill(onBack, Modifier.align(Alignment.BottomStart))
+        }
+            shown?.let { s ->
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = p.coerceIn(0f, 1f) }, contentAlignment = Alignment.Center) {
+                    SidewaysText("SEASON ${seasonNumber(s.n)}", sans(900, 40.sp, Black, tracking = (-1.4).sp))
+                }
+            }
+        }
+        BackPill({ if (picked != null) picked = null else onBack() }, Modifier.align(Alignment.BottomStart))
     }
 }

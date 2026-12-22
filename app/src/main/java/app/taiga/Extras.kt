@@ -58,20 +58,6 @@ fun Contours(seed: Int, modifier: Modifier = Modifier) {
     })
 }
 
-/** Tall poster Devanagari in the phone's own face, stretched, with a slanted paper headline bar. */
-@Composable
-fun TallHindi(word: String, ink: Color, size: TextUnit, modifier: Modifier = Modifier) {
-    Box(modifier.drawWithCache {
-        onDrawWithContent {
-            drawContent()
-            val y = this.size.height * 0.3f
-            drawLine(Paper, Offset(0f, y + 4.dp.toPx()), Offset(this.size.width, y - 4.dp.toPx()), 5.dp.toPx())
-        }
-    }.padding(vertical = 14.dp)) {
-        BasicText(word, Modifier.graphicsLayer { scaleY = 1.7f }, style = TextStyle(color = ink, fontSize = size, fontWeight = FontWeight.Black), softWrap = false)
-    }
-}
-
 /** A page that grows out of the spot that was tapped. */
 @Composable
 fun Grow(from: Offset, content: @Composable () -> Unit) {

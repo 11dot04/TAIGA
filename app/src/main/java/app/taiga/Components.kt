@@ -1,5 +1,6 @@
 package app.taiga
 
+import androidx.compose.foundation.border
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.composed
 import androidx.compose.foundation.layout.BoxScope
@@ -60,40 +61,21 @@ import androidx.compose.ui.unit.sp
 fun BackPill(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val haptic = LocalHapticFeedback.current
     var down by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (down) 0.95f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "back")
-    val spot = remember { arrayOfNulls<android.graphics.Rect>(1) }
-    val onLight by rememberLightAround { spot[0] }
-    val fill by animateColorAsState(if (down) Orange else if (onLight) Black else Paper, label = "backFill")
-    val ink by animateColorAsState(if (!down && onLight) Paper else Black, label = "backInk")
-    Box(modifier.navigationBarsPadding().padding(start = 18.dp, bottom = 18.dp)) {
-        Row(
+    val sc by animateFloatAsState(if (down) 0.9f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "back")
+    Box(modifier.navigationBarsPadding().padding(start = 18.dp, bottom = 16.dp)) {
+        Box(
             Modifier
-                .onGloballyPositioned {
-                    val r = it.boundsInWindow()
-                    spot[0] = android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
-                }
-                .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = TransformOrigin(0f, 0.5f) }
-                .clip(RoundedCornerShape(50))
-                .background(fill)
+                .graphicsLayer { scaleX = sc; scaleY = sc; shape = RoundedCornerShape(50); clip = true }
+                .background(if (down) Orange else Black.copy(alpha = 0.7f))
+                .border(1.dp, Paper.copy(alpha = 0.3f), RoundedCornerShape(50))
                 .pointerInput(Unit) {
                     detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) {
                         haptic.performHapticFeedback(Hx.tick)
                         onBack()
                     }
                 }
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Arrow(Dir.W, 26.dp, ink)
-            Spacer(Modifier.width(6.dp))
-            BasicText(
-                "BACK",
-                style = sans(800, 12.sp, ink, tracking = 1.6.sp).copy(
-                    lineHeight = 12.sp,
-                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
-                ),
-            )
-        }
+                .padding(15.dp),
+        ) { Arrow(Dir.W, 26.dp, Paper) }
     }
 }
 

@@ -1,5 +1,6 @@
 package app.taiga
 
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.ScrollScope
@@ -169,7 +170,11 @@ fun HomeScreen(
         // 1. The scrolling content
         Column(Modifier.fillMaxSize().verticalScroll(scroll, flingBehavior = dockFling)) {
             Box(Modifier.fillMaxWidth().height(maxH)) {
-                Contours(2017, Modifier.fillMaxWidth().height(maxH * 0.6f).graphicsLayer { translationY = scroll.value * 0.4f; alpha = 1f - f() })
+                Contours(2017, Modifier.fillMaxWidth().height(maxH).graphicsLayer { translationY = scroll.value * 0.4f; alpha = 1f - f() }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0.4f to androidx.compose.ui.graphics.Color.Transparent, 0.85f to Black))
+                    })
                 Box(
                     Modifier
                         .offset { IntOffset(0, wm0.toInt()) }

@@ -358,7 +358,6 @@ fun MatchdayScreen(
                     )
                     Spacer(Modifier.height(24.dp))
                 }
-                if (winners.isNotEmpty()) TallHindi("विजेता", Orange, 64.sp, Modifier.padding(vertical = 12.dp))
                 MatchDetail(m, m.game, if (past) null else repo, onEdit, if (past) null else stories, storyStatus, onStory)
                 if (m.date.isNotBlank()) SkyThatNight(m.date)
                 if (season != null) SeasonBreak(m, season, votes)
