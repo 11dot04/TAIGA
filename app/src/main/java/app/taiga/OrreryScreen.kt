@@ -113,6 +113,11 @@ fun OrreryScreen(startMillis: Long, onDismiss: () -> Unit) {
                 )
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    BasicText("Next new moon", style = sans(800, 18.sp, ink), modifier = Modifier.clickable { running = false; t = Heavens.nextPhase(t, 0.0) })
+                    BasicText("Next full moon", style = sans(800, 18.sp, ink), modifier = Modifier.clickable { running = false; t = Heavens.nextPhase(t, 180.0) })
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                     BasicText(if (running) "Stop" else "Run", style = sans(800, 18.sp, accent), modifier = Modifier.clickable { running = !running })
                     BasicText("That night", style = sans(800, 18.sp, ink), modifier = Modifier.clickable { running = false; t = startMillis })
                     BasicText("Close", style = sans(800, 18.sp, ink.copy(alpha = 0.7f)), modifier = Modifier.clickable(onClick = onDismiss))

@@ -168,7 +168,25 @@ object Heavens {
         return SkyAt(out, stars, moonPhase(utcMillis), sunAlt)
     }
 
-        /** Looking down on the ecliptic from the north: Earth and the planets as seen from the Sun, plus the Moon's longitude around Earth. */
+        /**
+     * The next moment after [fromMillis] when the Moon is [elongation] degrees ahead of the Sun
+     * (0 new, 90 first quarter, 180 full, 270 last quarter). Found by stepping six hours, then bisecting to a minute.
+     */
+    fun nextPhase(fromMillis: Long, elongation: Double): Long {
+        fun gap(t: Long) = rev(moonPhase(t).elongation - elongation)   // 0 just after the moment, climbing to 360
+        val step = 6 * 3_600_000L
+        var a = fromMillis
+        var b = a + step
+        // The gap drops from near 360 to near 0 when the moment passes.
+        while (!(gap(a) > 180.0 && gap(b) < 180.0)) { a = b; b += step }
+        while (b - a > 60_000L) {
+            val m = (a + b) / 2
+            if (gap(m) > 180.0) a = m else b = m
+        }
+        return b
+    }
+
+    /** Looking down on the ecliptic from the north: Earth and the planets as seen from the Sun, plus the Moon's longitude around Earth. */
     fun system(utcMillis: Long): Orrery {
         val d = jd(utcMillis) - 2451543.5
         val sun = orbit(sunEl(d))
