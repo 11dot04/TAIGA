@@ -38,6 +38,11 @@ data class SkyAt(
     val sunAlt: Double,
 )
 
+/** A world seen from above: heliocentric ecliptic longitude in degrees and distance from the Sun in AU. */
+data class Orb(val name: String, val lon: Double, val au: Double)
+
+data class Orrery(val worlds: List<Orb>, val moonLon: Double)
+
 object Heavens {
     private const val D = PI / 180.0
     private fun rev(x: Double): Double { val r = x % 360.0; return if (r < 0) r + 360.0 else r }
@@ -161,6 +166,17 @@ object Heavens {
         }
         val sunAlt = out.getValue(Body.SUN).alt
         return SkyAt(out, stars, moonPhase(utcMillis), sunAlt)
+    }
+
+        /** Looking down on the ecliptic from the north: Earth and the planets as seen from the Sun, plus the Moon's longitude around Earth. */
+    fun system(utcMillis: Long): Orrery {
+        val d = jd(utcMillis) - 2451543.5
+        val sun = orbit(sunEl(d))
+        val worlds = ArrayList<Orb>(6)
+        for (b in listOf(Body.MERCURY, Body.VENUS)) orbit(planetEl(b, d)).let { worlds.add(Orb(b.label, rev(it.lon), it.r)) }
+        worlds.add(Orb("Earth", rev(sun.lon + 180.0), sun.r))
+        for (b in listOf(Body.MARS, Body.JUPITER, Body.SATURN)) orbit(planetEl(b, d)).let { worlds.add(Orb(b.label, rev(it.lon), it.r)) }
+        return Orrery(worlds, rev(moonGeo(d).lon))
     }
 
     /** Equatorial positions without the observer, for tests: RA and Dec in degrees, geocentric. */
