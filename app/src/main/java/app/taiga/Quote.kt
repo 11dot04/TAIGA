@@ -30,9 +30,14 @@ fun PullQuote(q: Quote, ink: Color, rule: Color = ink, size: Int = 32, modifier:
         Spacer(Modifier.fillMaxWidth().height(2.dp).background(rule))
         Spacer(Modifier.height(24.dp))
         Box(Modifier.fillMaxWidth()) {
+            val starColor = if (rule == Orange || ink == Orange) ink else Orange
             val text = buildAnnotatedString {
                 parts.forEach { (t, bold) ->
-                    withStyle(SpanStyle(fontWeight = FontWeight(if (bold) 800 else 300))) { append(t) }
+                    val w = FontWeight(if (bold) 800 else 300)
+                    t.forEach { ch ->
+                        if (ch == '*') withStyle(SpanStyle(fontWeight = w, color = starColor)) { append(ch) }
+                        else withStyle(SpanStyle(fontWeight = w)) { append(ch) }
+                    }
                 }
             }
             BasicText(text, style = sans(300, size.sp, ink, tracking = (-0.03f * size).sp, line = (size * 0.94f).sp))

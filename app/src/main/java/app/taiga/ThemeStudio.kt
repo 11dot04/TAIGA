@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -210,10 +211,7 @@ fun ThemeStudioScreen(
                                 BasicText("0${idx + 1}", Modifier.align(Alignment.BottomStart), style = sansNum(800, 11.sp, onAcc))
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    FriendMark(name, 8.dp, p.accent)
-                                    BasicText(name, style = sans(800, 13.sp, tileFg, tracking = (-0.4).sp), maxLines = 1)
-                                }
+                                BasicText(name, style = sans(800, 13.sp, tileFg, tracking = (-0.4).sp), maxLines = 1)
                                 BasicText(choice.resolvedPreset().label, style = geo(600, 8.sp, tileFg.copy(alpha = 0.65f), tracking = 0.7.sp), maxLines = 1)
                                 BasicText(choice.resolvedPolarity().label, style = geo(600, 8.sp, tileFg.copy(alpha = 0.45f), tracking = 0.7.sp), maxLines = 1)
                             }
@@ -452,14 +450,44 @@ fun ThemeStudioScreen(
             SectionHeader("05", "HOME BACKGROUND", "Behind the silhouettes on the opening screen", fg)
             ToggleTile(
                 title = "HOME WIDGETS",
-                sub = if (active.homeWidgets) "FROSTED WEATHER + AUDIO OVER BACKGROUND" else "CLEAN HERO · NO WIDGETS",
+                sub = if (active.homeWidgets) "FROSTED GLASS · LONG-PRESS ON HOME TO EDIT" else "CLEAN HERO · NO WIDGETS",
                 on = active.homeWidgets,
                 bg = bg,
                 fg = fg,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 8.dp),
             ) {
                 haptic.performHapticFeedback(Hx.tick)
                 commit(ThemeState.own.copy(homeWidgets = !ThemeState.own.homeWidgets), flash = false)
+            }
+            if (active.homeWidgets) {
+                LaunchedEffect(Unit) { HomeWidgetState.load(ctx) }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    HomeWidgetState.items.forEach { w ->
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(34.dp)
+                                .background(if (w.enabled) fg else bg)
+                                .border(1.dp, if (w.enabled) fg else hair)
+                                .pointerInput(w.id) {
+                                    detectTapGestures {
+                                        haptic.performHapticFeedback(Hx.tick)
+                                        HomeWidgetState.toggle(ctx, w.id)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            BasicText(
+                                w.id.label,
+                                style = geo(700, 8.5.sp, if (w.enabled) bg else fg.copy(alpha = 0.72f), tracking = 0.6.sp),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).border(1.dp, hair)) {
                 HomeBg.entries.forEachIndexed { i, opt ->

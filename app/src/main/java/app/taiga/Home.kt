@@ -198,11 +198,13 @@ fun HomeScreen(
                         places = places,
                         nowPlaying = nowPlaying,
                         walkie = walkie,
+                        statuses = statuses,
+                        visible = selected == null,
                         onWalkie = onWalkie,
                         onVinyl = onVinyl,
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(start = 18.dp, end = 18.dp, bottom = widgetBottom)
+                            .fillMaxSize()
+                            .padding(bottom = widgetBottom)
                             .graphicsLayer { alpha = 1f - f() },
                     )
                 }
@@ -249,7 +251,7 @@ fun HomeScreen(
                 onVinyl = onVinyl,
             )
             Highlights(seen, onStory)
-            PlayBanner(Modifier.padding(horizontal = 18.dp, vertical = 20.dp), onPlay)
+            PlayBanner(onPlay = onPlay)
             DiceSection(onPitch)
             ForRealFeature(onForReal)
             Wall()

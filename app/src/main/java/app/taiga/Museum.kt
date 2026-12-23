@@ -50,6 +50,7 @@ private val ROOMS = listOf(
     Room("themes", "Themes", "Presets, spot inks and the others’ looks.", "+"),
     Room("walkie", "Walkie", "Six-second voice drops from Quick Settings.", "◉"),
     Room("vinyl", "Now playing", "What is spinning on the other three phones.", "◎"),
+    Room("scribbles", "Scribbles", "Past daily sheets that had drawings on them.", "#"),
     Room("covers", "The covers", "Twenty group icons by era.", "20"),
     Room("shelf", "The shelf", "Everything filed, game by game.", "//"),
     Room("h2h", "Head to head", "Any two of the four across games.", "×"),

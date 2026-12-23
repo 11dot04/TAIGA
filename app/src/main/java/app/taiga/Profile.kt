@@ -260,12 +260,31 @@ private fun Hero(
 ) {
     val heroBg = personPalette.accent
     val heroInk = personPalette.onAccent
+    val lightOnDark = heroInk.red * 0.299f + heroInk.green * 0.587f + heroInk.blue * 0.114f > 0.5f
     // A person who has uploaded a photo gets their own look; everyone else keeps the stock portrait.
-    // Halftone feeds the same dot animation; every other look is a finished picture that fades in.
+    // On dark accents, invert dot luminance so highlights stay bright and shadows open up (no negative look).
     val av = LocalAvatars.current[name]
     val avStyle = av?.style
     val look = if (av != null && avStyle != null && avStyle != PhotoStyle.HALFTONE) rememberLook(av, avStyle) else null
-    val dots = if (av != null && avStyle == PhotoStyle.HALFTONE) av.heroDots else art.portraits.getValue(name)
+    val rawStock = art.portraits.getValue(name)
+    val dots = remember(name, av, avStyle, lightOnDark) {
+        if (av != null && avStyle == PhotoStyle.HALFTONE) {
+            if (lightOnDark) av.heroDotsLight else av.heroDots
+        } else if (lightOnDark) {
+            // Invert stock portrait radii around the max dot radius so hair/eyes drop to dark accent.
+            val radii = FloatArray(rawStock.size / 3) { rawStock[it * 3 + 2] }.apply { sort() }
+            val maxR = radii.getOrElse((radii.size * 96) / 100) { 2.6f }.coerceAtLeast(1.8f)
+            FloatArray(rawStock.size).also { out ->
+                var i = 0
+                while (i < rawStock.size) {
+                    out[i] = rawStock[i]
+                    out[i + 1] = rawStock[i + 1]
+                    out[i + 2] = (maxR - rawStock[i + 2] * 0.90f).coerceAtLeast(0.15f)
+                    i += 3
+                }
+            }
+        } else rawStock
+    }
     val n = dots.size / 3
     val density = LocalDensity.current
     var origin by remember(name) { mutableStateOf(from) }   // px, hero coordinates (hero starts at the screen top)
@@ -482,7 +501,7 @@ private fun Hero(
         // portrait has gathered, and again each time the portrait is tapped
         LocalSignatures.current[name]?.let { sign ->
             SignatureInk(
-                sign, Black,
+                sign, heroInk,
                 Modifier.align(Alignment.BottomEnd)
                     .padding(end = 24.dp, bottom = with(density) { g.bottomReserve.toDp() } + 14.dp)
                     .width(maxWidth * 0.34f)

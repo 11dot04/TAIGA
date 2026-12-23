@@ -122,7 +122,14 @@ class AvatarArt(val name: String, val doc: AvatarDoc, private val full: Bitmap) 
     val heroDots: FloatArray by lazy {
         val w = Art.PW.toInt(); val h = Art.PH.toInt()
         val px = pixels(w, h)
-        PhotoStyles.dotsFor(px, w, h, AMOUNT, maskAt(w, h, px), fadeBottom = true)
+        PhotoStyles.dotsFor(px, w, h, AMOUNT, maskAt(w, h, px), fadeBottom = true, invert = false)
+    }
+
+    /** Darkroom-positive white halftone dots (highlights big, shadows open) for dark accent hero backgrounds. */
+    val heroDotsLight: FloatArray by lazy {
+        val w = Art.PW.toInt(); val h = Art.PH.toInt()
+        val px = pixels(w, h)
+        PhotoStyles.dotsFor(px, w, h, AMOUNT, maskAt(w, h, px), fadeBottom = true, invert = true)
     }
 
     /** The finished picture for a look, transparent around the person once the background is cut out. */

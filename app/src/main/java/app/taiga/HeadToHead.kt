@@ -122,7 +122,14 @@ fun HeadToHeadScreen(matches: List<LoggedMatch> = emptyList(), onBack: () -> Uni
             Label("Against", Paper.copy(alpha = 0.6f))
             Spacer(Modifier.height(8.dp))
             NameRow(names, b, a) { haptic.performHapticFeedback(Hx.tick); b = it }
-            Spacer(Modifier.height(30.dp))
+            Spacer(Modifier.height(26.dp))
+            Row(Modifier.fillMaxWidth().padding(bottom = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BasicText(a, style = sans(900, 32.sp, Paper, tracking = (-1.2).sp))
+                CrossMark(16.dp, Orange)
+                BasicText(b, style = sans(900, 32.sp, Paper.copy(alpha = 0.7f), tracking = (-1.2).sp))
+                Spacer(Modifier.weight(1f))
+                BasicText("COMPARISON", style = geo(600, 9.sp, Paper.copy(alpha = 0.45f), tracking = 1.sp))
+            }
 
             val lt = ludoTally(ludo, a, b)
             Meeting(

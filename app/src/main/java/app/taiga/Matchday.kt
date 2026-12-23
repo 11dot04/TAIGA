@@ -99,7 +99,7 @@ private fun DayPortrait(name: String, width: Dp, modifier: Modifier, fadeLeft: B
         val k = size.width / Art.PW
         var i = 0
         while (i < dots.size) {
-            drawCircle(Black, dots[i + 2] * k, Offset(dots[i] * k, dots[i + 1] * k))
+            drawCircle(BrandBlack, dots[i + 2] * k, Offset(dots[i] * k, dots[i + 1] * k))
             i += 3
         }
     }
@@ -197,7 +197,9 @@ internal fun WinnerPoster(
     val avatars = LocalAvatars.current
     val density = LocalDensity.current
     var nameBottom by remember { mutableStateOf(0) }
-    BoxWithConstraints(Modifier.fillMaxWidth().background(SheetBg)) {
+    val posterBg = BrandPaper
+    val posterInk = BrandBlack
+    BoxWithConstraints(Modifier.fillMaxWidth().background(posterBg)) {
         val w = maxWidth
         val h = w * 1.55f
         // two winners with cut-out photos are printed as overlapping inks; on an orange block the orange ink
@@ -233,7 +235,7 @@ internal fun WinnerPoster(
             // a single winner who has signed: it writes itself on the paper beside the head
             if (winners.size == 1) LocalSignatures.current[winners[0]]?.let { sign ->
                 SignatureInk(
-                    sign, SheetInk,
+                    sign, posterInk,
                     Modifier.align(Alignment.TopEnd).padding(end = 22.dp, top = under + 40.dp).width(w * 0.26f).graphicsLayer { rotationZ = -8f },
                     delayMs = 1100,
                 )
@@ -242,20 +244,20 @@ internal fun WinnerPoster(
             Column(
                 Modifier.onSizeChanged { nameBottom = it.height }.statusBarsPadding().padding(start = 18.dp, top = 20.dp),
             ) {
-                BasicText(kicker, style = geo(700, 11.sp, SheetInk, tracking = 1.sp))
+                BasicText(kicker, style = geo(700, 11.sp, posterInk, tracking = 1.sp))
                 Spacer(Modifier.height(4.dp))
                 val big = when (winners.size) { 0, 1 -> 88.sp; 2 -> 54.sp; else -> 40.sp }
                 val name = buildAnnotatedString {
                     if (winners.isEmpty()) append("—")
                     winners.forEachIndexed { i, w ->
                         if (i > 0) {
-                            withStyle(SpanStyle(fontSize = big * 0.62f, letterSpacing = 0.sp)) { append(" + ") }
+                            withStyle(SpanStyle(fontSize = big * 0.62f, letterSpacing = 0.sp)) { append(" × ") }
                         }
                         append(w)
                     }
                     if (winners.isNotEmpty()) append(".")
                 }
-                BasicText(name, style = sans(800, big, SheetInk, tracking = (-4).sp, line = big))
+                BasicText(name, style = sans(800, big, posterInk, tracking = (-4).sp, line = big))
             }
 
             // never runs down into the square: shrinks to the room there is
@@ -265,17 +267,17 @@ internal fun WinnerPoster(
                     val chars = line.length.coerceAtLeast(1)
                     val want = 11f
                     val fits = (captionRoom.value / (chars * 0.66f + 1f)).coerceIn(7f, want)
-                    SidewaysText(line.uppercase(), sans(if (i == side.lastIndex) 800 else 500, fits.sp, SheetInk, tracking = 0.4.sp))
+                    SidewaysText(line.uppercase(), sans(if (i == side.lastIndex) 800 else 500, fits.sp, posterInk, tracking = 0.4.sp))
                 }
             }
 
             // the square at the corner of the block: down to the details
-            val bInk = if (duo) Black else OnAccent
+            val bInk = if (duo) BrandBlack else OnAccent
             Box(
                 Modifier.offset(x = 18.dp, y = blockTop).size(46.dp).background(bInk)
                     .pointerInput(Unit) { detectTapGestures { onDown() } },
                 contentAlignment = Alignment.Center,
-            ) { if (game in GLYPHS) Glyph(game, 26.dp, if (duo) Paper else Orange) else Arrow(Dir.S, 22.dp, if (duo) Paper else Orange) }
+            ) { if (game in GLYPHS) Glyph(game, 26.dp, if (duo) BrandPaper else Orange) else Arrow(Dir.S, 22.dp, if (duo) BrandPaper else Orange) }
 
             // Label over figures, both turned a quarter and starting at the same end. Together they are
             // exactly as wide as the square. Sized to the room between the square and the foot.

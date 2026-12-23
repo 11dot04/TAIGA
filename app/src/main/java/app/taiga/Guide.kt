@@ -94,23 +94,24 @@ fun NewTag(key: String, modifier: Modifier = Modifier, onOrange: Boolean = false
 @Composable
 fun PlayTile(modifier: Modifier = Modifier, key: String, onPlay: () -> Unit) {
     val ctx = LocalContext.current
+    val onAcc = OnAccent
     Column(
         modifier.fillMaxWidth().press(key) { Fresh.mark(ctx, "play"); onPlay() }.background(Orange).padding(horizontal = 18.dp, vertical = 22.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText("HAND CRICKET", style = sans(800, 11.sp, Black, tracking = 1.4.sp))
+            BasicText("HAND CRICKET", style = geo(700, 10.sp, onAcc, tracking = 1.4.sp))
             Spacer(Modifier.width(8.dp))
             NewTag("play", onOrange = true)
         }
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            BasicText("PLAY LIVE", Modifier.weight(1f), style = sans(900, 46.sp, Black, tracking = (-2.2).sp, line = 44.sp))
-            Arrow(Dir.NE, 34.dp, Black)
+            BasicText("PLAY LIVE", Modifier.weight(1f), style = sans(900, 46.sp, onAcc, tracking = (-2.2).sp, line = 44.sp))
+            Arrow(Dir.NE, 34.dp, onAcc)
         }
         Spacer(Modifier.height(8.dp))
         BasicText(
-            "1 v 1 or 2 v 2, on one phone or each on your own. Open a room and the others join it.",
-            style = sans(600, 14.sp, Black, line = 19.sp),
+            "1 × 1 or 2 × 2, on one phone or each on your own. Open a room and the others join it.",
+            style = sans(600, 14.sp, onAcc.copy(alpha = 0.88f), line = 19.sp),
         )
     }
 }

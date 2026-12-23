@@ -122,8 +122,32 @@ object AliasStore {
             val a = alias.trim().lowercase()
             clean == player.lowercase() || clean == a || (a.length >= 3 && clean.contains(a))
         }?.let { return it.key }
-        return ORDER.firstOrNull { clean.contains(it.lowercase()) }
+        return smartPlayerMatch(observed)
     }
+}
+
+/**
+ * Pure-Kotlin fallback matching common first/full names to the four TAIGA handles so auto-logged
+ * frame rows stay attributed even when a player forgot to save an alias beforehand.
+ */
+fun smartPlayerMatch(raw: String): String? {
+    val c = raw.trim().lowercase()
+    if (c.isBlank() || c.endsWith("(bot)") || c.startsWith("bot:")) return null
+    ORDER.firstOrNull { c == it.lowercase() || c.contains(it.lowercase()) }?.let { return it }
+    return when {
+        c == "nikhil" || c.startsWith("nikhil") || c == "nik" -> "NIKK"
+        c == "ayush" || c.startsWith("ayush") -> "AYUR"
+        c == "aryan raj" || (c.contains("aryan") && c.contains("raj")) -> "ARYR"
+        c == "aryan ojha" || (c.contains("aryan") && c.contains("ojha")) -> "ARYK"
+        else -> null
+    }
+}
+
+/** Returns the canonical TAIGA handle for a frame row when recognized, otherwise the trimmed raw name. */
+fun normalizeFrameName(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.endsWith("(bot)")) return trimmed
+    return smartPlayerMatch(trimmed) ?: trimmed
 }
 
 // ───────── Local JSON store + Repo abstraction ─────────

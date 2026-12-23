@@ -789,6 +789,7 @@ fun BloobPoolScreen(
 
         // A handle on the table that is not mapped to a TAIGA player yet
         roster.firstOrNull { it !in skipped }?.let { handle ->
+            val guess = smartPlayerMatch(handle)
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -797,11 +798,13 @@ fun BloobPoolScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                BasicText("WHO IS \"$handle\"?", Modifier.weight(1f), style = sans(800, 10.sp, Black), maxLines = 1)
+                BasicText("WHO IS \"$handle\"?", Modifier.weight(1f), style = sans(800, 10.sp, OnAccent), maxLines = 1)
                 ORDER.forEach { p ->
+                    val suggested = guess == p
                     Box(
                         Modifier
-                            .background(Black)
+                            .background(if (suggested) Paper else Black)
+                            .border(1.dp, if (suggested) Black else Color.Transparent)
                             .pointerInput(p, handle) {
                                 detectTapGestures {
                                     // one handle belongs to one player
@@ -815,13 +818,13 @@ fun BloobPoolScreen(
                             }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     ) {
-                        BasicText(p, style = sans(800, 10.sp, Paper))
+                        BasicText(p, style = sans(800, 10.sp, if (suggested) Black else Paper))
                     }
                 }
                 BasicText(
                     "SKIP",
                     Modifier.pointerInput(handle) { detectTapGestures { skipped.add(handle); flush() } }.padding(horizontal = 6.dp, vertical = 4.dp),
-                    style = sans(800, 10.sp, Black),
+                    style = sans(800, 10.sp, OnAccent),
                 )
             }
         }

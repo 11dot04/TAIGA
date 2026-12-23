@@ -79,7 +79,7 @@ fun MatchHistorySection(
         Spacer(Modifier.height(14.dp))
         if (gameMatches.isEmpty()) {
             BasicText(
-                "No live matches logged yet. Tap + LOG to record a score or match events.",
+                "No live matches logged yet. Tap LOG to record a score or match events.",
                 style = sans(400, 14.sp, Paper.copy(alpha = 0.6f), line = 20.sp),
             )
         } else {
@@ -134,7 +134,7 @@ fun MatchLogScreen(
             )
             Spacer(Modifier.height(18.dp))
             if (list.isEmpty()) {
-                BasicText("Nothing logged yet. Tap + LOG.", style = sans(400, 14.sp, Paper.copy(alpha = 0.6f), line = 20.sp))
+                BasicText("Nothing logged yet. Tap LOG.", style = sans(400, 14.sp, Paper.copy(alpha = 0.6f), line = 20.sp))
             }
             list.forEach { m ->
                 Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.22f)))
@@ -357,7 +357,7 @@ internal fun parseFrames(notes: String): Pair<List<FrameCard>, List<String>> {
         val rows = head?.let { h ->
             FRAME_ROW.findAll(h.groupValues[2]).map {
                 FrameRow(
-                    it.groupValues[1].toInt(), it.groupValues[2],
+                    it.groupValues[1].toInt(), normalizeFrameName(it.groupValues[2]),
                     it.groupValues[3].toInt(), it.groupValues[4].toInt(), it.groupValues[5].toInt(),
                 )
             }.toList()
@@ -372,24 +372,73 @@ private fun RowScope.StatCell(text: String, weight: Float, strong: Boolean = fal
     BasicText(
         text,
         Modifier.weight(weight),
-        style = sans(if (strong) 700 else 500, 14.sp, Paper.copy(alpha = if (dim) 0.45f else 1f), tracking = (-0.2).sp)
+        style = sansNum(if (strong) 700 else 500, 14.sp, Paper.copy(alpha = if (dim) 0.45f else 1f), tracking = (-0.2).sp)
             .copy(textAlign = androidx.compose.ui.text.style.TextAlign.End),
         maxLines = 1,
+        softWrap = false,
     )
 }
 
 @Composable
 private fun PoolFrames(cards: List<FrameCard>) {
-    cards.forEach { c ->
+    // Session totals table above individual frames so everyone's haul is readable at a glance.
+    if (cards.isNotEmpty()) {
+        val grouped = cards.flatMap { c -> c.rows.map { r -> (r.place == 1) to r } }
+            .groupBy { it.second.name }
+            .map { (name, items) ->
+                val wins = items.count { it.first }
+                val shots = items.sumOf { it.second.shots }
+                val pots = items.sumOf { it.second.pots }
+                val fouls = items.sumOf { it.second.fouls }
+                Triple(name, wins, Triple(shots, pots, fouls))
+            }
+            .sortedWith(compareByDescending<Triple<String, Int, Triple<Int, Int, Int>>> { it.second }.thenByDescending { it.third.second })
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            BasicText("FRAME ${c.n}", Modifier.weight(1f), style = sans(800, 10.sp, Orange, tracking = 1.2.sp))
+            BasicText("SESSION TOTALS", Modifier.weight(2.0f), style = geo(700, 9.sp, Orange, tracking = 1.1.sp))
+            listOf("W", "SHOTS", "POTS", "FOULS", "ACC").forEachIndexed { idx, h ->
+                BasicText(
+                    h,
+                    Modifier.weight(if (idx == 0) 0.55f else if (idx == 4) 0.9f else 0.78f),
+                    style = geo(700, 7.5.sp, Paper.copy(alpha = 0.45f), tracking = 0.6.sp).copy(textAlign = androidx.compose.ui.text.style.TextAlign.End),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        grouped.forEach { (name, wins, st) ->
+            val (shots, pots, fouls) = st
+            val isBot = name.endsWith("(bot)")
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.16f)))
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(
+                    name.uppercase(),
+                    Modifier.weight(2.0f),
+                    style = sans(if (wins > 0) 800 else 600, 12.sp, Paper.copy(alpha = if (isBot) 0.5f else 1f), tracking = 0.3.sp),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                StatCell("$wins", 0.55f, strong = wins > 0, dim = wins == 0)
+                StatCell("$shots", 0.78f)
+                StatCell("$pots", 0.78f, strong = true)
+                StatCell("$fouls", 0.78f, dim = fouls == 0)
+                StatCell(if (shots > 0) "${pots * 100 / shots}%" else "–", 0.9f, dim = true)
+            }
+        }
+    }
+    cards.forEach { c ->
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            BasicText("FRAME ${c.n}", Modifier.weight(2.1f), style = geo(700, 9.5.sp, Orange, tracking = 1.2.sp))
             listOf("SHOTS", "POTS", "FOULS", "ACC").forEach { h ->
                 BasicText(
                     h,
-                    Modifier.weight(if (h == "ACC") 1.1f else 1f),
-                    style = sans(700, 8.sp, Paper.copy(alpha = 0.45f), tracking = 0.8.sp).copy(textAlign = androidx.compose.ui.text.style.TextAlign.End),
+                    Modifier.weight(if (h == "ACC") 0.9f else 0.78f),
+                    style = geo(700, 7.5.sp, Paper.copy(alpha = 0.45f), tracking = 0.6.sp).copy(textAlign = androidx.compose.ui.text.style.TextAlign.End),
                     maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -398,20 +447,22 @@ private fun PoolFrames(cards: List<FrameCard>) {
             val isBot = r.name.endsWith("(bot)")
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.12f)))
             Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-                    BasicText("${r.place}", style = sans(300, 26.sp, if (r.place == 1) Orange else Paper.copy(alpha = 0.7f), tracking = (-1).sp))
+                Row(Modifier.weight(2.1f), verticalAlignment = Alignment.Bottom) {
+                    BasicText("${r.place}", style = sansNum(300, 26.sp, if (r.place == 1) Orange else Paper.copy(alpha = 0.7f), tracking = (-1).sp))
                     Spacer(Modifier.width(10.dp))
                     BasicText(
                         r.name.uppercase(),
                         Modifier.padding(bottom = 4.dp),
-                        style = sans(if (r.place == 1) 800 else 700, 12.sp, Paper.copy(alpha = if (isBot) 0.5f else 1f), tracking = 0.4.sp),
+                        style = sans(if (r.place == 1) 800 else 700, 12.sp, Paper.copy(alpha = if (isBot) 0.5f else 1f), tracking = 0.3.sp),
                         maxLines = 1,
+                        softWrap = false,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
-                StatCell("${r.shots}", 1f)
-                StatCell("${r.pots}", 1f, strong = true)
-                StatCell("${r.fouls}", 1f, dim = r.fouls == 0)
-                StatCell(if (r.shots > 0) "${r.pots * 100 / r.shots}%" else "–", 1.1f, dim = true)
+                StatCell("${r.shots}", 0.78f)
+                StatCell("${r.pots}", 0.78f, strong = true)
+                StatCell("${r.fouls}", 0.78f, dim = r.fouls == 0)
+                StatCell(if (r.shots > 0) "${r.pots * 100 / r.shots}%" else "–", 0.9f, dim = true)
             }
         }
     }

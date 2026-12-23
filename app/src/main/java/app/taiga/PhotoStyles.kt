@@ -85,7 +85,8 @@ object PhotoStyles {
     fun dotsFor(
         px: IntArray, w: Int, h: Int, amount: Float = 0.5f,
         mask: FloatArray? = null, fadeBottom: Boolean = true,
-    ): FloatArray = halftoneDots(dotTone(px, w, h, mask), w, h, amount.coerceIn(0f, 1f), mask, fadeBottom)
+        invert: Boolean = false,
+    ): FloatArray = halftoneDots(dotTone(px, w, h, mask), w, h, amount.coerceIn(0f, 1f), mask, fadeBottom, invert)
 
     // ---------------------------------------------------------------- preparation
 
@@ -214,22 +215,22 @@ object PhotoStyles {
      * (glasses, brows, the edge of a jaw) get small dots of their own where the big dots are too coarse.
      * The dot count is kept near the stock portraits' so the hero's animation stays smooth.
      */
-    private fun halftoneDots(l: FloatArray, w: Int, h: Int, amount: Float, mask: FloatArray?, fadeBottom: Boolean): FloatArray {
+    private fun halftoneDots(l: FloatArray, w: Int, h: Int, amount: Float, mask: FloatArray?, fadeBottom: Boolean, invert: Boolean = false): FloatArray {
         val k = max(w, h) / 500f
         var cell = lerp(6.4f, 3.0f, amount) * k
-        var dots = halftoneAt(l, w, h, cell, mask, fadeBottom)
+        var dots = halftoneAt(l, w, h, cell, mask, fadeBottom, invert)
         for (attempt in 0 until 2) {
             val n = dots.size / 3
             if (n <= DOT_BUDGET) break
             cell *= sqrt(n.toFloat() / DOT_BUDGET)       // too many: a slightly coarser grid
-            dots = halftoneAt(l, w, h, cell, mask, fadeBottom)
+            dots = halftoneAt(l, w, h, cell, mask, fadeBottom, invert)
         }
         return dots
     }
 
     private const val DOT_BUDGET = 7000
 
-    private fun halftoneAt(l: FloatArray, w: Int, h: Int, cell: Float, mask: FloatArray?, fadeBottom: Boolean): FloatArray {
+    private fun halftoneAt(l: FloatArray, w: Int, h: Int, cell: Float, mask: FloatArray?, fadeBottom: Boolean, invert: Boolean = false): FloatArray {
         val k = max(w, h) / 500f
         val ang = (45.0 * PI / 180.0).toFloat()
         val ca = cos(ang); val sa = sin(ang)
@@ -250,13 +251,16 @@ object PhotoStyles {
                 y += (1f - fb) * cell * 1.6f * hash(i + 4096, j + 4096, 12)
             }
             val q = cell * 0.3f
-            val d = 1f - (bil(s1, w, h, x, y) * 2f + bil(s1, w, h, x - q, y) + bil(s1, w, h, x + q, y) +
+            val avg = (bil(s1, w, h, x, y) * 2f + bil(s1, w, h, x - q, y) + bil(s1, w, h, x + q, y) +
                 bil(s1, w, h, x, y - q) + bil(s1, w, h, x, y + q)) / 6f
-            val cover = 0.92f * d.coerceIn(0f, 1f).pow(1.3f)
+            // Normal dark ink on light paper sizes dots by darkness (1 - avg); light ink on dark accents
+            // sizes dots by highlight brightness (avg) so shadows stay dark and the face reads positively.
+            val d = if (invert) avg else (1f - avg)
+            val cover = 0.92f * d.coerceIn(0f, 1f).pow(if (invert) 1.15f else 1.3f)
             val r = min(cell * sqrt(cover / PI.toFloat()) * 1.2f, cell * 0.72f) * inM * (0.6f + 0.4f * fb)
             if (r > 0.45f * k) out.add(x, y, r)
         }
-        // fine dots along thin dark lines, wherever the big dots left a gap
+        // fine dots along thin edges, wherever the big dots left a gap
         val main = out.toArray()
         val cov = coverage(main, w, h)
         val small = blur(l, w, h, max(1, (k + 0.5f).toInt()), 2)
@@ -270,7 +274,7 @@ object PhotoStyles {
                 var x = step / 2f
                 while (x < w) {
                     val i = y.toInt() * w + x.toInt()
-                    val e = med[i] - small[i]
+                    val e = if (invert) (small[i] - med[i]) else (med[i] - small[i])
                     val keep = inside(mask, w, h, x, y) * bottomFade(fadeBottom, y, h)
                     if (e > threshold && cov[i] < 0.3f && keep > 0.3f) extra.add(x, y, min(1.7f * k, (0.8f + e * 6f) * k) * keep)
                     x += step

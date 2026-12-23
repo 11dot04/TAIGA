@@ -100,7 +100,7 @@ fun WeatherBand(who: String?, verified: Boolean, onWho: () -> Unit, onPlan: () -
         }
         Spacer(Modifier.height(10.dp))
         BasicText(
-            if (verified) weatherLine(skies).replace("bc", "b*", ignoreCase = true) else "Claim your name to see who is freezing.",
+            if (verified) weatherLine(skies) else "Claim your name to see who is freezing.",
             style = sans(800, 28.sp, onAcc, tracking = (-1).sp, line = 31.sp),
         )
         Spacer(Modifier.height(18.dp))
@@ -109,9 +109,7 @@ fun WeatherBand(who: String?, verified: Boolean, onWho: () -> Unit, onPlan: () -
             val s = skies[n]
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(onAcc.copy(alpha = 0.25f)))
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FriendMark(n, 10.dp, onAcc.copy(alpha = 0.85f))
-                Spacer(Modifier.width(8.dp))
-                BasicText(n, Modifier.width(50.dp), style = sans(800, 11.sp, onAcc, tracking = 0.6.sp))
+                BasicText(n, Modifier.width(56.dp), style = sans(800, 11.sp, onAcc, tracking = 0.6.sp))
                 BasicText(p?.town ?: "no town yet", Modifier.weight(1f), style = sans(500, 14.sp, onAcc))
                 if (s != null) BasicText(s.word, Modifier.padding(end = 12.dp), style = sans(700, 10.sp, onAcc.copy(alpha = 0.78f), tracking = 0.8.sp))
                 BasicText(s?.let { "${it.temp}°" } ?: "—", style = sansNum(300, 30.sp, onAcc, tracking = (-1).sp))
@@ -151,7 +149,7 @@ fun WeatherBand(who: String?, verified: Boolean, onWho: () -> Unit, onPlan: () -
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (mine != null && me !in piled) {
-                    Press("HAAN B*", true) { Cloud.setPlace(me, mine.copy(up = today())) }
+                    Press("HAAN BC", true) { Cloud.setPlace(me, mine.copy(up = today())) }
                     Spacer(Modifier.width(8.dp))
                 }
                 Press("SCRIBBLE", false, onSketch)

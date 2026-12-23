@@ -378,6 +378,21 @@ object Cloud {
         return { r.remove() }
     }
 
+    /** Streams every day's sketch sheet that contains at least one stroke, newest first. */
+    fun listenAllSketches(onChange: (List<Pair<String, List<Stroke4>>>) -> Unit): () -> Unit {
+        val r = db.collection("sketch").addSnapshotListener { snap, _ ->
+            if (snap == null) return@addSnapshotListener
+            val items = snap.documents
+                .mapNotNull { doc ->
+                    val strokes = strokesFrom(doc.data)
+                    if (strokes.isEmpty()) null else doc.id to strokes
+                }
+                .sortedByDescending { it.first }
+            onChange(items)
+        }
+        return { r.remove() }
+    }
+
     fun addStroke(day: String, s: Stroke4) {
         sheet(day).set(mapOf("s" to FieldValue.arrayUnion(strokeMap(s))), SetOptions.merge())
     }

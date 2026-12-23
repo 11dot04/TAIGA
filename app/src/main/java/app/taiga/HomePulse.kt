@@ -165,8 +165,6 @@ fun HomePulse(
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        FriendMark(name, 10.dp, accent)
-                                        Spacer(Modifier.width(6.dp))
                                         BasicText(name, Modifier.weight(1f), style = sans(800, 12.sp, ink, tracking = (-0.2).sp))
                                         if (sky != null) {
                                             BasicText("${sky.temp}°", style = sansNum(700, 11.sp, ink.copy(alpha = 0.78f)))

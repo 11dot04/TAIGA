@@ -53,11 +53,12 @@ val Dim = Color(0xFF6D6D67)
 
 /** Section heading. mode 0: light sans + orange serif accent. mode 1: serif lead-in + heavy caps. */
 @Composable
-fun Head(a: String, b: String, ink: Color, mode: Int = 0, size: TextUnit = 38.sp, no: String? = null) {
+fun Head(a: String, b: String, ink: Color, mode: Int = 0, size: TextUnit = 38.sp, no: String? = null, accentColor: Color? = null) {
+    val bColor = accentColor ?: if (ink == Black) Black else Orange
     val t = buildAnnotatedString {
         if (mode == 0) {
             withStyle(SpanStyle(fontFamily = Sans, fontWeight = FontWeight(300))) { append("$a ") }
-            withStyle(SpanStyle(fontFamily = Sans, fontWeight = FontWeight(300), color = if (ink == Black) Black else Orange)) { append(b) }
+            withStyle(SpanStyle(fontFamily = Sans, fontWeight = FontWeight(300), color = bColor)) { append(b) }
         } else {
             withStyle(SpanStyle(fontFamily = Sans, fontWeight = FontWeight(800))) { append("$a $b") }
         }

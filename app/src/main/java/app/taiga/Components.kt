@@ -265,7 +265,7 @@ private fun FrostedPillBody(
 @Composable
 fun LogPill(onLog: () -> Unit, modifier: Modifier = Modifier, tag: String = "") {
     Box(modifier.navigationBarsPadding().padding(end = 18.dp, bottom = FloatBottom)) {
-        FloatPill("+ LOG", accent = true, tag = tag, onTap = onLog)
+        FloatPill("LOG", accent = true, tag = tag, onTap = onLog)
     }
 }
 

@@ -124,11 +124,12 @@ fun GamesScreen(
                 val g = mine[i]
                 val x = g.v.getValue(who)
                 val lead = x > 0 && g.v.values.none { it > x }
-                val ink = if (x > 0) (if (lead) Black else Paper) else Black
+                val cardBg = if (lead) Orange else if (x > 0) SheetInk else Stone
+                val ink = if (lead) OnAccent else if (x > 0) SheetBg else BrandBlack
                 Column(
                     Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))
                         .pointerInput(g.key) { detectTapGestures(onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold(g.key) }) { onOpen(g.key) } }
-                        .background(if (lead) Orange else if (x > 0) Black else Stone)
+                        .background(cardBg)
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .wrapContentWidth(Alignment.Start, unbounded = true),
                 ) {
@@ -146,7 +147,7 @@ fun GamesScreen(
                 BasicText("LEADS", style = sans(700, 13.sp, SheetInk, tracking = (-0.2).sp))
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                RingMark(12.dp, SheetInk)
+                Arrow(Dir.E, 14.dp, SheetInk)
                 BasicText("NEXT", style = sans(700, 13.sp, SheetInk, tracking = (-0.2).sp))
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -237,8 +238,10 @@ fun GameBody(
     onPlayLudo: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(Black).verticalScroll(rememberScrollState(), enabled = scrollable)) {
-        Spacer(Modifier.statusBarsPadding())
-        Spacer(Modifier.height(24.dp))
+        if (key != "handc") {
+            Spacer(Modifier.statusBarsPadding())
+            Spacer(Modifier.height(24.dp))
+        }
         when (key) {
             "pool", "ludo" -> SeasonedGame(key, who, matches, onOpenPast, onPlayLudo)
             "race1" -> F1View(matches)
@@ -248,8 +251,7 @@ fun GameBody(
             "cricket" -> CricketView(matches)
             "pfl" -> PflView()
             "handc" -> {
-                PlayTile(Modifier.padding(horizontal = 18.dp), "handc") { HandLive.open = true }
-                Spacer(Modifier.height(24.dp))
+                PlayTile(Modifier.fillMaxWidth().statusBarsPadding(), "handc") { HandLive.open = true }
                 HandView(); HandStats(matches)
             }
             "digit" -> DigitView()

@@ -3,10 +3,21 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Antenna -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M12,14a3,3 0,0 0,3 -3V5a3,3 0,0 0,-6 0v6a3,3 0,0 0,3 3z" />
+        android:pathData="M9.5,2A1,1 0,0 1,10.5,3V6H8.5V3A1,1 0,0 1,9.5,2Z" />
+    <!-- Top dial / knob -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M17,11a1,1 0,0 0,-2 0a3,3 0,0 1,-6 0a1,1 0,0 0,-2 0a5,5 0,0 0,4 4.9V19H9a1,1 0,0 0,0 2h6a1,1 0,0 0,0 -2h-2v-3.1A5,5 0,0 0,17 11z" />
+        android:pathData="M14,4.5h1.8a0.6,0.6 0,0 1,0.6,0.6V6h-3v-0.9a0.6,0.6 0,0 1,0.6,-0.6Z" />
+    <!-- Side PTT button -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M5.4,9.5h1.1v4.2H5.4a0.7,0.7 0,0 1,-0.7,-0.7v-2.8a0.7,0.7 0,0 1,0.7,-0.7Z" />
+    <!-- Body with cut-out screen and speaker slots -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M9,6h6a2,2 0,0 1,2,2v12a2,2 0,0 1,-2,2H9a2,2 0,0 1,-2,-2V8a2,2 0,0 1,2,-2ZM9.2,8.4h5.6v3.6H9.2V8.4ZM9.4,14.2h5.2v1.1H9.4v-1.1ZM9.4,16.4h5.2v1.1H9.4v-1.1ZM9.4,18.6h5.2v1.1H9.4v-1.1Z" />
 </vector>

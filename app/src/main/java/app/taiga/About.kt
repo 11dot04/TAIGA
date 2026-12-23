@@ -125,7 +125,7 @@ fun AboutScreen(onTour: () -> Unit = {}, onNews: () -> Unit = {}, onBack: () -> 
                     Prose(
                         "The record so far is six seasons of pen-fighting on school desks, three titles each for NIKK and ARYR, " +
                             "and fifteen matchdays of Ludo, which ARYR won by a single point. " +
-                            "Cutthroat Pool has run since 8 Nov and is still open. ARYR leads it, 39 frames to 23.",
+                            "Cutthroat Pool Season 1 ran from 8 Nov and has now closed; the full record sits under Games.",
                     )
                 },
             )
@@ -151,7 +151,7 @@ fun AboutScreen(onTour: () -> Unit = {}, onNews: () -> Unit = {}, onBack: () -> 
                 },
             )
             GridRow(
-                300.dp,
+                320.dp,
                 1f to { Tiny("(G)") },
                 2f to {
                     Column {
@@ -164,11 +164,15 @@ fun AboutScreen(onTour: () -> Unit = {}, onNews: () -> Unit = {}, onBack: () -> 
                         IndexLine("TICKETS", "PLANS, NEXT UP")
                         IndexLine("MUSEUM", "EVERYTHING ELSE")
                         IndexLine("THE POUR", "MUSEUM, ROOM 1")
-                        IndexLine("THE SHELF", "MUSEUM, ROOM 3")
-                        IndexLine("HEAD TO HEAD", "MUSEUM, ROOM 4")
-                        IndexLine("THE CHAIN", "MUSEUM, ROOM 5")
-                        IndexLine("THE PLAYLIST", "MUSEUM, ROOM 6")
-                        IndexLine("FOR REAL", "MUSEUM, ROOM 7")
+                        IndexLine("THEMES", "MUSEUM, ROOM 2")
+                        IndexLine("WALKIE", "MUSEUM, ROOM 3")
+                        IndexLine("NOW PLAYING", "MUSEUM, ROOM 4")
+                        IndexLine("SCRIBBLES", "MUSEUM, ARCHIVE")
+                        IndexLine("THE SHELF", "MUSEUM, FILES")
+                        IndexLine("HEAD TO HEAD", "MUSEUM, COMPARISONS")
+                        IndexLine("THE CHAIN", "MUSEUM, KEEPSAKE")
+                        IndexLine("THE PLAYLIST", "MUSEUM, 17 TRACKS")
+                        IndexLine("FOR REAL", "MUSEUM, 23 OCT")
                         IndexLine("PROFILES", "TAP A FACE, SWIPE ON")
                     }
                 },
