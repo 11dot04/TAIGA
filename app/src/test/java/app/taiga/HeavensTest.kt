@@ -111,4 +111,25 @@ class HeavensTest {
         val gap = abs(((b - a + 540) % 360) - 180)
         assertTrue("off by $gap", gap < 1.0)
     }
+
+    @Test fun nextPhaseLandsOnPublishedMoons() {
+        // Published times (UTC); the Moon method is good to about half an hour.
+        val newMoon = Heavens.nextPhase(ms("2020-12-01T00:00:00Z"), 0.0)
+        val full = Heavens.nextPhase(ms("2020-12-20T00:00:00Z"), 180.0)
+        assertEquals(ms("2020-12-14T16:17:00Z").toDouble(), newMoon.toDouble(), 90 * 60_000.0)
+        assertEquals(ms("2020-12-30T03:28:00Z").toDouble(), full.toDouble(), 90 * 60_000.0)
+    }
+
+    @Test fun nextPhaseIsAlwaysAheadAndWithinAMonth() {
+        var t = ms("2024-01-01T00:00:00Z")
+        repeat(40) {
+            for (e in listOf(0.0, 90.0, 180.0, 270.0)) {
+                val n = Heavens.nextPhase(t, e)
+                assertTrue(n > t && n - t < 30L * 86_400_000L)
+                val got = Heavens.moonPhase(n).elongation
+                assertTrue("e=$e got $got", abs(((got - e + 540) % 360) - 180) < 0.5)
+            }
+            t += 11L * 86_400_000L
+        }
+    }
 }
