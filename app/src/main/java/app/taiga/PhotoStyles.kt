@@ -544,10 +544,11 @@ object PhotoStyles {
      */
     fun dayLayers(px: IntArray, w: Int, h: Int, amount: Float = 0.5f, inks: Inks = Inks(), mask: FloatArray? = null): IntArray {
         val l = soft(tone(px, w, h, mask), w, h)
-        val bp = lerp(0.28f, 0.52f, amount.coerceIn(0f, 1f))
+        // Softer black point and wider mid-tone ramp so highlights on skin don't clip to flat paper.
+        val bp = lerp(0.18f, 0.36f, amount.coerceIn(0f, 1f))
         val ghostDx = (w * 0.04f).toInt()
         val v = FloatArray(w * h) {
-            val crushed = smooth(bp, bp + 0.36f, l[it])
+            val crushed = smooth(bp, bp + 0.52f, l[it])
             if (mask != null) lerp(1f, crushed, smooth(0.3f, 0.7f, mask[it])) else crushed
         }
         val ghost = inks.accent

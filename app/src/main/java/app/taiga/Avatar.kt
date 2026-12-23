@@ -99,6 +99,39 @@ class AvatarArt(val name: String, val doc: AvatarDoc, private val full: Bitmap) 
     /** How far down the picture the top of the head is, as a fraction of its height. */
     val headTop: Float by lazy { cut?.let { Cutout.headTop(it) } ?: 0.05f }
 
+    /** Largest open side pocket beside the head/shoulder in the portrait's 0..1 coordinates (null if no mask). */
+    data class SignaturePocket(val onLeft: Boolean, val leftFrac: Float, val rightFrac: Float, val yFrac: Float)
+
+    val signaturePocket: SignaturePocket? by lazy {
+        val m = cut ?: return@lazy null
+        val y0 = (m.h * 0.12f).roundToInt().coerceIn(0, m.h - 1)
+        val y1 = (m.h * 0.44f).roundToInt().coerceIn(y0 + 1, m.h)
+        var minSubjectX = m.w
+        var maxSubjectX = 0
+        for (y in y0 until y1) {
+            val row = y * m.w
+            for (x in 0 until m.w) {
+                if (m.v[row + x] > 0.35f) {
+                    if (x < minSubjectX) minSubjectX = x
+                    if (x > maxSubjectX) maxSubjectX = x
+                }
+            }
+        }
+        if (minSubjectX > maxSubjectX) return@lazy null
+        val ghostBuf = 0.075f // leave room for the right-shifted accent ghost plate
+        val leftSpace = (minSubjectX.toFloat() / m.w - 0.02f).coerceAtLeast(0f)
+        val rightSpace = (1f - (maxSubjectX.toFloat() / m.w + ghostBuf)).coerceAtLeast(0f)
+        if (rightSpace >= leftSpace && rightSpace >= 0.16f) {
+            SignaturePocket(onLeft = false, leftFrac = (maxSubjectX.toFloat() / m.w + ghostBuf).coerceAtMost(0.9f), rightFrac = 0.98f, yFrac = 0.24f)
+        } else if (leftSpace >= 0.16f) {
+            SignaturePocket(onLeft = true, leftFrac = 0.04f, rightFrac = (minSubjectX.toFloat() / m.w - 0.02f).coerceAtLeast(0.14f), yFrac = 0.24f)
+        } else {
+            // Very tight crop: pick whichever side has slightly more room, pushed to the outer edge
+            if (rightSpace >= leftSpace) SignaturePocket(false, 0.78f, 0.98f, 0.14f)
+            else SignaturePocket(true, 0.04f, 0.26f, 0.14f)
+        }
+    }
+
     private fun pixels(w: Int, h: Int): IntArray {
         val b = if (full.width == w && full.height == h) full else Bitmap.createScaledBitmap(full, w, h, true)
         return IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }

@@ -186,25 +186,27 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
             PenSection(name, p.pen)
             Spacer(Modifier.height(110.dp).navigationBarsPadding())
         }
-        BackPill(onBack, Modifier.align(Alignment.BottomStart), tag = "profile:$name")
-        // On your own profile: Theme Studio + Look. On a friend's: try their theme live.
-        Row(
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = FloatBottom),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (me != null && me == name) {
-                FloatPill("THEME", tag = "profile:$name") { onThemes() }
-                FloatPill("LOOK", accent = true, tag = "profile:$name") { looking = true }
-            } else {
-                val previewing = ThemeState.preview?.first == name
-                FloatPill(
-                    if (previewing) "EXIT LOOK" else "WEAR ${personTheme.resolvedPreset().label}",
-                    accent = previewing,
-                    tag = "profile:$name",
-                ) {
-                    if (previewing) ThemeState.clearPreview()
-                    else ThemeState.startPreview(name, personTheme)
+        if (!looking) {
+            BackPill(onBack, Modifier.align(Alignment.BottomStart), tag = "profile:$name")
+            // On your own profile: Theme Studio + Look. On a friend's: try their theme live.
+            Row(
+                Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = FloatBottom),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (me != null && me == name) {
+                    FloatPill("THEME", tag = "profile:$name") { onThemes() }
+                    FloatPill("LOOK", accent = true, tag = "profile:$name") { looking = true }
+                } else {
+                    val previewing = ThemeState.preview?.first == name
+                    FloatPill(
+                        if (previewing) "EXIT LOOK" else "WEAR ${personTheme.resolvedPreset().label}",
+                        accent = previewing,
+                        tag = "profile:$name",
+                    ) {
+                        if (previewing) ThemeState.clearPreview()
+                        else ThemeState.startPreview(name, personTheme)
+                    }
                 }
             }
         }
@@ -501,7 +503,7 @@ private fun Hero(
         // portrait has gathered, and again each time the portrait is tapped
         LocalSignatures.current[name]?.let { sign ->
             SignatureInk(
-                sign, heroInk,
+                sign, BrandBlack,
                 Modifier.align(Alignment.BottomEnd)
                     .padding(end = 24.dp, bottom = with(density) { g.bottomReserve.toDp() } + 14.dp)
                     .width(maxWidth * 0.34f)

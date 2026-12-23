@@ -440,6 +440,9 @@ object Cloud {
             color = (d["color"] as? Number)?.toInt() ?: 0xFFFF3D00.toInt(),
             playing = d["playing"] as? Boolean ?: false,
             at = (d["at"] as? Number)?.toLong() ?: 0L,
+            posMs = (d["posMs"] as? Number)?.toLong() ?: 0L,
+            durMs = (d["durMs"] as? Number)?.toLong() ?: 0L,
+            posAt = (d["posAt"] as? Number)?.toLong() ?: 0L,
         )
     }
 
@@ -452,9 +455,31 @@ object Cloud {
         return { r.remove() }
     }
 
-    fun setNowPlaying(name: String, title: String, artist: String, app: String, color: Int, playing: Boolean) {
-        db.collection("nowplaying").document(name)
-            .set(mapOf("title" to title.take(160), "artist" to artist.take(160), "app" to app.take(40), "color" to color, "playing" to playing, "at" to System.currentTimeMillis()))
+    fun setNowPlaying(
+        name: String,
+        title: String,
+        artist: String,
+        app: String,
+        color: Int,
+        playing: Boolean,
+        posMs: Long = 0L,
+        durMs: Long = 0L,
+        posAt: Long = System.currentTimeMillis(),
+    ) {
+        val now = System.currentTimeMillis()
+        db.collection("nowplaying").document(name).set(
+            mapOf(
+                "title" to title.take(160),
+                "artist" to artist.take(160),
+                "app" to app.take(40),
+                "color" to color,
+                "playing" to playing,
+                "at" to now,
+                "posMs" to posMs.coerceAtLeast(0L),
+                "durMs" to durMs.coerceAtLeast(0L),
+                "posAt" to posAt,
+            ),
+        )
     }
 
     // ---- proposals: changes that wait for others to agree (numbers in Votes.kt and firestore.rules) ----

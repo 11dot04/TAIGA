@@ -42,10 +42,29 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
+/** Real Suzuka International Racing Course coordinates (jp-1962.geojson), cos(34.84°) aspect-corrected. */
+private val SUZUKA_ASPECT = 1.873f
+private val SUZUKA_PTS = listOf(
+    0.854f to 0.534f, 0.988f to 0.839f, 0.998f to 0.875f, 1.000f to 0.907f, 0.990f to 0.968f,
+    0.981f to 0.991f, 0.967f to 1.000f, 0.942f to 0.982f, 0.891f to 0.836f, 0.876f to 0.819f,
+    0.844f to 0.815f, 0.825f to 0.799f, 0.816f to 0.772f, 0.802f to 0.684f, 0.778f to 0.649f,
+    0.742f to 0.645f, 0.723f to 0.633f, 0.708f to 0.604f, 0.703f to 0.571f, 0.704f to 0.542f,
+    0.719f to 0.448f, 0.714f to 0.420f, 0.700f to 0.393f, 0.675f to 0.369f, 0.654f to 0.355f,
+    0.627f to 0.351f, 0.607f to 0.356f, 0.575f to 0.385f, 0.549f to 0.429f, 0.500f to 0.542f,
+    0.424f to 0.557f, 0.415f to 0.550f, 0.412f to 0.531f, 0.388f to 0.300f, 0.385f to 0.244f,
+    0.390f to 0.213f, 0.404f to 0.150f, 0.405f to 0.136f, 0.399f to 0.126f, 0.391f to 0.124f,
+    0.366f to 0.192f, 0.345f to 0.255f, 0.332f to 0.280f, 0.310f to 0.306f, 0.278f to 0.318f,
+    0.245f to 0.318f, 0.209f to 0.301f, 0.164f to 0.262f, 0.142f to 0.228f, 0.122f to 0.182f,
+    0.098f to 0.074f, 0.084f to 0.022f, 0.070f to 0.004f, 0.048f to 0.001f, 0.016f to 0.016f,
+    0.002f to 0.044f, 0.001f to 0.078f, 0.006f to 0.107f, 0.024f to 0.139f, 0.052f to 0.184f,
+    0.111f to 0.260f, 0.155f to 0.301f, 0.211f to 0.339f, 0.296f to 0.397f, 0.374f to 0.445f,
+    0.424f to 0.478f, 0.443f to 0.475f, 0.486f to 0.443f, 0.514f to 0.407f, 0.575f to 0.300f,
+    0.592f to 0.275f, 0.603f to 0.262f, 0.609f to 0.264f, 0.622f to 0.287f, 0.637f to 0.281f,
+    0.655f to 0.254f, 0.679f to 0.243f, 0.704f to 0.249f, 0.728f to 0.269f, 0.754f to 0.308f,
+)
+
 /**
- * Sophisticated Grand Prix circuit (Suzuka/Spa-inspired flowing loop) marking today elapsed.
- * Features sweeping S-curves, hairpin, long back straight, pit lane hairline, checkered start/finish,
- * DRS dashes, S1/S2/S3 sector `+` marks, and a live position dot with trailing arc.
+ * Faithful Suzuka International Racing Course (figure-8) showing how much of today has elapsed.
  */
 @Composable
 fun DayLapBackground(modifier: Modifier, bg: Color, ink: Color, accent: Color) {
@@ -75,38 +94,16 @@ fun DayLapBackground(modifier: Modifier, bg: Color, ink: Color, accent: Color) {
         ) {
             val w = size.width
             val h = size.height
-            // Technical 19-point closed GP circuit (normalized in upper 60% of hero)
-            val pts = listOf(
-                0.22f to 0.48f, // Main straight start
-                0.56f to 0.49f, // End of main straight
-                0.76f to 0.48f, // T1 braking
-                0.86f to 0.41f, // T1-T2 fast right-hander
-                0.82f to 0.34f, // Sweeping Esses 1
-                0.73f to 0.35f, // Esses 2
-                0.68f to 0.29f, // Esses 3
-                0.79f to 0.25f, // Double-apex corner
-                0.83f to 0.19f, // Back ridge
-                0.67f to 0.17f, // Fast kink
-                0.54f to 0.22f, // Hairpin entry
-                0.48f to 0.29f, // Hairpin apex
-                0.40f to 0.26f, // Hairpin exit
-                0.34f to 0.19f, // Upper sweep
-                0.20f to 0.22f, // Spoon curve entry
-                0.13f to 0.30f, // Spoon curve apex
-                0.21f to 0.36f, // Back straight entry
-                0.14f to 0.41f, // Bus-stop chicane
-                0.16f to 0.47f, // Final corner onto straight
-            ).map { (x, y) -> Offset(x * w, y * h) }
+            // Fit Suzuka with true 1.873:1 aspect ratio inside the upper hero sky.
+            val drawW = w * 0.90f
+            val drawH = drawW / SUZUKA_ASPECT
+            val ox = (w - drawW) / 2f
+            val oy = h * 0.28f
 
+            val pts = SUZUKA_PTS.map { (x, y) -> Offset(ox + x * drawW, oy + y * drawH) }
             val track = Path().apply {
-                val last = pts.last()
-                val first = pts.first()
-                moveTo((last.x + first.x) / 2f, (last.y + first.y) / 2f)
-                for (i in pts.indices) {
-                    val cur = pts[i]
-                    val next = pts[(i + 1) % pts.size]
-                    quadraticBezierTo(cur.x, cur.y, (cur.x + next.x) / 2f, (cur.y + next.y) / 2f)
-                }
+                moveTo(pts[0].x, pts[0].y)
+                for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
                 close()
             }
 
@@ -123,28 +120,9 @@ fun DayLapBackground(modifier: Modifier, bg: Color, ink: Color, accent: Color) {
                 gy += step
             }
 
-            // Wide tarmac shadow halo + inner crisp edge
-            drawPath(track, ink.copy(alpha = 0.08f), style = Stroke(12.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(track, ink.copy(alpha = 0.26f), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-
-            // Parallel pit-lane hairline below main straight
-            val pitY = h * 0.515f
-            val pitPath = Path().apply {
-                moveTo(w * 0.26f, h * 0.485f)
-                lineTo(w * 0.30f, pitY)
-                lineTo(w * 0.60f, pitY)
-                lineTo(w * 0.64f, h * 0.485f)
-            }
-            drawPath(pitPath, ink.copy(alpha = 0.28f), style = Stroke(1.3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-
-            // DRS zone dashed indicator along upper straight
-            drawLine(
-                accent.copy(alpha = 0.5f),
-                Offset(w * 0.60f, h * 0.165f),
-                Offset(w * 0.78f, h * 0.165f),
-                1.4.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)),
-            )
+            // Subtle tarmac halo + crisp circuit centerline
+            drawPath(track, ink.copy(alpha = 0.09f), style = Stroke(10.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(track, ink.copy(alpha = 0.28f), style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 
             // Elapsed accent arc
             val pm = PathMeasure()
@@ -152,11 +130,11 @@ fun DayLapBackground(modifier: Modifier, bg: Color, ink: Color, accent: Color) {
             val total = pm.length
             val elapsed = Path()
             pm.getSegment(0f, total * frac, elapsed, true)
-            drawPath(elapsed, accent, style = Stroke(4.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(elapsed, accent, style = Stroke(3.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 
             // Checkered start/finish marker at t = 0
             val sf = pm.getPosition(0f)
-            val sq = 3.dp.toPx()
+            val sq = 2.8.dp.toPx()
             for (r in -1..1) for (c in 0..1) {
                 val dark = (r + c) % 2 == 0
                 drawRect(
@@ -175,15 +153,15 @@ fun DayLapBackground(modifier: Modifier, bg: Color, ink: Color, accent: Color) {
             }
             listOf(1f / 3f to "S2", 2f / 3f to "S3").forEach { (f, lbl) ->
                 val p = pm.getPosition(total * f)
-                drawPath(swissPlusPath(p.x, p.y, 5.dp.toPx(), 1.1.dp.toPx()), ink.copy(alpha = 0.65f))
-                drawContext.canvas.nativeCanvas.drawText(lbl, p.x + 8.dp.toPx(), p.y + 3.dp.toPx(), labelPaint)
+                drawPath(swissPlusPath(p.x, p.y, 4.5.dp.toPx(), 1.1.dp.toPx()), ink.copy(alpha = 0.65f))
+                drawContext.canvas.nativeCanvas.drawText(lbl, p.x + 7.dp.toPx(), p.y + 3.dp.toPx(), labelPaint)
             }
 
             // Live car dot
             val nowPt = pm.getPosition(total * frac)
-            drawCircle(accent.copy(alpha = 0.25f), 14.dp.toPx(), nowPt)
-            drawCircle(bg, 6.dp.toPx(), nowPt)
-            drawCircle(accent, 4.dp.toPx(), nowPt)
+            drawCircle(accent.copy(alpha = 0.25f), 12.dp.toPx(), nowPt)
+            drawCircle(bg, 5.5.dp.toPx(), nowPt)
+            drawCircle(accent, 3.8.dp.toPx(), nowPt)
         }
         Row(
             Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 110.dp),
@@ -191,8 +169,9 @@ fun DayLapBackground(modifier: Modifier, bg: Color, ink: Color, accent: Color) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                BasicText("DAY LAP / $sector / $pct%", style = geo(700, 9.sp, accent, tracking = 1.2.sp))
+                BasicText("SUZUKA / $sector / $pct%", style = geo(700, 9.sp, accent, tracking = 1.2.sp))
                 BasicText("$hh:$mm", style = sansNum(800, 30.sp, ink, tracking = (-1.2).sp, line = 30.sp))
+                BasicText("5.807 KM · DAY LAP", style = geo(600, 7.5.sp, ink.copy(alpha = 0.45f), tracking = 0.9.sp))
             }
         }
     }

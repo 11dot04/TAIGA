@@ -201,16 +201,15 @@ internal fun WinnerPoster(
     val posterInk = BrandBlack
     BoxWithConstraints(Modifier.fillMaxWidth().background(posterBg)) {
         val w = maxWidth
-        val h = w * 1.55f
-        // two winners with cut-out photos are printed as overlapping inks; on an orange block the orange ink
-        // would vanish, so for them the block is riso yellow
+        val h = w * 1.66f
         val duo = winners.size == 2 && avatars[winners[0]]?.hasMask == true && avatars[winners[1]]?.hasMask == true
-        // for the print the block sits lower, so the heads cross its top edge the way a single winner's face does
-        val blockTop = h * (if (duo) 0.66f else 0.56f)
-        val foot = 18.dp
+        // Accent band cuts cleanly through the middle of the portrait with warm paper above AND below.
+        val blockTop = h * (if (duo) 0.62f else 0.56f)
+        val blockH = h * (if (duo) 0.26f else 0.30f)
+        val foot = 0.dp // portrait bleeds straight into the black/ink section below
         val under = with(density) { nameBottom.toDp() }
         Box(Modifier.fillMaxWidth().height(h)) {
-            Box(Modifier.offset(x = 18.dp, y = blockTop).width(w - 18.dp).height(h - blockTop - foot).background(if (duo) RISO_YELLOW else Orange))
+            Box(Modifier.offset(x = 18.dp, y = blockTop).width(w - 18.dp).height(blockH).background(if (duo) RISO_YELLOW else Orange))
 
             // as wide as asked, unless the top of the hair would then run into the name
             fun fit(name: String, wanted: Dp): Dp {
@@ -219,30 +218,51 @@ internal fun WinnerPoster(
                 // a photo has no dot cloud to measure; its subject starts a little below the frame's top
                 if (avatars[name] != null) top = Art.PH * 0.08f
                 else for (i in dots.indices step 3) if (dots[i + 1] < top) top = dots[i + 1]
-                return minOf(wanted, (h - foot - under - 12.dp) * (Art.PW / (Art.PH - top)))
+                return minOf(wanted, (h - foot - under - 14.dp) * (Art.PW / (Art.PH - top)))
             }
+            val singleW = if (winners.size == 1) fit(winners[0], w * 0.92f) else 0.dp
             when (winners.size) {
                 0 -> Unit
-                1 -> DayPortrait(winners[0], fit(winners[0], w * 0.92f), Modifier.align(Alignment.BottomEnd).padding(bottom = foot), fadeLeft = true)
+                1 -> DayPortrait(winners[0], singleW, Modifier.align(Alignment.BottomEnd), fadeLeft = true)
                 else -> if (duo) {
                     val pw = minOf(fit(winners[0], w * 0.62f), fit(winners[1], w * 0.62f))
-                    RisoDuo(winners[0], winners[1], pw, 18.dp + 46.dp, h - foot - under - 12.dp, Modifier.align(Alignment.BottomStart).padding(bottom = foot))
+                    RisoDuo(winners[0], winners[1], pw, 18.dp + 46.dp, h - under - 14.dp, Modifier.align(Alignment.BottomStart))
                 } else {
-                    DayPortrait(winners[0], fit(winners[0], w * 0.62f), Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = foot), fadeRight = true)
-                    DayPortrait(winners[1], fit(winners[1], w * 0.62f), Modifier.align(Alignment.BottomEnd).padding(bottom = foot), fadeLeft = true)
+                    DayPortrait(winners[0], fit(winners[0], w * 0.62f), Modifier.align(Alignment.BottomStart).padding(start = 18.dp), fadeRight = true)
+                    DayPortrait(winners[1], fit(winners[1], w * 0.62f), Modifier.align(Alignment.BottomEnd), fadeLeft = true)
                 }
             }
-            // a single winner who has signed: it writes itself on the paper beside the head
+            // Smart signature placement: query the ML Kit subject mask so the ink never collides with the face/ghost.
             if (winners.size == 1) LocalSignatures.current[winners[0]]?.let { sign ->
+                val pocket = avatars[winners[0]]?.signaturePocket
+                val ph = singleW * (Art.PH / Art.PW)
+                val imgLeft = w - singleW
+                val imgTop = h - ph
+                val sigW: Dp
+                val sigX: Dp
+                val sigY: Dp
+                if (pocket != null) {
+                    val roomLeft = imgLeft + singleW * pocket.leftFrac
+                    val roomRight = if (pocket.onLeft) imgLeft + singleW * pocket.rightFrac else w - 16.dp
+                    val availW = (roomRight - roomLeft).coerceAtLeast(62.dp)
+                    sigW = minOf(w * 0.25f, availW)
+                    sigX = if (pocket.onLeft) maxOf(52.dp, roomLeft) else (roomRight - sigW).coerceAtLeast(18.dp)
+                    sigY = maxOf(under + 18.dp, minOf(blockTop - 42.dp, imgTop + ph * pocket.yFrac))
+                } else {
+                    // Fallback pocket on the clear left paper beside the caption
+                    sigW = w * 0.24f
+                    sigX = 56.dp
+                    sigY = under + 24.dp
+                }
                 SignatureInk(
                     sign, posterInk,
-                    Modifier.align(Alignment.TopEnd).padding(end = 22.dp, top = under + 40.dp).width(w * 0.26f).graphicsLayer { rotationZ = -8f },
+                    Modifier.offset(x = sigX, y = sigY).width(sigW).graphicsLayer { rotationZ = -7f },
                     delayMs = 1100,
                 )
             }
 
             Column(
-                Modifier.onSizeChanged { nameBottom = it.height }.statusBarsPadding().padding(start = 18.dp, top = 20.dp),
+                Modifier.onSizeChanged { nameBottom = it.height }.statusBarsPadding().padding(start = 18.dp, top = 42.dp),
             ) {
                 BasicText(kicker, style = geo(700, 11.sp, posterInk, tracking = 1.sp))
                 Spacer(Modifier.height(4.dp))
@@ -271,19 +291,18 @@ internal fun WinnerPoster(
                 }
             }
 
-            // the square at the corner of the block: down to the details
+            // Corner game icon box in crisp poster ink (BrandBlack) with paper glyph
             val bInk = if (duo) BrandBlack else OnAccent
             Box(
-                Modifier.offset(x = 18.dp, y = blockTop).size(46.dp).background(bInk)
+                Modifier.offset(x = 18.dp, y = blockTop).size(46.dp).background(posterInk)
                     .pointerInput(Unit) { detectTapGestures { onDown() } },
                 contentAlignment = Alignment.Center,
-            ) { if (game in GLYPHS) Glyph(game, 26.dp, if (duo) BrandPaper else Orange) else Arrow(Dir.S, 22.dp, if (duo) BrandPaper else Orange) }
+            ) { if (game in GLYPHS) Glyph(game, 26.dp, posterBg) else Arrow(Dir.S, 22.dp, posterBg) }
 
-            // Label over figures, both turned a quarter and starting at the same end. Together they are
-            // exactly as wide as the square. Sized to the room between the square and the foot.
+            // Label over figures, both turned a quarter, fitting cleanly inside the accent band.
             val measurer = rememberTextMeasurer()
             val label = measurer.measure(unit, geo(700, 9.sp, bInk, tracking = 2.sp), softWrap = false)
-            val digitRoom = h - foot - 14.dp - (blockTop + 46.dp + 14.dp)
+            val digitRoom = (blockH - 46.dp - 22.dp).coerceAtLeast(40.dp)
             val roomPx = with(density) { digitRoom.toPx() }
             var fs = with(density) { (31.dp / 0.727f).toSp() }
             var big = measurer.measure(number, sansNum(900, fs, bInk, tracking = (-1).sp), softWrap = false)
@@ -293,7 +312,7 @@ internal fun WinnerPoster(
             }
             val labelBase = with(density) { 39.dp.toPx() }
             val length = with(density) { maxOf(big.size.width, label.size.width).toDp() }
-            Canvas(Modifier.offset(x = 18.dp, y = h - foot - 14.dp - length).size(46.dp, length)) {
+            Canvas(Modifier.offset(x = 18.dp, y = blockTop + blockH - 12.dp - length).size(46.dp, length)) {
                 // rotated a quarter clockwise: the text's top lands on the right, its start at the top
                 rotate(90f, Offset.Zero) {
                     drawText(label, topLeft = Offset(0f, -labelBase - label.firstBaseline))

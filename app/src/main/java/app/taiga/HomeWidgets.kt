@@ -71,11 +71,13 @@ enum class HomeWidgetId(val id: String, val label: String) {
 enum class WidgetSize(val id: String, val cols: Int, val heightDp: Int) {
     S("s", cols = 2, heightDp = 62),
     M("m", cols = 2, heightDp = 82),
+    SQ("sq", cols = 2, heightDp = 0), // true 1:1 square matched to widgetW
     L("l", cols = 4, heightDp = 72);
 
     fun next(): WidgetSize = when (this) {
         S -> M
-        M -> L
+        M -> SQ
+        SQ -> L
         L -> S
     }
 
@@ -260,68 +262,6 @@ fun HomeHeroWidgets(
                     drawLine(ink.copy(alpha = 0.14f), Offset(x1, topPx), Offset(x1, size.height), 1f, pathEffect = dash)
                 }
             }
-            // Compact edit toolbar at the top of the hero
-            Row(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 18.dp, vertical = 12.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .hazeBlur(input = HazeInput.Backdrop(haze), style = style)
-                    .background(StageBg.copy(alpha = 0.72f))
-                    .border(1.dp, ink.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                HomeWidgetState.items.forEach { w ->
-                    Box(
-                        Modifier
-                            .background(if (w.enabled) Orange else Color.Transparent)
-                            .border(1.dp, if (w.enabled) Orange else ink.copy(alpha = 0.28f))
-                            .pointerInput(w.id) {
-                                detectTapGestures {
-                                    haptic.performHapticFeedback(Hx.tick)
-                                    HomeWidgetState.toggle(ctx, w.id)
-                                }
-                            }
-                            .padding(horizontal = 7.dp, vertical = 4.dp),
-                    ) {
-                        BasicText(
-                            w.id.label,
-                            style = geo(700, 7.5.sp, if (w.enabled) OnAccent else ink.copy(alpha = 0.7f), tracking = 0.6.sp),
-                            maxLines = 1,
-                        )
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                BasicText(
-                    "RESET",
-                    Modifier
-                        .pointerInput(Unit) {
-                            detectTapGestures {
-                                haptic.performHapticFeedback(Hx.tick)
-                                HomeWidgetState.reset(ctx)
-                            }
-                        }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    style = geo(700, 8.sp, ink.copy(alpha = 0.65f), tracking = 0.6.sp),
-                )
-                Box(
-                    Modifier
-                        .background(ink)
-                        .pointerInput(Unit) {
-                            detectTapGestures {
-                                haptic.performHapticFeedback(Hx.open)
-                                HomeWidgetState.editing = false
-                            }
-                        }
-                        .padding(horizontal = 9.dp, vertical = 5.dp),
-                ) {
-                    BasicText("DONE", style = geo(700, 8.sp, StageBg, tracking = 0.8.sp))
-                }
-            }
         }
 
         val enabled = HomeWidgetState.items.filter { it.enabled }
@@ -329,7 +269,7 @@ fun HomeHeroWidgets(
             val maxCol = (4 - w.size.cols).coerceAtLeast(0)
             val safeCol = w.col.coerceIn(0, maxCol)
             val widgetW = colStepW * w.size.cols - gapDp
-            val widgetH = w.size.heightDp.dp
+            val widgetH = if (w.size == WidgetSize.SQ) widgetW else w.size.heightDp.dp
             val zoneH = (maxH - 88.dp - widgetH).coerceAtLeast(1.dp)
 
             var dragging by remember(w.id) { mutableStateOf(false) }
@@ -511,6 +451,75 @@ fun HomeHeroWidgets(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Top edit toolbar rendered above Home's chrome while rearranging or resizing widgets. */
+@Composable
+fun HomeWidgetEditBar(haze: HazeState, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val ink = StageInk
+    val style = remember { HazeBlurStyle { blurRadius(26.dp) } }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .hazeBlur(input = HazeInput.Backdrop(haze), style = style)
+            .background(StageBg.copy(alpha = 0.82f))
+            .border(1.dp, ink.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        HomeWidgetState.items.forEach { w ->
+            Box(
+                Modifier
+                    .background(if (w.enabled) Orange else Color.Transparent)
+                    .border(1.dp, if (w.enabled) Orange else ink.copy(alpha = 0.3f))
+                    .pointerInput(w.id) {
+                        detectTapGestures {
+                            haptic.performHapticFeedback(Hx.tick)
+                            HomeWidgetState.toggle(ctx, w.id)
+                        }
+                    }
+                    .padding(horizontal = 7.dp, vertical = 5.dp),
+            ) {
+                BasicText(
+                    w.id.label,
+                    style = geo(700, 7.5.sp, if (w.enabled) OnAccent else ink.copy(alpha = 0.78f), tracking = 0.5.sp),
+                    maxLines = 1,
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        BasicText(
+            "RESET",
+            Modifier
+                .pointerInput(Unit) {
+                    detectTapGestures {
+                        haptic.performHapticFeedback(Hx.tick)
+                        HomeWidgetState.reset(ctx)
+                    }
+                }
+                .padding(horizontal = 5.dp, vertical = 5.dp),
+            style = geo(700, 7.5.sp, ink.copy(alpha = 0.7f), tracking = 0.5.sp),
+        )
+        Box(
+            Modifier
+                .background(ink)
+                .pointerInput(Unit) {
+                    detectTapGestures {
+                        haptic.performHapticFeedback(Hx.open)
+                        HomeWidgetState.editing = false
+                    }
+                }
+                .padding(horizontal = 9.dp, vertical = 5.dp),
+        ) {
+            BasicText("DONE", style = geo(700, 7.5.sp, StageBg, tracking = 0.8.sp))
         }
     }
 }

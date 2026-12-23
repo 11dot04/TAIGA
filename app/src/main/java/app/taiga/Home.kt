@@ -314,48 +314,54 @@ fun HomeScreen(
             )
         }
 
-        // 5. "COMPANION APP"
-        BasicText(
-            "COMPANION\nAPP",
-            Modifier.padding(start = 18.dp, top = with(density) { (topInset + 18.dp.toPx()).toDp() })
-                .graphicsLayer { alpha = 1f - smooth(0f, 0.45f, p()) },
-            style = sans(700, 15.sp, StageInk, line = 16.sp),
-        )
+        // 5. "COMPANION APP" (hidden while editing Home widgets so the edit bar gets a clean header)
+        if (!HomeWidgetState.editing) {
+            BasicText(
+                "COMPANION\nAPP",
+                Modifier.padding(start = 18.dp, top = with(density) { (topInset + 18.dp.toPx()).toDp() })
+                    .graphicsLayer { alpha = 1f - smooth(0f, 0.45f, p()) },
+                style = sans(700, 15.sp, StageInk, line = 16.sp),
+            )
+        }
 
         // 6. The arrows: a big scroll-down mark at rest, the small who-are-you mark once docked.
-        // The drawn mark shrinks, but its touch zones do not: when docked each arrow gets a full
-        // header-height target (the left one reaches past the mark on its left), with a sharp
-        // orange wash while pressed.
-        val dockedW = 48f
-        Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .offset {
-                    val dockedTop = topInset + ((56.dp.toPx() - dockedW.dp.toPx() / 2f) / 2f)
-                    val top = (topInset + 18.dp.toPx()) * (1f - q()) + dockedTop * q()
-                    IntOffset(-(18.dp.toPx() * (1f - q()) + 16.dp.toPx() * q()).toInt(), top.toInt())
+        if (!HomeWidgetState.editing) {
+            val dockedW = 48f
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset {
+                        val dockedTop = topInset + ((56.dp.toPx() - dockedW.dp.toPx() / 2f) / 2f)
+                        val top = (topInset + 18.dp.toPx()) * (1f - q()) + dockedTop * q()
+                        IntOffset(-(18.dp.toPx() * (1f - q()) + 16.dp.toPx() * q()).toInt(), top.toInt())
+                    }
+                    .graphicsLayer {
+                        val s = 1f - (1f - dockedW / 117f) * q()
+                        scaleX = s; scaleY = s
+                        transformOrigin = TransformOrigin(1f, 0f)
+                    }
+                    .then(
+                        if (docked) Modifier
+                        else Modifier.pointerInput(Unit) {
+                            detectTapGestures { scope.launch { scroll.animateScrollTo(snapTo) } }
+                        },
+                    ),
+            ) { ArrowsMark(117.dp, StageInk) }
+            if (docked) {
+                Row(
+                    Modifier.align(Alignment.TopEnd)
+                        .offset { IntOffset(0, topInset.toInt()) }
+                        .height(56.dp),
+                ) {
+                    ArrowZone(48.dp) { scope.launch { scroll.animateScrollTo(0) } }   // ↖ back to the silhouettes
+                    ArrowZone(40.dp) { onWho() }                                       // ↘ who are you
                 }
-                .graphicsLayer {
-                    val s = 1f - (1f - dockedW / 117f) * q()
-                    scaleX = s; scaleY = s
-                    transformOrigin = TransformOrigin(1f, 0f)
-                }
-                .then(
-                    if (docked) Modifier
-                    else Modifier.pointerInput(Unit) {
-                        detectTapGestures { scope.launch { scroll.animateScrollTo(snapTo) } }
-                    },
-                ),
-        ) { ArrowsMark(117.dp, StageInk) }
-        if (docked) {
-            Row(
-                Modifier.align(Alignment.TopEnd)
-                    .offset { IntOffset(0, topInset.toInt()) }
-                    .height(56.dp),
-            ) {
-                ArrowZone(48.dp) { scope.launch { scroll.animateScrollTo(0) } }   // ↖ back to the silhouettes
-                ArrowZone(40.dp) { onWho() }                                       // ↘ who are you
             }
+        } else {
+            HomeWidgetEditBar(
+                haze = heroHaze,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
         }
     }
 }

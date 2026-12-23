@@ -152,7 +152,7 @@ service cloud.firestore {
     match /nowplaying/{name} {
       allow read: if isMember();
       allow write: if isMember() && name == me()
-        && request.resource.data.keys().hasOnly(['title', 'artist', 'app', 'color', 'playing', 'at'])
+        && request.resource.data.keys().hasOnly(['title', 'artist', 'app', 'color', 'playing', 'at', 'posMs', 'durMs', 'posAt'])
         && request.resource.data.title is string && request.resource.data.title.size() <= 160
         && request.resource.data.artist is string && request.resource.data.artist.size() <= 160;
     }
