@@ -202,12 +202,16 @@ fun HomeHeroWidgets(
     visible: Boolean,
     onWalkie: () -> Unit,
     onVinyl: () -> Unit,
+    onCountdown: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
-    LaunchedEffect(Unit) { HomeWidgetState.load(ctx) }
+    LaunchedEffect(Unit) {
+        HomeWidgetState.load(ctx)
+        CountdownState.load(ctx)
+    }
 
     val editMode = HomeWidgetState.editing
     val shownAlpha by animateFloatAsState(if (visible || editMode) 1f else 0f, tween(180), label = "hw_vis")
@@ -232,9 +236,6 @@ fun HomeHeroWidgets(
     val spinning = nowPlaying.values.filter { it.playing }.maxByOrNull { it.at }
     val latestDrop = walkie.values.maxByOrNull { it.at }
     val latestStatus = statuses.entries.filter { it.value.first.isNotBlank() }.maxByOrNull { it.value.second }
-    val daysToAnniv = remember {
-        ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.of(2027, 4, 4)).coerceAtLeast(0L)
-    }
 
     BoxWithConstraints(
         modifier
@@ -310,6 +311,7 @@ fun HomeHeroWidgets(
                                 } else when (w.id) {
                                     HomeWidgetId.AUDIO -> if (spinning != null) onVinyl() else onWalkie()
                                     HomeWidgetId.STATUS -> onWalkie()
+                                    HomeWidgetId.COUNTDOWN -> onCountdown()
                                     else -> Unit
                                 }
                             },
@@ -367,11 +369,13 @@ fun HomeHeroWidgets(
                         Row(verticalAlignment = Alignment.Bottom) {
                             BasicText(
                                 sky?.let { "${it.temp}°" } ?: "—",
+                                Modifier.alignByBaseline(),
                                 style = sansNum(800, 22.sp, ink, tracking = (-1).sp, line = 22.sp),
                             )
                             Spacer(Modifier.width(8.dp))
                             BasicText(
                                 sky?.word ?: (weatherPair?.first ?: "NO TOWN"),
+                                Modifier.alignByBaseline(),
                                 style = geo(600, 8.sp, ink.copy(alpha = 0.68f), tracking = 0.7.sp),
                                 maxLines = 1,
                             )
@@ -424,22 +428,29 @@ fun HomeHeroWidgets(
                         )
                     }
 
-                    HomeWidgetId.COUNTDOWN -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-                        BasicText(
-                            "04 APR 2027",
-                            style = geo(700, 8.sp, Orange, tracking = 0.8.sp),
-                            maxLines = 1,
-                        )
-                        Row(verticalAlignment = Alignment.Bottom) {
+                    HomeWidgetId.COUNTDOWN -> {
+                        val ev = CountdownState.activeTarget()
+                        val d = ChronoUnit.DAYS.between(LocalDate.now(), ev.date).coerceAtLeast(0L)
+                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                             BasicText(
-                                "$daysToAnniv",
-                                style = sansNum(800, 22.sp, ink, tracking = (-1).sp, line = 22.sp),
+                                ev.title.uppercase(),
+                                style = geo(700, 8.sp, Orange, tracking = 0.7.sp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            Spacer(Modifier.width(6.dp))
-                            BasicText(
-                                "DAYS",
-                                style = geo(600, 8.sp, ink.copy(alpha = 0.68f), tracking = 0.8.sp),
-                            )
+                            Row {
+                                BasicText(
+                                    "$d",
+                                    Modifier.alignByBaseline(),
+                                    style = sansNum(800, 22.sp, ink, tracking = (-1).sp, line = 22.sp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                BasicText(
+                                    if (d == 1L) "DAY" else "DAYS",
+                                    Modifier.alignByBaseline(),
+                                    style = geo(600, 8.sp, ink.copy(alpha = 0.68f), tracking = 0.8.sp),
+                                )
+                            }
                         }
                     }
                 }

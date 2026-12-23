@@ -159,6 +159,8 @@ fun AboutScreen(onTour: () -> Unit = {}, onNews: () -> Unit = {}, onBack: () -> 
                         Spacer(Modifier.height(8.dp))
                         IndexLine("HOME", "STORIES, THE FOUR, PLAY")
                         IndexLine("GAMES", "EACH GAME, ITS LOG")
+                        IndexLine("DOTS & BOXES", "GAMES, ASYNC 4 × 4")
+                        IndexLine("DAILY WORD", "GAMES, 5-LETTER DAILY")
                         IndexLine("HAND CRICKET", "GAMES, OR PLAY ON HOME")
                         IndexLine("PLANS", "FREE DAYS, PITCHES, VOTES")
                         IndexLine("TICKETS", "PLANS, NEXT UP")

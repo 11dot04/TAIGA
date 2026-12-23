@@ -105,6 +105,7 @@ fun HomeScreen(
     statuses: Map<String, Pair<String, Long>> = emptyMap(),
     onWalkie: () -> Unit = {},
     onVinyl: () -> Unit = {},
+    onCountdown: () -> Unit = {},
 ) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -202,6 +203,7 @@ fun HomeScreen(
                         visible = selected == null,
                         onWalkie = onWalkie,
                         onVinyl = onVinyl,
+                        onCountdown = onCountdown,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(bottom = widgetBottom)
@@ -534,9 +536,9 @@ private fun StoryRing(s: Story, seen: Boolean) {
 
 @Composable
 private fun Wall() {
-    Column(Modifier.fillMaxWidth().background(Paper).padding(horizontal = 18.dp).padding(top = 36.dp)) {
-        BasicText("ON THE WALL", style = sans(600, 12.sp, Black, tracking = 1.4.sp))
+    Column(Modifier.fillMaxWidth().background(StageBg).padding(horizontal = 18.dp).padding(top = 36.dp)) {
+        BasicText("ON THE WALL", style = sans(600, 12.sp, StageInk, tracking = 1.4.sp))
         Spacer(Modifier.height(18.dp))
-        QUOTES.take(2).forEach { PullQuote(it, ink = Black, rule = Orange) }
+        QUOTES.take(2).forEach { PullQuote(it, ink = StageInk, rule = Orange) }
     }
 }

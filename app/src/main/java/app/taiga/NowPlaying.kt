@@ -82,6 +82,15 @@ data class NowPlaying(
     }
 }
 
+data class ListenEntry(
+    val title: String,
+    val artist: String,
+    val app: String,
+    val day: String,
+    val count: Int,
+    val at: Long,
+)
+
 private fun formatMs(ms: Long): String {
     val total = (ms / 1000L).coerceAtLeast(0L)
     val m = total / 60L
@@ -99,6 +108,7 @@ class TaigaMediaListener : NotificationListenerService() {
     private var manager: MediaSessionManager? = null
     private val tracked = mutableMapOf<MediaController, MediaController.Callback>()
     private var lastKey: String = ""
+    private var lastLoggedTrack: String = ""
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list ->
         rebind(list.orEmpty())
@@ -164,6 +174,13 @@ class TaigaMediaListener : NotificationListenerService() {
         val accent = art?.let(::pickAccent) ?: inkOf(me).toArgb()
         val appLabel = friendlyApp(c.packageName)
         Cloud.setNowPlaying(me, title, artist, appLabel, accent, playing, posMs = posMs, durMs = durMs, posAt = System.currentTimeMillis())
+
+        // Log each distinct play into today's recap so heavy rotation tracks surface as recommendations.
+        val trackKey = "${today()}|$title|$artist".lowercase()
+        if (playing && trackKey != lastLoggedTrack) {
+            lastLoggedTrack = trackKey
+            Cloud.recordListen(me, title, artist, appLabel)
+        }
         Widgets.refresh(applicationContext)
     }
 
@@ -272,35 +289,36 @@ class NowPlayingWidget : TaigaWidget() {
 fun NowPlayingScreen(who: String?, verified: Boolean, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val ctx = LocalContext.current
-    val haptic = LocalHapticFeedback.current
     val prefs = remember { ctx.getSharedPreferences("taiga", Context.MODE_PRIVATE) }
     var tracks by remember { mutableStateOf<Map<String, NowPlaying>>(emptyMap()) }
+    var logs by remember { mutableStateOf<Map<String, List<ListenEntry>>>(emptyMap()) }
     var shareOn by remember { mutableStateOf(prefs.getBoolean(PREF_SHARE_MUSIC, true)) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var countdown by remember { mutableIntStateOf(0) } // 3 -> 2 -> 1 -> 0
     val listenerOn = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+    val todayKey = remember { today() }
 
     LaunchedEffect(Unit) {
         while (true) {
-            delay(500L)
-            nowMs = System.currentTimeMillis()
-        }
-    }
-    LaunchedEffect(countdown) {
-        if (countdown > 0) {
-            haptic.performHapticFeedback(Hx.tick)
             delay(1000L)
-            if (countdown == 1) haptic.performHapticFeedback(Hx.open)
-            countdown -= 1
+            nowMs = System.currentTimeMillis()
         }
     }
 
     DisposableEffect(verified) {
-        val stop = if (verified) Cloud.listenNowPlaying {
+        val stopA = if (verified) Cloud.listenNowPlaying {
             tracks = it
             Widgets.refresh(ctx)
         } else null
-        onDispose { stop?.invoke() }
+        val stopB = if (verified) Cloud.listenListenLogs { logs = it } else null
+        onDispose { stopA?.invoke(); stopB?.invoke() }
+    }
+
+    // Recommend the most-replayed track across the four today (prefer count >= 2).
+    val topRepeat = remember(logs, todayKey) {
+        logs.entries.flatMap { (by, list) ->
+            list.filter { it.day == todayKey }.map { by to it }
+        }.sortedWith(compareByDescending<Pair<String, ListenEntry>> { it.second.count }.thenByDescending { it.second.at })
+            .firstOrNull { it.second.count >= 2 }
     }
 
     Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
@@ -311,10 +329,10 @@ fun NowPlayingScreen(who: String?, verified: Boolean, onBack: () -> Unit) {
             Head("Now", "playing", Paper, 1)
             Spacer(Modifier.height(6.dp))
             BasicText(
-                "Whatever is spinning on Spotify, YT Music or local players shows up here with live progress. No Premium needed.",
+                "What everyone is spinning right now, plus heavy rotation picks and today’s listening recap.",
                 style = sans(400, 14.sp, Paper.copy(alpha = 0.7f), line = 19.sp),
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(18.dp))
 
             if (!listenerOn) {
                 Box(
@@ -330,42 +348,56 @@ fun NowPlayingScreen(who: String?, verified: Boolean, onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(14.dp))
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.border(1.dp, if (shareOn) Orange else Paper.copy(alpha = 0.35f))
-                            .pointerInput(shareOn) {
-                                detectTapGestures {
-                                    shareOn = !shareOn
-                                    prefs.edit().putBoolean(PREF_SHARE_MUSIC, shareOn).apply()
-                                }
+                Box(
+                    Modifier.border(1.dp, if (shareOn) Orange else Paper.copy(alpha = 0.35f))
+                        .pointerInput(shareOn) {
+                            detectTapGestures {
+                                shareOn = !shareOn
+                                prefs.edit().putBoolean(PREF_SHARE_MUSIC, shareOn).apply()
                             }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) {
-                        BasicText(
-                            if (shareOn) "SHARING · ON" else "SHARING · PAUSED",
-                            style = geo(700, 10.sp, if (shareOn) Orange else Paper.copy(alpha = 0.6f), tracking = 1.sp),
-                        )
-                    }
-                    Box(
-                        Modifier.background(if (countdown > 0) Orange else Color.Transparent)
-                            .border(1.dp, Orange)
-                            .pointerInput(countdown) {
-                                detectTapGestures {
-                                    if (countdown == 0) countdown = 3
-                                }
-                            }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) {
-                        BasicText(
-                            if (countdown > 0) "PLAY IN $countdown" else "COUNT IN",
-                            style = geo(700, 10.sp, if (countdown > 0) OnAccent else Orange, tracking = 1.sp),
-                        )
-                    }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    BasicText(
+                        if (shareOn) "SHARING · ON" else "SHARING · PAUSED",
+                        style = geo(700, 10.sp, if (shareOn) Orange else Paper.copy(alpha = 0.6f), tracking = 1.sp),
+                    )
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
             }
 
-            Spacer(Modifier.height(16.dp))
+            // Upfront recommendation for tracks played on repeat today.
+            topRepeat?.let { (by, entry) ->
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(Orange)
+                        .pointerInput(entry.title, entry.artist) {
+                            detectTapGestures {
+                                runCatching { ctx.startActivity(trackSearchIntent(entry.title, entry.artist)) }
+                            }
+                        }
+                        .padding(16.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        BasicText("ON REPEAT · $by", style = geo(700, 9.sp, OnAccent, tracking = 1.2.sp))
+                        BasicText("${entry.count}× TODAY", style = sansNum(900, 10.sp, OnAccent, tracking = 0.6.sp))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                        Column(Modifier.weight(1f)) {
+                            BasicText(entry.title, style = sans(900, 22.sp, OnAccent, tracking = (-0.7).sp, line = 24.sp))
+                            if (entry.artist.isNotEmpty()) {
+                                BasicText(entry.artist, style = sans(500, 13.sp, OnAccent.copy(alpha = 0.78f)))
+                            }
+                        }
+                        Arrow(Dir.NE, 20.dp, OnAccent)
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+
+            BasicText("SPINNING NOW", style = geo(700, 9.sp, Orange, tracking = 1.2.sp))
+            Spacer(Modifier.height(8.dp))
             ORDER.forEach { n ->
                 val np = tracks[n]
                 val spin = np?.spinning(nowMs) == true
@@ -417,6 +449,41 @@ fun NowPlayingScreen(who: String?, verified: Boolean, onBack: () -> Unit) {
                                 "${formatMs(pos)} / ${formatMs(np.durMs)}",
                                 style = sansNum(600, 10.sp, Paper.copy(alpha = 0.65f), tracking = 0.2.sp),
                             )
+                        }
+                    }
+                }
+            }
+
+            // End-of-day listening recap grouped by person
+            val todayRecap = ORDER.mapNotNull { n ->
+                val list = logs[n].orEmpty().filter { it.day == todayKey }.sortedByDescending { it.count }
+                if (list.isEmpty()) null else n to list
+            }
+            if (todayRecap.isNotEmpty()) {
+                Spacer(Modifier.height(28.dp))
+                BasicText("TODAY’S RECAP", style = geo(700, 9.sp, Orange, tracking = 1.2.sp))
+                Spacer(Modifier.height(10.dp))
+                todayRecap.forEach { (n, list) ->
+                    Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.copy(alpha = 0.2f)))
+                    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                        BasicText(n, style = geo(700, 10.sp, inkOf(n), tracking = 1.sp))
+                        Spacer(Modifier.height(6.dp))
+                        list.take(6).forEach { e ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .pointerInput(e.title, e.artist) {
+                                        detectTapGestures { runCatching { ctx.startActivity(trackSearchIntent(e.title, e.artist)) } }
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BasicText(e.title, Modifier.weight(1f), style = sans(600, 14.sp, Paper), maxLines = 1)
+                                if (e.count >= 2) {
+                                    BasicText("${e.count}×", style = sansNum(800, 11.sp, Orange))
+                                } else if (e.artist.isNotEmpty()) {
+                                    BasicText(e.artist, style = sans(400, 12.sp, Paper.copy(alpha = 0.55f)), maxLines = 1)
+                                }
+                            }
                         }
                     }
                 }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -131,10 +132,10 @@ fun ThemeStudioScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                         Column(Modifier.weight(1f)) {
                             BaselineReveal(key = "title1") {
-                                BasicText("Theme", style = sans(800, 58.sp, fg, tracking = (-2.6).sp, line = 52.sp))
+                                BasicText("Theme", style = sans(800, 58.sp, fg, tracking = (-2.6).sp, line = 46.sp))
                             }
-                            BaselineReveal(key = "title2", delayMs = 60) {
-                                BasicText("studio", style = serifItalic(58.sp, fg, tracking = (-1.6).sp, line = 54.sp))
+                            BaselineReveal(key = "title2", delayMs = 60, modifier = Modifier.offset(y = (-8).dp)) {
+                                BasicText("studio", style = serifItalic(58.sp, fg, tracking = (-1.6).sp, line = 46.sp))
                             }
                         }
                         Box(

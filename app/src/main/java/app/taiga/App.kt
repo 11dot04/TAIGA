@@ -150,12 +150,18 @@ fun App(sil: Sil, art: Art) {
     var walkie by remember { mutableStateOf(false) }
     var vinyl by remember { mutableStateOf(false) }
     var themesOpen by remember { mutableStateOf(false) }
+    var countdownOpen by remember { mutableStateOf(false) }
+    var dotsBoxesOpen by remember { mutableStateOf(false) }
+    var dailyWordOpen by remember { mutableStateOf(false) }
     var themes by remember { mutableStateOf<Map<String, ThemeChoice>>(emptyMap()) }
     var places by remember { mutableStateOf<Map<String, Place>>(emptyMap()) }
     var walkieDrops by remember { mutableStateOf<Map<String, VoiceDrop>>(emptyMap()) }
     var nowPlaying by remember { mutableStateOf<Map<String, NowPlaying>>(emptyMap()) }
     var statuses by remember { mutableStateOf<Map<String, Pair<String, Long>>>(emptyMap()) }
-    LaunchedEffect(Unit) { ThemeState.load(ctx) }
+    LaunchedEffect(Unit) {
+        ThemeState.load(ctx)
+        CountdownState.load(ctx)
+    }
     DisposableEffect(verified) {
         val stops = if (verified) listOf(
             Cloud.listenThemes { docs ->
@@ -169,6 +175,7 @@ fun App(sil: Sil, art: Art) {
             Cloud.listenWalkie { walkieDrops = it },
             Cloud.listenNowPlaying { nowPlaying = it },
             Cloud.listenStatuses { statuses = it },
+            Cloud.listenPlans { CountdownState.livePlans = it },
         ) else emptyList()
         onDispose { stops.forEach { it() } }
     }
@@ -288,6 +295,7 @@ fun App(sil: Sil, art: Art) {
                         statuses = statuses,
                         onWalkie = { walkie = true },
                         onVinyl = { vinyl = true },
+                        onCountdown = { countdownOpen = true },
                     )
                     1 -> GamesScreen(
                         who = who,
@@ -301,6 +309,8 @@ fun App(sil: Sil, art: Art) {
                         onAutoPool = { bloobPool = true },
                         onAutoLudo = { ludoWatcher = true },
                         onPlayLudo = { ludoPlay = true },
+                        onDotsBoxes = { dotsBoxesOpen = true },
+                        onDailyWord = { dailyWordOpen = true },
                     )
                     2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null }, onSketch = { sketch = true }, onTickets = { tickets = true })
                     3 -> MuseumScreen(
@@ -411,6 +421,9 @@ fun App(sil: Sil, art: Art) {
         if (walkie) WalkieScreen(who, verified) { walkie = false }
         if (vinyl) NowPlayingScreen(who, verified) { vinyl = false }
         if (themesOpen) ThemeStudioScreen(who, verified) { themesOpen = false }
+        if (countdownOpen) CountdownSheet { countdownOpen = false }
+        if (dotsBoxesOpen) DotsBoxesScreen(who, verified) { dotsBoxesOpen = false }
+        if (dailyWordOpen) DailyWordScreen(who, verified) { dailyWordOpen = false }
         if (tour) TourScreen { tour = false }
         else if (news.isNotEmpty()) WhatsNewScreen(news) { news = emptyList() }
         if (picking) WhoDialog(
@@ -433,7 +446,8 @@ fun App(sil: Sil, art: Art) {
         // the web view in the pool screen cannot be blurred, and its controls reach the edges
         // full-screen play and drawing screens are flat: no edge blur and no page title laid over them
         val flat = ground || HandLive.open || pour || sketch || tickets || about || playlist || chain || h2h ||
-            forReal || profile != null || game != null || room != null || story != null || deck != null || ludoPlay || walkie || vinyl || themesOpen
+            forReal || profile != null || game != null || room != null || story != null || deck != null || ludoPlay ||
+            walkie || vinyl || themesOpen || countdownOpen || dotsBoxesOpen || dailyWordOpen
         // Home draws its own header, and the blur would smear its text
         if (!bloobPool && !flat && tab != 0) EdgeBlur(rootHaze)
         if (!flat) TopChromeRow()

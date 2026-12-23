@@ -298,17 +298,20 @@ fun IndiaMapBackground(
  */
 @Composable
 fun CountdownBackground(modifier: Modifier, bg: Color, ink: Color, accent: Color) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { CountdownState.load(ctx) }
     val today = remember { LocalDate.now() }
-    val target = remember(today) {
-        val ten = LocalDate.of(2027, 4, 4)
-        if (!today.isAfter(ten)) ten else LocalDate.of(today.year + 1, 4, 4)
-    }
-    val days = remember(today, target) { ChronoUnit.DAYS.between(today, target).coerceAtLeast(0L) }
+    val ev = CountdownState.activeTarget()
+    val target = ev.date
+    val days = ChronoUnit.DAYS.between(today, target).coerceAtLeast(0L)
     val start = remember(target) {
-        if (target.year == 2027) LocalDate.of(2017, 4, 4) else LocalDate.of(target.year - 1, 4, 4)
+        if (ev.id == "anniv" && target.year == 2027) LocalDate.of(2017, 4, 4) else today.minusDays(30)
     }
     val totalDays = ChronoUnit.DAYS.between(start, target).coerceAtLeast(1L).toFloat()
     val progress = (ChronoUnit.DAYS.between(start, today).toFloat() / totalDays).coerceIn(0f, 1f)
+    val dateStr = remember(target) {
+        "${target.dayOfMonth.toString().padStart(2, '0')} ${target.month.name.take(3)} ${target.year}"
+    }
 
     Box(modifier.fillMaxSize()) {
         DotMatrixField(
@@ -330,8 +333,9 @@ fun CountdownBackground(modifier: Modifier, bg: Color, ink: Color, accent: Color
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             BasicText(
-                if (target.year == 2027) "TEN YEARS / 04 APR 2017 — 04 APR 2027" else "ANNIVERSARY / 04 APR ${target.year}",
+                "${ev.title.uppercase()} / $dateStr",
                 style = geo(700, 9.5.sp, accent, tracking = 1.3.sp),
+                maxLines = 1,
             )
             BasicText(
                 days.toString().padStart(3, '0'),

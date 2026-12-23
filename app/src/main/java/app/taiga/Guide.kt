@@ -155,7 +155,15 @@ private fun PlayCard(title: String, line: String, bg: Color, ink: Color, borderC
 
 /** Everything you can play or log, together at the top of the Games tab. */
 @Composable
-fun PlaySection(modifier: Modifier = Modifier, onHand: () -> Unit, onLudo: () -> Unit, onPool: () -> Unit, onWatcher: () -> Unit) {
+fun PlaySection(
+    modifier: Modifier = Modifier,
+    onHand: () -> Unit,
+    onLudo: () -> Unit,
+    onPool: () -> Unit,
+    onWatcher: () -> Unit,
+    onDotsBoxes: () -> Unit = {},
+    onDailyWord: () -> Unit = {},
+) {
     val ctx = LocalContext.current
     val hair = SheetInk.copy(alpha = 0.35f)
     Column(modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 22.dp)) {
@@ -171,8 +179,13 @@ fun PlaySection(modifier: Modifier = Modifier, onHand: () -> Unit, onLudo: () ->
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PlayCard("BLOOB.IO POOL", "Logs the games you play on bloob.io", Color.Transparent, SheetInk, hair, Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp)) { onPool() }
-            PlayCard("LUDO WATCHER", "Logs Ludo King games from your screen", Color.Transparent, SheetInk, hair, Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp)) { onWatcher() }
+            PlayCard("DOTS & BOXES", "Async 4 × 4 grid, take turns over days", Color.Transparent, SheetInk, hair, Modifier.weight(1f).fillMaxHeight().heightIn(min = 104.dp)) { onDotsBoxes() }
+            PlayCard("DAILY WORD", "One 5-letter word a day, spoiler-free board", Color.Transparent, SheetInk, hair, Modifier.weight(1f).fillMaxHeight().heightIn(min = 104.dp)) { onDailyWord() }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlayCard("BLOOB.IO POOL", "Logs the games you play on bloob.io", Color.Transparent, SheetInk, hair, Modifier.weight(1f).fillMaxHeight().heightIn(min = 104.dp)) { onPool() }
+            PlayCard("LUDO WATCHER", "Logs Ludo King games from your screen", Color.Transparent, SheetInk, hair, Modifier.weight(1f).fillMaxHeight().heightIn(min = 104.dp)) { onWatcher() }
         }
     }
 }

@@ -157,6 +157,23 @@ service cloud.firestore {
         && request.resource.data.artist is string && request.resource.data.artist.size() <= 160;
     }
 
+    // Daily listening log: each member maintains their own recent/daily track counts for end-of-day recaps & recommendations.
+    match /listenlog/{name} {
+      allow read: if isMember();
+      allow write: if isMember() && name == me();
+    }
+
+    // Dots & Boxes async matches.
+    match /dotsboxes/{id} {
+      allow read, create, update: if isMember();
+      allow delete: if isMember();
+    }
+
+    // Daily Word spoiler-free runs per day (each member writes only their own key inside scores map).
+    match /dailyword/{day} {
+      allow read, create, update: if isMember();
+    }
+
     // Stories: members ask for one by saving a request; only the story job (which bypasses these rules) writes the result.
     match /storyRequests/{id} {
       allow read: if isMember();

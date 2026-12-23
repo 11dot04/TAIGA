@@ -482,6 +482,112 @@ object Cloud {
         )
     }
 
+    // ---- daily listening recap & heavy rotation ----
+
+    @Suppress("UNCHECKED_CAST")
+    fun listenListenLogs(onChange: (Map<String, List<ListenEntry>>) -> Unit): () -> Unit {
+        val r = db.collection("listenlog").addSnapshotListener { snap, _ ->
+            if (snap == null) return@addSnapshotListener
+            val out = snap.documents.associate { doc ->
+                val list = (doc.data?.get("items") as? List<*>)?.mapNotNull { raw ->
+                    val m = raw as? Map<*, *> ?: return@mapNotNull null
+                    val title = m["t"]?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    ListenEntry(
+                        title = title,
+                        artist = m["a"]?.toString() ?: "",
+                        app = m["app"]?.toString() ?: "",
+                        day = m["d"]?.toString() ?: "",
+                        count = (m["c"] as? Number)?.toInt() ?: 1,
+                        at = (m["at"] as? Number)?.toLong() ?: 0L,
+                    )
+                }.orEmpty()
+                doc.id to list
+            }
+            onChange(out)
+        }
+        return { r.remove() }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun recordListen(name: String, title: String, artist: String, app: String) {
+        val day = today()
+        val now = System.currentTimeMillis()
+        val ref = db.collection("listenlog").document(name)
+        ref.get().addOnSuccessListener { snap ->
+            val current = ((snap.data?.get("items") as? List<*>)?.mapNotNull { raw ->
+                val m = raw as? Map<*, *> ?: return@mapNotNull null
+                val t = m["t"]?.toString() ?: return@mapNotNull null
+                val a = m["a"]?.toString() ?: ""
+                val d = m["d"]?.toString() ?: ""
+                val c = (m["c"] as? Number)?.toInt() ?: 1
+                val at = (m["at"] as? Number)?.toLong() ?: 0L
+                if (d != day) null else mutableMapOf<String, Any>("t" to t, "a" to a, "app" to (m["app"]?.toString() ?: ""), "d" to d, "c" to c, "at" to at)
+            } ?: emptyList()).toMutableList()
+
+            val existing = current.firstOrNull {
+                (it["t"] as String).equals(title, ignoreCase = true) && (it["a"] as String).equals(artist, ignoreCase = true)
+            }
+            if (existing != null) {
+                existing["c"] = (existing["c"] as Int) + 1
+                existing["at"] = now
+            } else {
+                current.add(0, mutableMapOf("t" to title.take(120), "a" to artist.take(120), "app" to app.take(40), "d" to day, "c" to 1, "at" to now))
+            }
+            ref.set(mapOf("items" to current.sortedByDescending { it["at"] as Long }.take(40)))
+        }
+    }
+
+    // ---- Dots & Boxes async matches ----
+
+    fun listenDotsBoxes(onChange: (List<DbGame>) -> Unit): () -> Unit {
+        val r = db.collection("dotsboxes").addSnapshotListener { snap, _ ->
+            if (snap == null) return@addSnapshotListener
+            val list = snap.documents.mapNotNull { d -> d.data?.let { dbGameFrom(d.id, it) } }
+                .sortedByDescending { it.updatedAt }
+            onChange(list)
+        }
+        return { r.remove() }
+    }
+
+    fun saveDotsBoxes(g: DbGame) {
+        db.collection("dotsboxes").document(g.id).set(dbGameToMap(g))
+    }
+
+    fun deleteDotsBoxes(id: String) {
+        db.collection("dotsboxes").document(id).delete()
+    }
+
+    // ---- Daily Word spoiler-free runs ----
+
+    @Suppress("UNCHECKED_CAST")
+    fun listenDailyWord(day: String, onChange: (Map<String, DailyWordEntry>) -> Unit): () -> Unit {
+        val r = db.collection("dailyword").document(day).addSnapshotListener { snap, _ ->
+            val raw = snap?.data ?: run { onChange(emptyMap()); return@addSnapshotListener }
+            val out = LinkedHashMap<String, DailyWordEntry>()
+            raw.forEach { (k, v) ->
+                if (k !in ORDER) return@forEach
+                val m = v as? Map<*, *> ?: return@forEach
+                val rows = (m["g"] as? List<*>)?.map { it.toString() }.orEmpty()
+                out[k] = DailyWordEntry(
+                    by = k,
+                    rows = rows,
+                    solved = m["s"] as? Boolean ?: false,
+                    tries = (m["n"] as? Number)?.toInt() ?: rows.size,
+                    at = (m["at"] as? Number)?.toLong() ?: 0L,
+                )
+            }
+            onChange(out)
+        }
+        return { r.remove() }
+    }
+
+    fun saveDailyWord(day: String, by: String, rows: List<String>, solved: Boolean) {
+        db.collection("dailyword").document(day).set(
+            mapOf(by to mapOf("g" to rows, "s" to solved, "n" to rows.size, "at" to System.currentTimeMillis())),
+            SetOptions.merge(),
+        )
+    }
+
     // ---- proposals: changes that wait for others to agree (numbers in Votes.kt and firestore.rules) ----
 
     private fun proposal(id: String) = db.collection("proposals").document(id)

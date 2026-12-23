@@ -203,9 +203,9 @@ internal fun WinnerPoster(
         val w = maxWidth
         val h = w * 1.66f
         val duo = winners.size == 2 && avatars[winners[0]]?.hasMask == true && avatars[winners[1]]?.hasMask == true
-        // Accent band cuts cleanly through the middle of the portrait with warm paper above AND below.
-        val blockTop = h * (if (duo) 0.62f else 0.56f)
-        val blockH = h * (if (duo) 0.26f else 0.30f)
+        // Keep the accent block tall (~40% of poster height) while still cutting across with paper above and below.
+        val blockTop = h * (if (duo) 0.56f else 0.50f)
+        val blockH = h * (if (duo) 0.35f else 0.40f)
         val foot = 0.dp // portrait bleeds straight into the black/ink section below
         val under = with(density) { nameBottom.toDp() }
         Box(Modifier.fillMaxWidth().height(h)) {
