@@ -177,6 +177,7 @@ fun PastSeasonsScreen(game: String, past: List<GameSeason>, onOpen: (Int) -> Uni
     val p by animateFloatAsState(if (picked != null) 1f else 0f, spring(dampingRatio = 0.82f, stiffness = 260f), label = "rail")
     BoxWithConstraints(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
         val full = maxWidth
+        val fullH = maxHeight
         // the record underneath, uncovered as the card slides into a rail
         shown?.let { s ->
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = 90.dp, end = 18.dp, top = 24.dp)) {
@@ -261,7 +262,7 @@ fun PastSeasonsScreen(game: String, past: List<GameSeason>, onOpen: (Int) -> Uni
                 val seasonX = restSeasonX + (targetSeasonX - restSeasonX) * pp
                 val seasonScale = 1f - 0.28f * pp
                 val restBottom = 110.dp
-                val spineUpShift = maxHeight * 0.26f
+                val spineUpShift = fullH * 0.26f
                 Box(
                     Modifier.align(Alignment.BottomStart)
                         .graphicsLayer {
@@ -278,7 +279,7 @@ fun PastSeasonsScreen(game: String, past: List<GameSeason>, onOpen: (Int) -> Uni
                     Modifier.align(Alignment.BottomStart)
                         .graphicsLayer {
                             translationX = (restSeasonX + capH + gap).toPx()
-                            translationY = (-restBottom + maxHeight * 0.75f * pp).toPx()
+                            translationY = (-restBottom + fullH * 0.75f * pp).toPx()
                             alpha = (1f - pp * 1.4f).coerceIn(0f, 1f)
                         },
                 ) {
