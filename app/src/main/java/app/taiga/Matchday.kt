@@ -197,7 +197,7 @@ internal fun WinnerPoster(
     val avatars = LocalAvatars.current
     val density = LocalDensity.current
     var nameBottom by remember { mutableStateOf(0) }
-    BoxWithConstraints(Modifier.fillMaxWidth().background(Paper)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().background(SheetBg)) {
         val w = maxWidth
         val h = w * 1.55f
         // two winners with cut-out photos are printed as overlapping inks; on an orange block the orange ink
@@ -233,7 +233,7 @@ internal fun WinnerPoster(
             // a single winner who has signed: it writes itself on the paper beside the head
             if (winners.size == 1) LocalSignatures.current[winners[0]]?.let { sign ->
                 SignatureInk(
-                    sign, Black,
+                    sign, SheetInk,
                     Modifier.align(Alignment.TopEnd).padding(end = 22.dp, top = under + 40.dp).width(w * 0.26f).graphicsLayer { rotationZ = -8f },
                     delayMs = 1100,
                 )
@@ -242,7 +242,7 @@ internal fun WinnerPoster(
             Column(
                 Modifier.onSizeChanged { nameBottom = it.height }.statusBarsPadding().padding(start = 18.dp, top = 20.dp),
             ) {
-                BasicText(kicker, style = sans(800, 12.sp, Black, tracking = 1.sp))
+                BasicText(kicker, style = geo(700, 11.sp, SheetInk, tracking = 1.sp))
                 Spacer(Modifier.height(4.dp))
                 val big = when (winners.size) { 0, 1 -> 88.sp; 2 -> 54.sp; else -> 40.sp }
                 val name = buildAnnotatedString {
@@ -255,7 +255,7 @@ internal fun WinnerPoster(
                     }
                     if (winners.isNotEmpty()) append(".")
                 }
-                BasicText(name, style = sans(800, big, Black, tracking = (-4).sp, line = big))
+                BasicText(name, style = sans(800, big, SheetInk, tracking = (-4).sp, line = big))
             }
 
             // never runs down into the square: shrinks to the room there is
@@ -265,28 +265,29 @@ internal fun WinnerPoster(
                     val chars = line.length.coerceAtLeast(1)
                     val want = 11f
                     val fits = (captionRoom.value / (chars * 0.66f + 1f)).coerceIn(7f, want)
-                    SidewaysText(line.uppercase(), sans(if (i == side.lastIndex) 800 else 500, fits.sp, Black, tracking = 0.4.sp))
+                    SidewaysText(line.uppercase(), sans(if (i == side.lastIndex) 800 else 500, fits.sp, SheetInk, tracking = 0.4.sp))
                 }
             }
 
             // the square at the corner of the block: down to the details
+            val bInk = if (duo) Black else OnAccent
             Box(
-                Modifier.offset(x = 18.dp, y = blockTop).size(46.dp).background(Black)
+                Modifier.offset(x = 18.dp, y = blockTop).size(46.dp).background(bInk)
                     .pointerInput(Unit) { detectTapGestures { onDown() } },
                 contentAlignment = Alignment.Center,
-            ) { if (game in GLYPHS) Glyph(game, 26.dp, Paper) else Arrow(Dir.S, 22.dp, Paper) }
+            ) { if (game in GLYPHS) Glyph(game, 26.dp, if (duo) Paper else Orange) else Arrow(Dir.S, 22.dp, if (duo) Paper else Orange) }
 
             // Label over figures, both turned a quarter and starting at the same end. Together they are
             // exactly as wide as the square. Sized to the room between the square and the foot.
             val measurer = rememberTextMeasurer()
-            val label = measurer.measure(unit, sans(800, 10.sp, Black, tracking = 2.sp), softWrap = false)
+            val label = measurer.measure(unit, geo(700, 9.sp, bInk, tracking = 2.sp), softWrap = false)
             val digitRoom = h - foot - 14.dp - (blockTop + 46.dp + 14.dp)
             val roomPx = with(density) { digitRoom.toPx() }
             var fs = with(density) { (31.dp / 0.727f).toSp() }
-            var big = measurer.measure(number, sans(900, fs, Black, tracking = (-1).sp), softWrap = false)
+            var big = measurer.measure(number, sansNum(900, fs, bInk, tracking = (-1).sp), softWrap = false)
             if (big.size.width > roomPx) {
                 fs = fs * (roomPx / big.size.width)
-                big = measurer.measure(number, sans(900, fs, Black, tracking = (-1).sp), softWrap = false)
+                big = measurer.measure(number, sansNum(900, fs, bInk, tracking = (-1).sp), softWrap = false)
             }
             val labelBase = with(density) { 39.dp.toPx() }
             val length = with(density) { maxOf(big.size.width, label.size.width).toDp() }

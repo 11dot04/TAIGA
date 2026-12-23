@@ -8,16 +8,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,10 +32,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * Low-pressure 4-column Swiss Pulse strip on Home: everyone's accent bar, town, current track,
- * latest Walkie voice drop, and a one-line status mode you can update in a single tap.
+ * Refined 2×2 Swiss Pulse board on Home: each friend's print mark (+, *, ×, ◎), full city & live
+ * temperature, one-line status note, spinning track, or latest Walkie drop.
  */
 @Composable
 fun HomePulse(
@@ -50,9 +53,16 @@ fun HomePulse(
     val themes = LocalThemes.current
     val haptic = LocalHapticFeedback.current
     val ink = StageInk
-    val hair = ink.copy(alpha = 0.18f)
+    val hair = ink.copy(alpha = 0.2f)
     var editing by remember { mutableStateOf(false) }
     var draft by remember(who, statuses) { mutableStateOf(who?.let { statuses[it]?.first } ?: "") }
+    var skies by remember { mutableStateOf<Map<String, Sky>>(emptyMap()) }
+
+    LaunchedEffect(places) {
+        if (places.isNotEmpty()) {
+            skies = withContext(Dispatchers.IO) { places.mapNotNull { (n, p) -> Weather.now(p)?.let { n to it } }.toMap() }
+        }
+    }
 
     fun saveStatus() {
         val me = who ?: return
@@ -60,29 +70,31 @@ fun HomePulse(
         if (verified) Cloud.setStatus(me, draft)
     }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 28.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 26.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText("RIGHT", style = sans(300, 18.sp, ink, tracking = (-0.3).sp))
-            BasicText("NOW", style = sans(800, 18.sp, ink, tracking = (-0.3).sp))
+            BasicText("RIGHT", style = sans(300, 20.sp, ink, tracking = (-0.4).sp))
+            BasicText("NOW", style = sans(800, 20.sp, ink, tracking = (-0.4).sp))
+            Spacer(Modifier.width(8.dp))
+            BasicText("/ 04", style = sansNum(400, 12.sp, ink.copy(alpha = 0.45f)))
             Spacer(Modifier.weight(1f))
             if (verified && who != null) {
-                BasicText(
-                    if (editing) "CANCEL" else "SET STATUS",
+                Row(
                     Modifier.pointerInput(Unit) {
-                        detectTapGestures {
-                            haptic.performHapticFeedback(Hx.tick)
-                            editing = !editing
-                        }
-                    }.padding(vertical = 4.dp, horizontal = 6.dp),
-                    style = geo(700, 9.sp, Orange, tracking = 1.sp),
-                )
+                        detectTapGestures { haptic.performHapticFeedback(Hx.tick); editing = !editing }
+                    }.padding(vertical = 4.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    if (!editing) PlusMark(8.dp, Orange) else CrossMark(8.dp, Orange)
+                    BasicText(if (editing) "CANCEL" else "STATUS", style = geo(700, 9.sp, Orange, tracking = 1.sp))
+                }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         if (editing && who != null) {
             Row(
-                Modifier.fillMaxWidth().border(1.dp, Orange).padding(horizontal = 10.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().border(1.dp, Orange).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BasicTextField(
@@ -101,81 +113,110 @@ fun HomePulse(
                         }
                     },
                 )
-                Spacer(Modifier.width(8.dp))
-                BasicText(
-                    "POST",
+                Spacer(Modifier.width(10.dp))
+                Box(
                     Modifier.background(Orange).pointerInput(draft) {
                         detectTapGestures { haptic.performHapticFeedback(Hx.open); saveStatus() }
-                    }.padding(horizontal = 10.dp, vertical = 5.dp),
-                    style = geo(700, 9.sp, OnAccent, tracking = 1.sp),
-                )
+                    }.padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    BasicText("POST", style = geo(700, 9.sp, OnAccent, tracking = 1.sp))
+                }
             }
             Spacer(Modifier.height(10.dp))
         }
 
-        // 2 × 2 Swiss grid so every friend has room for town, track, walkie & status without cramping
+        // Refined 2×2 Swiss board with CropCorners on your own card
         Column(Modifier.fillMaxWidth().border(1.dp, hair)) {
             ORDER.chunked(2).forEachIndexed { rowIdx, pair ->
                 if (rowIdx > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(hair))
                 Row(Modifier.fillMaxWidth()) {
                     pair.forEachIndexed { colIdx, name ->
-                        if (colIdx > 0) Box(Modifier.width(1.dp).height(108.dp).background(hair))
+                        if (colIdx > 0) Box(Modifier.width(1.dp).height(116.dp).background(hair))
                         val friendTheme = if (name == who) ThemeState.own else (themes[name] ?: defaultMemberTheme(name))
                         val accent = friendTheme.resolvedPalette().accent
                         val st = statuses[name]?.first?.takeIf { it.isNotBlank() }
                         val np = nowPlaying[name]
                         val drop = walkie[name]
                         val town = places[name]?.town?.takeIf { it.isNotBlank() }
+                        val sky = skies[name]
+                        val isMe = name == who
 
-                        Column(
+                        Box(
                             Modifier
                                 .weight(1f)
-                                .height(108.dp)
+                                .height(116.dp)
                                 .pointerInput(name, drop != null, np != null) {
                                     detectTapGestures {
                                         haptic.performHapticFeedback(Hx.tick)
                                         when {
                                             drop != null && System.currentTimeMillis() - drop.at < 24 * 3600_000L -> onWalkie()
                                             np?.playing == true -> onVinyl()
-                                            name == who && verified -> editing = true
+                                            isMe && verified -> editing = true
                                         }
                                     }
-                                }
-                                .padding(10.dp),
-                            verticalArrangement = Arrangement.SpaceBetween,
+                                },
                         ) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(width = 14.dp, height = 6.dp).background(accent))
-                                Spacer(Modifier.width(6.dp))
-                                BasicText(name, Modifier.weight(1f), style = sans(800, 12.sp, ink, tracking = (-0.2).sp))
-                                if (town != null) {
-                                    BasicText(town.take(8).uppercase(), style = geo(600, 7.sp, ink.copy(alpha = 0.5f), tracking = 0.6.sp), maxLines = 1)
-                                }
+                            if (isMe) {
+                                CropCorners(accent, length = 7.dp, stroke = 1.5.dp, modifier = Modifier.fillMaxSize().padding(3.dp))
                             }
-                            BasicText(
-                                st ?: "Quiet right now",
-                                style = sans(if (st != null) 600 else 400, 12.sp, ink.copy(alpha = if (st != null) 0.92f else 0.42f), line = 15.sp),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (np?.playing == true) {
-                                    BasicText(
-                                        "◎ ${np.title}",
-                                        Modifier.weight(1f),
-                                        style = geo(600, 8.sp, accent, tracking = 0.4.sp),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                } else if (drop != null) {
-                                    BasicText(
-                                        "◉ ${ageShort(drop.at)}",
-                                        Modifier.weight(1f),
-                                        style = geo(600, 8.sp, ink.copy(alpha = 0.68f), tracking = 0.5.sp),
-                                        maxLines = 1,
-                                    )
-                                } else {
-                                    BasicText("—", Modifier.weight(1f), style = geo(600, 8.sp, ink.copy(alpha = 0.3f)))
+                            Column(
+                                Modifier.fillMaxSize().padding(11.dp),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        FriendMark(name, 10.dp, accent)
+                                        Spacer(Modifier.width(6.dp))
+                                        BasicText(name, Modifier.weight(1f), style = sans(800, 12.sp, ink, tracking = (-0.2).sp))
+                                        if (sky != null) {
+                                            BasicText("${sky.temp}°", style = sansNum(700, 11.sp, ink.copy(alpha = 0.78f)))
+                                        }
+                                    }
+                                    if (town != null) {
+                                        BasicText(
+                                            town.uppercase(),
+                                            style = geo(600, 7.5.sp, ink.copy(alpha = 0.48f), tracking = 0.6.sp),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                BasicText(
+                                    st ?: if (isMe && verified) "Tap to set status" else "No status yet",
+                                    style = if (st != null) sans(600, 12.5.sp, ink, line = 15.sp)
+                                    else serifItalic(12.5.sp, ink.copy(alpha = 0.45f), line = 15.sp),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    when {
+                                        np?.playing == true -> {
+                                            RingMark(8.dp, accent, filledCentre = true)
+                                            BasicText(
+                                                np.title,
+                                                Modifier.weight(1f),
+                                                style = geo(600, 7.5.sp, accent, tracking = 0.4.sp),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        drop != null -> {
+                                            RingMark(8.dp, ink.copy(alpha = 0.6f), filledCentre = false)
+                                            BasicText(
+                                                "DROP / ${ageShort(drop.at)}",
+                                                Modifier.weight(1f),
+                                                style = geo(600, 7.5.sp, ink.copy(alpha = 0.68f), tracking = 0.5.sp),
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        sky != null -> {
+                                            BasicText(
+                                                sky.word,
+                                                style = geo(600, 7.5.sp, ink.copy(alpha = 0.42f), tracking = 0.6.sp),
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -183,6 +224,8 @@ fun HomePulse(
                 }
             }
         }
+        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(hair))
     }
 }
 

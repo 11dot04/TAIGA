@@ -181,10 +181,10 @@ fun ThemeStudioScreen(
                     val isMe = name == who
                     val tileBg = if (isPreview) fg else bg
                     val tileFg = if (isPreview) bg else fg
-                    Column(
+                    Box(
                         Modifier
                             .weight(1f)
-                            .height(132.dp)
+                            .height(136.dp)
                             .background(tileBg)
                             .pointerInput(name, choice) {
                                 detectTapGestures {
@@ -192,22 +192,31 @@ fun ThemeStudioScreen(
                                     if (isMe) ThemeState.clearPreview()
                                     else ThemeState.startPreview(name, choice)
                                 }
-                            }
-                            .padding(8.dp),
-                        verticalArrangement = Arrangement.SpaceBetween,
+                            },
                     ) {
-                        Box(Modifier.fillMaxWidth().height(54.dp).background(p.accent).padding(6.dp)) {
-                            if (isPreview) {
-                                BasicText("LIVE", Modifier.align(Alignment.TopEnd), style = geo(700, 8.sp, onAcc, tracking = 0.8.sp))
-                            } else if (isMe) {
-                                BasicText("YOU", Modifier.align(Alignment.TopEnd), style = geo(700, 8.sp, onAcc, tracking = 0.8.sp))
-                            }
-                            BasicText("0${idx + 1}", Modifier.align(Alignment.BottomStart), style = sansNum(800, 11.sp, onAcc))
+                        if (isPreview || isMe) {
+                            CropCorners(p.accent, length = 8.dp, stroke = 1.6.dp, modifier = Modifier.fillMaxSize().padding(3.dp))
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            BasicText(name, style = sans(800, 14.sp, tileFg, tracking = (-0.4).sp), maxLines = 1)
-                            BasicText(choice.resolvedPreset().label, style = geo(600, 8.sp, tileFg.copy(alpha = 0.65f), tracking = 0.7.sp), maxLines = 1)
-                            BasicText(choice.resolvedPolarity().label, style = geo(600, 8.sp, tileFg.copy(alpha = 0.45f), tracking = 0.7.sp), maxLines = 1)
+                        Column(
+                            Modifier.fillMaxSize().padding(9.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Box(Modifier.fillMaxWidth().height(54.dp).background(p.accent).padding(6.dp)) {
+                                if (isPreview) {
+                                    BasicText("LIVE", Modifier.align(Alignment.TopEnd), style = geo(700, 8.sp, onAcc, tracking = 0.8.sp))
+                                } else if (isMe) {
+                                    BasicText("YOU", Modifier.align(Alignment.TopEnd), style = geo(700, 8.sp, onAcc, tracking = 0.8.sp))
+                                }
+                                BasicText("0${idx + 1}", Modifier.align(Alignment.BottomStart), style = sansNum(800, 11.sp, onAcc))
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    FriendMark(name, 8.dp, p.accent)
+                                    BasicText(name, style = sans(800, 13.sp, tileFg, tracking = (-0.4).sp), maxLines = 1)
+                                }
+                                BasicText(choice.resolvedPreset().label, style = geo(600, 8.sp, tileFg.copy(alpha = 0.65f), tracking = 0.7.sp), maxLines = 1)
+                                BasicText(choice.resolvedPolarity().label, style = geo(600, 8.sp, tileFg.copy(alpha = 0.45f), tracking = 0.7.sp), maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -285,7 +294,7 @@ fun ThemeStudioScreen(
                                 Spacer(Modifier.height(8.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     BasicText(preset.label, style = sans(800, 14.sp, cardFg, tracking = (-0.2).sp))
-                                    if (selected) Box(Modifier.size(7.dp).background(Orange))
+                                    if (selected) PlusMark(10.dp, Orange)
                                 }
                                 BasicText(
                                     "${preset.city} · ${preset.palette.accent.hex6()}",
@@ -325,7 +334,7 @@ fun ThemeStudioScreen(
                                 contentAlignment = Alignment.BottomStart,
                             ) {
                                 if (selected) {
-                                    BasicText("■", Modifier.padding(4.dp), style = sans(900, 9.sp, inkFor(inkColor, pal.black, pal.paper)))
+                                    PlusMark(9.dp, inkFor(inkColor, pal.black, pal.paper), modifier = Modifier.padding(5.dp))
                                 }
                             }
                         }
@@ -441,6 +450,17 @@ fun ThemeStudioScreen(
 
             // ── Home Background Picker ────────────────────────────────────────────
             SectionHeader("05", "HOME BACKGROUND", "Behind the silhouettes on the opening screen", fg)
+            ToggleTile(
+                title = "HOME WIDGETS",
+                sub = if (active.homeWidgets) "FROSTED WEATHER + AUDIO OVER BACKGROUND" else "CLEAN HERO · NO WIDGETS",
+                on = active.homeWidgets,
+                bg = bg,
+                fg = fg,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 10.dp),
+            ) {
+                haptic.performHapticFeedback(Hx.tick)
+                commit(ThemeState.own.copy(homeWidgets = !ThemeState.own.homeWidgets), flash = false)
+            }
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).border(1.dp, hair)) {
                 HomeBg.entries.forEachIndexed { i, opt ->
                     if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(hair))
@@ -466,7 +486,7 @@ fun ThemeStudioScreen(
                             BasicText(opt.label, style = sans(800, 13.sp, rowFg, tracking = 0.4.sp))
                             BasicText(opt.note, style = sans(400, 11.sp, rowFg.copy(alpha = 0.65f)))
                         }
-                        if (selected) Box(Modifier.size(8.dp).background(Orange))
+                        if (selected) PlusMark(10.dp, Orange)
                     }
                 }
             }
@@ -584,7 +604,7 @@ private fun ToggleTile(
         val tFg = if (on) bg else fg
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             BasicText(title, style = geo(700, 9.sp, tFg, tracking = 0.9.sp))
-            Box(Modifier.size(8.dp).background(if (on) Orange else fg.copy(alpha = 0.2f)))
+            if (on) PlusMark(9.dp, Orange) else CrossMark(8.dp, fg.copy(alpha = 0.35f))
         }
         BasicText(sub, style = sans(600, 11.sp, tFg.copy(alpha = 0.72f)))
     }

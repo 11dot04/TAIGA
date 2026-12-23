@@ -192,7 +192,7 @@ fun FloatPill(
             contentAlignment = Alignment.Center,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (accent) Spacer(Modifier.size(7.dp))
+                if (accent) Spacer(Modifier.size(9.dp))
                 BasicText(
                     label,
                     style = sans(800, 12.sp, Color.Transparent, tracking = 1.2.sp),
@@ -244,7 +244,7 @@ private fun FrostedPillBody(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (accent) {
-            Box(Modifier.size(7.dp).background(if (down) OnAccent else Orange))
+            PlusMark(9.dp, if (down) OnAccent else Orange)
         }
         BasicText(
             label,

@@ -546,7 +546,7 @@ object PhotoStyles {
             val crushed = smooth(bp, bp + 0.36f, l[it])
             if (mask != null) lerp(1f, crushed, smooth(0.3f, 0.7f, mask[it])) else crushed
         }
-        val ghost = 0xFFE01808.toInt()
+        val ghost = inks.accent
         val out = IntArray(w * h)
         for (y in 0 until h) for (x in 0 until w) {
             var gs = 0f

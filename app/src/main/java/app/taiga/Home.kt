@@ -1,6 +1,8 @@
 package app.taiga
 
 import androidx.compose.ui.draw.drawWithContent
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.ScrollScope
@@ -177,14 +179,33 @@ fun HomeScreen(
         }
 
         // 1. The scrolling content
+        val heroHaze = rememberHazeState()
         Column(Modifier.fillMaxSize().verticalScroll(scroll, flingBehavior = dockFling)) {
             Box(Modifier.fillMaxWidth().height(maxH)) {
                 Summits(
                     wins = wins,
-                    modifier = Modifier.fillMaxWidth().height(maxH).graphicsLayer { translationY = scroll.value * 0.4f; alpha = 1f - f() },
+                    modifier = Modifier.fillMaxWidth().height(maxH)
+                        .hazeSource(heroHaze)
+                        .graphicsLayer { translationY = scroll.value * 0.4f; alpha = 1f - f() },
                     places = places,
                     onPick = onProfile,
                 )
+                if (ThemeState.active.homeWidgets) {
+                    val widgetBottom = with(density) { (hPx - wm0).toDp() } + 16.dp
+                    HomeHeroWidgets(
+                        haze = heroHaze,
+                        who = who,
+                        places = places,
+                        nowPlaying = nowPlaying,
+                        walkie = walkie,
+                        onWalkie = onWalkie,
+                        onVinyl = onVinyl,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(start = 18.dp, end = 18.dp, bottom = widgetBottom)
+                            .graphicsLayer { alpha = 1f - f() },
+                    )
+                }
                 Box(
                     Modifier
                         .offset { IntOffset(0, wm0.toInt()) }

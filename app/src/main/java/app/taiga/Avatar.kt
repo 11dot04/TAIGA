@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -134,11 +135,11 @@ class AvatarArt(val name: String, val doc: AvatarDoc, private val full: Bitmap) 
         }
     }
 
-    /** The Man of the Day layers: transparent, to sit on the poster's own paper and orange block. */
-    fun dayLayers(w: Int = LOOK_W, h: Int = LOOK_H): ImageBitmap = synchronized(looks) {
-        looks.getOrPut("day@$w") {
+    /** The Man of the Day layers: transparent, with riso ghost plate matching [accent]. */
+    fun dayLayers(accent: Int = BrandOrange.toArgb(), w: Int = LOOK_W, h: Int = LOOK_H): ImageBitmap = synchronized(looks) {
+        looks.getOrPut("day@$accent@$w") {
             val px = pixels(w, h)
-            val out = PhotoStyles.dayLayers(px, w, h, AMOUNT, Inks(), maskAt(w, h, px))
+            val out = PhotoStyles.dayLayers(px, w, h, AMOUNT, Inks(accent = accent), maskAt(w, h, px))
             Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
         }
     }
@@ -275,12 +276,14 @@ fun rememberInkLayers(a: AvatarArt?, ink: Int, seedBase: Int, fadeLeft: Boolean,
         value = if (a == null) null else withContext(Dispatchers.Default) { List(3) { a.inkLayer(ink, seedBase + it, fadeLeft, fadeRight) } }
     }.value
 
-/** The poster layers, rendered off the main thread; null while they are being made. */
+/** The poster layers, rendered off the main thread with the active accent; null while they are being made. */
 @Composable
-fun rememberDayLayers(a: AvatarArt?): ImageBitmap? =
-    produceState<ImageBitmap?>(null, a) {
-        value = if (a == null) null else withContext(Dispatchers.Default) { a.dayLayers() }
+fun rememberDayLayers(a: AvatarArt?): ImageBitmap? {
+    val accent = Orange.toArgb()
+    return produceState<ImageBitmap?>(null, a, accent) {
+        value = if (a == null) null else withContext(Dispatchers.Default) { a.dayLayers(accent) }
     }.value
+}
 
 /**
  * Fade the named edges to nothing, over that fraction of the width or height. For the edges of a picture

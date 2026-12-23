@@ -120,6 +120,7 @@ data class ThemeChoice(
     val polarity: String = ThemePolarity.SPLIT.id,
     val texture: String = TextureLevel.PRINT.id,
     val homeBg: String = HomeBg.CONTOURS.id,
+    val homeWidgets: Boolean = true,
     val gridMarks: Boolean = true,
     val reducedMotion: Boolean = false,
     val at: Long = 0L,
@@ -149,8 +150,8 @@ data class ThemeChoice(
 
     fun summary(): String = buildString {
         append(resolvedPreset().label)
-        if (accent != null) append(" · ").append(Color(accent).hex6())
-        append(" · ").append(resolvedPolarity().label)
+        if (accent != null) append(" / ").append(Color(accent).hex6())
+        append(" / ").append(resolvedPolarity().label)
     }
 
     fun encode(): String = JSONObject()
@@ -159,6 +160,7 @@ data class ThemeChoice(
         .put("polarity", polarity)
         .put("texture", texture)
         .put("homeBg", homeBg)
+        .put("homeWidgets", homeWidgets)
         .put("gridMarks", gridMarks)
         .put("reducedMotion", reducedMotion)
         .put("at", at)
@@ -175,6 +177,7 @@ data class ThemeChoice(
                     polarity = o.optString("polarity", ThemePolarity.SPLIT.id),
                     texture = o.optString("texture", TextureLevel.PRINT.id),
                     homeBg = o.optString("homeBg", HomeBg.CONTOURS.id),
+                    homeWidgets = o.optBoolean("homeWidgets", true),
                     gridMarks = o.optBoolean("gridMarks", true),
                     reducedMotion = o.optBoolean("reducedMotion", false),
                     at = o.optLong("at", 0L),

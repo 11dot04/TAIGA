@@ -111,13 +111,14 @@ service cloud.firestore {
     match /themes/{name} {
       allow read: if isMember();
       allow write: if isMember() && name == me()
-        && request.resource.data.keys().hasOnly(['preset', 'accent', 'polarity', 'texture', 'homeBg', 'gridMarks', 'reducedMotion', 'at'])
+        && request.resource.data.keys().hasOnly(['preset', 'accent', 'polarity', 'texture', 'homeBg', 'homeWidgets', 'gridMarks', 'reducedMotion', 'at'])
         && request.resource.data.preset is string
         && request.resource.data.preset.size() <= 24
         && (!('accent' in request.resource.data) || request.resource.data.accent is int)
         && request.resource.data.polarity in ['split', 'paper', 'black']
         && request.resource.data.texture in ['clean', 'print', 'heavy']
         && (!('homeBg' in request.resource.data) || request.resource.data.homeBg in ['contours', 'lap', 'india', 'countdown', 'grid'])
+        && (!('homeWidgets' in request.resource.data) || request.resource.data.homeWidgets is bool)
         && request.resource.data.gridMarks is bool
         && request.resource.data.reducedMotion is bool;
     }

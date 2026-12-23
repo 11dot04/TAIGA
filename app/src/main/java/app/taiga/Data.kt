@@ -43,11 +43,11 @@ data class Quote(val parts: List<Pair<String, Boolean>>, val who: String, val co
 
 val QUOTES = listOf(
     Quote(
-        listOf("“Sala phone me " to false, "top 5" to true, " per " to false, "5 group" to true, " hi hai sala.”" to false),
+        listOf("“S*la phone me " to false, "top 5" to true, " per " to false, "5 group" to true, " hi hai s*la.”" to false),
         "NIKK", "On the groups, after TAIGA 3.0 became The Tribe and then TAIGA 4.0",
     ),
     Quote(
-        listOf("“Kisi film ka " to false, "writer" to true, " bana do … end me woh " to false, "flim" to true, " porn film hi hogi.”" to false),
+        listOf("“Kisi film ka " to false, "writer" to true, " bana do … end me woh " to false, "flim" to true, " p*rn film hi hogi.”" to false),
         "ARYK", "From the group chat",
     ),
     Quote(

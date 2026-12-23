@@ -114,3 +114,97 @@ fun ArrowLabel(text: String, deg: Float, style: TextStyle, color: Color, arrow: 
         Arrow(deg, arrow, color)
     }
 }
+
+/** Single 12-vertex filled `+` polygon (never double-blends translucent fills at the centre). */
+internal fun swissPlusPath(cx: Float, cy: Float, arm: Float, half: Float): Path = Path().apply {
+    moveTo(cx - half, cy - arm)
+    lineTo(cx + half, cy - arm)
+    lineTo(cx + half, cy - half)
+    lineTo(cx + arm, cy - half)
+    lineTo(cx + arm, cy + half)
+    lineTo(cx + half, cy + half)
+    lineTo(cx + half, cy + arm)
+    lineTo(cx - half, cy + arm)
+    lineTo(cx - half, cy + half)
+    lineTo(cx - arm, cy + half)
+    lineTo(cx - arm, cy - half)
+    lineTo(cx - half, cy - half)
+    close()
+}
+
+/** Swiss registration `+`: active, live, selected, coordinate. */
+@Composable
+fun PlusMark(size: Dp, color: Color = Orange, weight: Float = 0.24f, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val arm = this.size.minDimension / 2f
+        val half = ((this.size.minDimension * weight).coerceAtLeast(1.4.dp.toPx())) / 2f
+        drawPath(swissPlusPath(this.size.width / 2f, this.size.height / 2f, arm, half), color)
+    }
+}
+
+/** Swiss `×`: versus, closed, off, cancel. Drawn as a single rotated plus path. */
+@Composable
+fun CrossMark(size: Dp, color: Color = Orange, weight: Float = 0.22f, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val arm = this.size.minDimension * 0.44f
+        val half = ((this.size.minDimension * weight).coerceAtLeast(1.4.dp.toPx())) / 2f
+        rotate(45f, Offset(this.size.width / 2f, this.size.height / 2f)) {
+            drawPath(swissPlusPath(this.size.width / 2f, this.size.height / 2f, arm, half), color)
+        }
+    }
+}
+
+/** Crisp 8-spoke Swiss asterisk `*`: highlights, titles, footnotes, and slur redactions. */
+@Composable
+fun AsteriskMark(size: Dp, color: Color = Orange, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val c = Offset(this.size.width / 2f, this.size.height / 2f)
+        val r = this.size.minDimension * 0.48f
+        val stroke = (this.size.minDimension * 0.16f).coerceAtLeast(1.3.dp.toPx())
+        for (i in 0 until 4) {
+            rotate(i * 45f, c) {
+                drawLine(color, Offset(c.x, c.y - r), Offset(c.x, c.y + r), stroke, StrokeCap.Butt)
+            }
+        }
+    }
+}
+
+/** Open target ring `◎`: live audio, vinyl, Walkie, or open slot. */
+@Composable
+fun RingMark(size: Dp, color: Color = Orange, filledCentre: Boolean = true, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val c = Offset(this.size.width / 2f, this.size.height / 2f)
+        val stroke = (this.size.minDimension * 0.15f).coerceAtLeast(1.2.dp.toPx())
+        drawCircle(color, radius = this.size.minDimension * 0.42f, center = c, style = Stroke(stroke))
+        if (filledCentre) drawCircle(color, radius = this.size.minDimension * 0.16f, center = c)
+    }
+}
+
+/** One typographic print mark per member so colour is never the only differentiator. */
+@Composable
+fun FriendMark(name: String, size: Dp, color: Color = Orange, modifier: Modifier = Modifier) {
+    when (name) {
+        "ARYR" -> PlusMark(size, color, modifier = modifier)
+        "ARYK" -> AsteriskMark(size, color, modifier = modifier)
+        "NIKK" -> CrossMark(size, color, modifier = modifier)
+        else -> RingMark(size, color, modifier = modifier)
+    }
+}
+
+/** Print-production corner crop brackets `⌜ ⌝ ⌞ ⌟` framing active or selected cards. */
+@Composable
+fun CropCorners(color: Color, length: Dp = 8.dp, stroke: Dp = 1.6.dp, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val l = length.toPx()
+        val s = stroke.toPx()
+        val w = size.width
+        val h = size.height
+        val p = Path().apply {
+            moveTo(0f, l); lineTo(0f, 0f); lineTo(l, 0f)
+            moveTo(w - l, 0f); lineTo(w, 0f); lineTo(w, l)
+            moveTo(w, h - l); lineTo(w, h); lineTo(w - l, h)
+            moveTo(l, h); lineTo(0f, h); lineTo(0f, h - l)
+        }
+        drawPath(p, color, style = Stroke(s, cap = StrokeCap.Square, join = StrokeJoin.Miter))
+    }
+}

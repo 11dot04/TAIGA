@@ -212,10 +212,10 @@ fun PlansScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().background(Black).imePadding().verticalScroll(scroll)) {
-        // Poster
-        val hInk = OnAccent
-        Column(Modifier.fillMaxWidth().background(Orange).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(SheetBg).imePadding().verticalScroll(scroll)) {
+        // Poster matches Games and Museum headers; WeatherBand below carries the accent fill.
+        val hInk = SheetInk
+        Column(Modifier.fillMaxWidth().background(SheetBg).statusBarsPadding()) {
             Poster(listOf("WHERE", "TO—", "NEXT"), hInk)
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 22.dp), verticalAlignment = Alignment.Bottom) {
                 BasicText("FREE DAYS, PITCHES, AND THE PLACES YOU’VE ALREADY BEEN.", Modifier.weight(1f), style = sans(700, 14.sp, hInk, tracking = (-0.2).sp, line = 18.sp))
@@ -227,9 +227,9 @@ fun PlansScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp)
                     .pointerInput(Unit) { detectTapGestures { Fresh.mark(ctx, "tickets"); onTickets() } },
             ) {
-                Spacer(Modifier.fillMaxWidth().height(1.dp).background(hInk.copy(alpha = 0.45f)))
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(hInk.copy(alpha = 0.25f)))
                 Spacer(Modifier.height(12.dp))
-                BasicText(if (next == null) "NOTHING BOOKED" else "NEXT UP", style = geo(700, 10.sp, hInk, tracking = 1.4.sp))
+                BasicText(if (next == null) "NOTHING BOOKED" else "NEXT UP", style = geo(700, 10.sp, Orange, tracking = 1.4.sp))
                 if (next != null) {
                     BasicText(next.t, Modifier.padding(top = 6.dp), style = sans(800, 40.sp, hInk, tracking = (-1.6).sp, line = 40.sp))
                     val d = runCatching { LocalDate.parse(next.d) }.getOrNull()
@@ -243,7 +243,7 @@ fun PlansScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ArrowLabel("TICKETS", Dir.NE, geo(700, 10.sp, hInk, tracking = 1.2.sp), hInk, 20.dp)
                     Spacer(Modifier.width(10.dp))
-                    NewTag("tickets", onOrange = true)
+                    NewTag("tickets")
                 }
             }
         }
@@ -315,32 +315,33 @@ fun PlansScreen(
         }
 
         // On the board
+        val bInk = OnAccent
         Column(Modifier.fillMaxWidth().background(Orange).padding(horizontal = 18.dp, vertical = 34.dp).onGloballyPositioned { boardTop = it.positionInParent().y }) {
-            Head("On the", "board", Black, no = "2.0")
+            Head("On the", "board", bInk, no = "2.0")
             Spacer(Modifier.height(10.dp))
             if (plans.isEmpty()) {
-                BasicText(if (locked) "Hidden until you’ve claimed a name." else "Nothing booked.\nSomebody pitch something.", Modifier.padding(vertical = 14.dp), style = sans(500, 16.sp, Black, line = 22.sp))
+                BasicText(if (locked) "Hidden until you’ve claimed a name." else "Nothing booked.\nSomebody pitch something.", Modifier.padding(vertical = 14.dp), style = sans(500, 16.sp, bInk, line = 22.sp))
             }
             plans.forEach { p ->
                 val mine = who?.let { p.votes[it] }
                 Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
-                    Spacer(Modifier.fillMaxWidth().height(2.dp).background(Black))
-                    BasicText(p.t, Modifier.padding(top = 12.dp), style = sans(800, 28.sp, Black, tracking = (-0.9).sp, line = 30.sp))
+                    Spacer(Modifier.fillMaxWidth().height(1.dp).background(bInk.copy(alpha = 0.5f)))
+                    BasicText(p.t, Modifier.padding(top = 12.dp), style = sans(800, 28.sp, bInk, tracking = (-0.9).sp, line = 30.sp))
                     if (p.d.isNotEmpty()) {
                         val d = LocalDate.parse(p.d)
                         BasicText(
                             "${d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.UK)} ${d.dayOfMonth} ${d.month.getDisplayName(TextStyle.FULL, Locale.UK)}",
-                            style = sans(500, 14.sp, Black.copy(alpha = 0.7f)),
+                            style = sans(500, 14.sp, bInk.copy(alpha = 0.78f)),
                         )
                     }
                     Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
                         ORDER.forEach { n ->
                             val v = p.votes[n]
                             Column(Modifier.weight(1f)) {
-                                BasicText(n, style = sans(800, 11.sp, Black, tracking = 0.6.sp))
+                                BasicText(n, style = sans(800, 11.sp, bInk, tracking = 0.6.sp))
                                 BasicText(
                                     if (v == "in") "IN" else if (v == "out") "CAN’T" else if (n == who) "your call" else "waiting",
-                                    style = sans(if (v == "in") 800 else 500, 12.sp, if (v == null) Black.copy(alpha = 0.5f) else Black),
+                                    style = sans(if (v == "in") 800 else 500, 12.sp, if (v == null) bInk.copy(alpha = 0.55f) else bInk),
                                 )
                             }
                         }
@@ -348,14 +349,15 @@ fun PlansScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         listOf("in" to "I’M IN", "out" to "CAN’T").forEach { (v, l) ->
                             Box(
-                                Modifier.border(1.5.dp, Black).background(if (mine == v) Black else Color.Transparent)
+                                Modifier.height(40.dp).border(1.dp, bInk).background(if (mine == v) bInk else Color.Transparent)
                                     .pointerInput(p.id, who, mine) {
                                         detectTapGestures {
                                             if (who == null || repo == null) onWho() else repo.vote(p.id, if (mine == v) "" else v)
                                         }
                                     }
-                                    .padding(horizontal = 18.dp, vertical = 11.dp),
-                            ) { BasicText(l, style = sans(700, 12.sp, if (mine == v) Orange else Black, tracking = 0.8.sp)) }
+                                    .padding(horizontal = 18.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { BasicText(l, style = geo(700, 10.sp, if (mine == v) Orange else bInk, tracking = 0.8.sp)) }
                         }
                         Spacer(Modifier.weight(1f))
                         var sure by remember(p.id) { mutableStateOf(false) }
@@ -363,7 +365,7 @@ fun PlansScreen(
                         BasicText(
                             if (sure) "SURE? TAP AGAIN" else "REMOVE",
                             Modifier.pointerInput(p.id, sure) { detectTapGestures { if (sure) repo?.remove(p.id) else sure = true } }.padding(8.dp),
-                            style = sans(700, 11.sp, if (sure) Black else Black.copy(alpha = 0.6f), tracking = 0.8.sp),
+                            style = geo(700, 10.sp, if (sure) bInk else bInk.copy(alpha = 0.7f), tracking = 0.8.sp),
                         )
                     }
                 }
@@ -371,8 +373,8 @@ fun PlansScreen(
             Spacer(Modifier.height(26.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Ludo, Season 02", "Bingo night", "A pool rematch").forEach { t ->
-                    Box(Modifier.border(1.5.dp, Black).pointerInput(t) { detectTapGestures { add(t) } }.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        BasicText("+ $t", style = sans(700, 12.sp, Black, tracking = 0.2.sp))
+                    Box(Modifier.height(40.dp).border(1.dp, bInk).pointerInput(t) { detectTapGestures { add(t) } }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                        BasicText("+ $t", style = sans(700, 12.sp, bInk, tracking = 0.2.sp))
                     }
                 }
             }
@@ -398,15 +400,15 @@ fun PlansScreen(
                     },
                 )
                 Spacer(Modifier.width(12.dp))
-                Box(Modifier.background(Black).pointerInput(Unit) { detectTapGestures { add(idea); idea = "" } }.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    BasicText("PITCH IT", style = sans(700, 12.sp, Orange, tracking = 0.8.sp))
+                Box(Modifier.height(40.dp).background(bInk).pointerInput(Unit) { detectTapGestures { add(idea); idea = "" } }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    BasicText("PITCH IT", style = geo(700, 10.sp, Orange, tracking = 0.8.sp))
                 }
             }
             if (pdate.isNotEmpty()) {
                 val d = LocalDate.parse(pdate)
                 BasicText(
                     "Dated ${d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.UK)} ${d.dayOfMonth} ${d.month.getDisplayName(TextStyle.SHORT, Locale.UK)}, from your free days.",
-                    Modifier.padding(top = 10.dp), style = sans(500, 12.sp, Black.copy(alpha = 0.7f)),
+                    Modifier.padding(top = 10.dp), style = sans(500, 12.sp, bInk.copy(alpha = 0.78f)),
                 )
             }
         }
@@ -444,21 +446,24 @@ fun PlansScreen(
         }
 
         // Still unsettled
-        Sec(Paper) {
-            Head("Still", "unsettled", Black, no = "4.0")
+        Sec(SheetBg) {
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(SheetInk.copy(alpha = 0.2f)))
+            Spacer(Modifier.height(14.dp))
+            Head("Still", "unsettled", SheetInk, no = "4.0")
             Spacer(Modifier.height(14.dp))
             OWED.forEach { (a, s, p) ->
-                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.25f)))
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(SheetInk.copy(alpha = 0.22f)))
                 Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        BasicText(a, style = sans(800, 18.sp, Black, tracking = (-0.4).sp))
-                        BasicText(s, style = sans(400, 14.sp, Black.copy(alpha = 0.7f)))
+                        BasicText(a, style = sans(800, 18.sp, SheetInk, tracking = (-0.4).sp))
+                        BasicText(s, style = sans(400, 14.sp, SheetInk.copy(alpha = 0.7f)))
                     }
                     Box(
-                        Modifier.border(1.5.dp, Black).pointerInput(p) {
+                        Modifier.height(40.dp).border(1.dp, SheetInk).pointerInput(p) {
                             detectTapGestures { add(p); scope.launch { scroll.animateScrollTo(boardTop.toInt()) } }
-                        }.padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) { BasicText("PITCH IT", style = sans(700, 11.sp, Black, tracking = 0.8.sp)) }
+                        }.padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { BasicText("PITCH IT", style = geo(700, 10.sp, SheetInk, tracking = 0.8.sp)) }
                 }
             }
             Spacer(Modifier.height(96.dp))

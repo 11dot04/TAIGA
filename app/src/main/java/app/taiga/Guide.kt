@@ -119,31 +119,32 @@ fun PlayTile(modifier: Modifier = Modifier, key: String, onPlay: () -> Unit) {
 @Composable
 fun PlayBanner(modifier: Modifier = Modifier, onPlay: () -> Unit) {
     val ctx = LocalContext.current
+    val onAcc = OnAccent
     Column(
         modifier.fillMaxWidth().press("play-banner") { Fresh.mark(ctx, "play"); onPlay() }.background(Orange).padding(horizontal = 18.dp, vertical = 22.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText("HAND CRICKET · LUDO · POOL", style = sans(800, 11.sp, Black, tracking = 1.4.sp))
+            BasicText("HAND CRICKET / LUDO / POOL", style = geo(700, 10.sp, onAcc, tracking = 1.2.sp))
             Spacer(Modifier.width(8.dp))
             NewTag("play", onOrange = true)
         }
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            BasicText("PLAY", Modifier.weight(1f), style = sans(900, 46.sp, Black, tracking = (-2.2).sp, line = 44.sp))
-            Arrow(Dir.NE, 34.dp, Black)
+            BasicText("PLAY", Modifier.weight(1f), style = sans(900, 46.sp, onAcc, tracking = (-2.2).sp, line = 44.sp))
+            Arrow(Dir.NE, 34.dp, onAcc)
         }
         Spacer(Modifier.height(8.dp))
         BasicText(
             "Live rooms for hand cricket and Ludo, tournaments included, and the two loggers for Pool and Ludo King. All in one place on the Games tab.",
-            style = sans(600, 14.sp, Black, line = 19.sp),
+            style = sans(600, 14.sp, onAcc.copy(alpha = 0.88f), line = 19.sp),
         )
     }
 }
 
 @Composable
-private fun PlayCard(title: String, line: String, bg: Color, ink: Color, modifier: Modifier, onTap: () -> Unit) {
+private fun PlayCard(title: String, line: String, bg: Color, ink: Color, borderColor: Color?, modifier: Modifier, onTap: () -> Unit) {
     Column(
-        modifier.press(title) { onTap() }.background(bg).then(if (bg == Color.Transparent) Modifier.border(1.5.dp, Black) else Modifier).padding(14.dp),
+        modifier.press(title) { onTap() }.background(bg).then(if (borderColor != null) Modifier.border(1.dp, borderColor) else Modifier).padding(14.dp),
     ) {
         BasicText(title, style = sans(900, 19.sp, ink, tracking = (-0.6).sp, line = 19.sp))
         Spacer(Modifier.height(6.dp))
@@ -155,21 +156,22 @@ private fun PlayCard(title: String, line: String, bg: Color, ink: Color, modifie
 @Composable
 fun PlaySection(modifier: Modifier = Modifier, onHand: () -> Unit, onLudo: () -> Unit, onPool: () -> Unit, onWatcher: () -> Unit) {
     val ctx = LocalContext.current
+    val hair = SheetInk.copy(alpha = 0.35f)
     Column(modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 22.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText("PLAY", style = sans(800, 11.sp, Orange, tracking = 1.4.sp))
+            BasicText("PLAY", style = geo(700, 10.sp, Orange, tracking = 1.4.sp))
             Spacer(Modifier.width(8.dp))
             NewTag("play")
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PlayCard("HAND CRICKET", "Live rooms, 1 v 1 or 2 v 2, and the tournament", Orange, Black, Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp)) { Fresh.mark(ctx, "play"); onHand() }
-            PlayCard("LUDO", "Four phones, or one passed round", Black, Paper, Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp)) { Fresh.mark(ctx, "play"); onLudo() }
+            PlayCard("HAND CRICKET", "Live rooms, 1 × 1 or 2 × 2, and the tournament", Orange, OnAccent, null, Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp)) { Fresh.mark(ctx, "play"); onHand() }
+            PlayCard("LUDO", "Four phones, or one passed round", SheetInk, SheetBg, null, Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp)) { Fresh.mark(ctx, "play"); onLudo() }
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PlayCard("BLOOB.IO POOL", "Logs the games you play on bloob.io", Color.Transparent, Black, Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp)) { onPool() }
-            PlayCard("LUDO WATCHER", "Logs Ludo King games from your screen", Color.Transparent, Black, Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp)) { onWatcher() }
+            PlayCard("BLOOB.IO POOL", "Logs the games you play on bloob.io", Color.Transparent, SheetInk, hair, Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp)) { onPool() }
+            PlayCard("LUDO WATCHER", "Logs Ludo King games from your screen", Color.Transparent, SheetInk, hair, Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp)) { onWatcher() }
         }
     }
 }

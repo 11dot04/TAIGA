@@ -3,7 +3,9 @@ package app.taiga
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,13 +39,14 @@ import kotlinx.coroutines.withContext
 
 @Composable
 private fun Press(text: String, filled: Boolean, onClick: () -> Unit) {
-    val bg = if (filled) SheetInk else SheetBg
-    val fg = if (filled) SheetBg else SheetInk
+    val onAcc = OnAccent
+    val bg = if (filled) onAcc else Color.Transparent
+    val fg = if (filled) Orange else onAcc
     Box(
         Modifier
             .height(44.dp)
             .background(bg)
-            .border(1.dp, SheetInk)
+            .border(1.dp, onAcc)
             .pointerInput(text, onClick) { detectTapGestures { onClick() } }
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
@@ -51,13 +54,13 @@ private fun Press(text: String, filled: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * The weather as an excuse to talk. A line first; once two of you have piled on, it offers a plan.
- * Also the way to today's shared sheet.
+ * The weather as an excuse to talk. Now the accented band directly under the standard Plans header.
  */
 @Composable
 fun WeatherBand(who: String?, verified: Boolean, onWho: () -> Unit, onPlan: () -> Unit, onSketch: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val onAcc = OnAccent
     var places by remember { mutableStateOf(emptyMap<String, Place>()) }
     var skies by remember { mutableStateOf(emptyMap<String, Sky>()) }
     var town by remember { mutableStateOf("") }
@@ -90,27 +93,32 @@ fun WeatherBand(who: String?, verified: Boolean, onWho: () -> Unit, onPlan: () -
         }
     }
 
-    Column(Modifier.fillMaxWidth().background(SheetBg).padding(horizontal = 18.dp, vertical = 28.dp)) {
-        BasicText("OUTSIDE, RIGHT NOW", style = geo(700, 10.sp, Orange, tracking = 1.4.sp))
+    Column(Modifier.fillMaxWidth().background(Orange).padding(horizontal = 18.dp, vertical = 28.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlusMark(10.dp, onAcc)
+            BasicText("OUTSIDE, RIGHT NOW", style = geo(700, 10.sp, onAcc, tracking = 1.4.sp))
+        }
         Spacer(Modifier.height(10.dp))
         BasicText(
-            if (verified) weatherLine(skies) else "Claim your name to see who is freezing.",
-            style = sans(800, 28.sp, SheetInk, tracking = (-1).sp, line = 31.sp),
+            if (verified) weatherLine(skies).replace("bc", "b*", ignoreCase = true) else "Claim your name to see who is freezing.",
+            style = sans(800, 28.sp, onAcc, tracking = (-1).sp, line = 31.sp),
         )
         Spacer(Modifier.height(18.dp))
         ORDER.forEach { n ->
             val p = places[n]
             val s = skies[n]
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(SheetInk.copy(alpha = 0.25f)))
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(onAcc.copy(alpha = 0.25f)))
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                BasicText(n, Modifier.width(52.dp), style = sans(800, 11.sp, SheetInk, tracking = 0.6.sp))
-                BasicText(p?.town ?: "no town yet", Modifier.weight(1f), style = sans(500, 14.sp, SheetInk))
-                if (s != null) BasicText(s.word, Modifier.padding(end = 12.dp), style = sans(700, 10.sp, SheetInk.copy(alpha = 0.72f), tracking = 0.8.sp))
-                BasicText(s?.let { "${it.temp}°" } ?: "–", style = sansNum(300, 30.sp, SheetInk, tracking = (-1).sp))
+                FriendMark(n, 10.dp, onAcc.copy(alpha = 0.85f))
+                Spacer(Modifier.width(8.dp))
+                BasicText(n, Modifier.width(50.dp), style = sans(800, 11.sp, onAcc, tracking = 0.6.sp))
+                BasicText(p?.town ?: "no town yet", Modifier.weight(1f), style = sans(500, 14.sp, onAcc))
+                if (s != null) BasicText(s.word, Modifier.padding(end = 12.dp), style = sans(700, 10.sp, onAcc.copy(alpha = 0.78f), tracking = 0.8.sp))
+                BasicText(s?.let { "${it.temp}°" } ?: "—", style = sansNum(300, 30.sp, onAcc, tracking = (-1).sp))
             }
         }
         if (!verified) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Press("WHO ARE YOU?", true, onWho)
         } else {
             if (mine == null || editing) {
@@ -120,30 +128,30 @@ fun WeatherBand(who: String?, verified: Boolean, onWho: () -> Unit, onPlan: () -
                         value = town,
                         onValueChange = { if (it.length <= 40) town = it },
                         singleLine = true,
-                        textStyle = sans(500, 18.sp, SheetInk),
-                        cursorBrush = SolidColor(Orange),
+                        textStyle = sans(500, 18.sp, onAcc),
+                        cursorBrush = SolidColor(onAcc),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { setTown() }),
                         modifier = Modifier.weight(1f),
                         decorationBox = { inner ->
                             Column {
                                 Box(Modifier.padding(vertical = 8.dp)) {
-                                    if (town.isEmpty()) BasicText("Your town", style = sans(500, 18.sp, SheetInk.copy(alpha = 0.45f)))
+                                    if (town.isEmpty()) BasicText("Your town", style = sans(500, 18.sp, onAcc.copy(alpha = 0.5f)))
                                     inner()
                                 }
-                                Spacer(Modifier.fillMaxWidth().height(2.dp).background(SheetInk))
+                                Spacer(Modifier.fillMaxWidth().height(2.dp).background(onAcc))
                             }
                         },
                     )
                     Spacer(Modifier.width(12.dp))
                     Press("SET", true) { setTown() }
                 }
-                if (note.isNotEmpty()) BasicText(note, Modifier.padding(top = 8.dp), style = sans(500, 12.sp, SheetInk))
+                if (note.isNotEmpty()) BasicText(note, Modifier.padding(top = 8.dp), style = sans(500, 12.sp, onAcc))
             }
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (mine != null && me !in piled) {
-                    Press("HAAN BC", true) { Cloud.setPlace(me, mine.copy(up = today())) }
+                    Press("HAAN B*", true) { Cloud.setPlace(me, mine.copy(up = today())) }
                     Spacer(Modifier.width(8.dp))
                 }
                 Press("SCRIBBLE", false, onSketch)
@@ -151,12 +159,12 @@ fun WeatherBand(who: String?, verified: Boolean, onWho: () -> Unit, onPlan: () -
                 if (mine != null) BasicText(
                     if (editing) "KEEP TOWN" else "CHANGE TOWN",
                     Modifier.pointerInput(Unit) { detectTapGestures { editing = !editing } }.padding(8.dp),
-                    style = sans(700, 10.sp, SheetInk.copy(alpha = 0.65f), tracking = 0.8.sp),
+                    style = sans(700, 10.sp, onAcc.copy(alpha = 0.78f), tracking = 0.8.sp),
                 )
             }
             if (piled.isNotEmpty()) BasicText(
                 "In on it: " + piled.joinToString(", "),
-                Modifier.padding(top = 10.dp), style = sans(500, 13.sp, SheetInk),
+                Modifier.padding(top = 10.dp), style = sans(500, 13.sp, onAcc),
             )
             if (piled.size >= 2) {
                 Spacer(Modifier.height(12.dp))

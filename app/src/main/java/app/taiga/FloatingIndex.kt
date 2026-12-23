@@ -58,7 +58,7 @@ fun FloatingIndex(tabs: List<String>, selected: Int, lift: Dp, haze: HazeState, 
                     ) {
                         BasicText(name, style = sans(if (i == selected) 900 else 400, 24.sp, if (i == selected) Orange else Paper, tracking = (-0.8).sp))
                         Spacer(Modifier.weight(1f))
-                        if (i == selected) Box(Modifier.size(10.dp).background(Orange))
+                        if (i == selected) PlusMark(12.dp, Orange)
                     }
                 }
             }

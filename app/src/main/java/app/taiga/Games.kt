@@ -141,12 +141,17 @@ fun GamesScreen(
 
         // Legend
         Row(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf(Orange to "LEADS", SheetInk to "NEXT", Stone to "THE REST").forEach { (c, t) ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.size(14.dp).background(c))
-                    Spacer(Modifier.size(8.dp))
-                    BasicText(t, style = sans(700, 14.sp, SheetInk, tracking = (-0.2).sp))
-                }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                PlusMark(12.dp, Orange)
+                BasicText("LEADS", style = sans(700, 13.sp, SheetInk, tracking = (-0.2).sp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                RingMark(12.dp, SheetInk)
+                BasicText("NEXT", style = sans(700, 13.sp, SheetInk, tracking = (-0.2).sp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                CrossMark(11.dp, Stone)
+                BasicText("THE REST", style = sans(700, 13.sp, SheetInk, tracking = (-0.2).sp))
             }
         }
         Spacer(Modifier.height(10.dp))
