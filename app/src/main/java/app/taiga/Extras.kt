@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -142,6 +143,9 @@ fun SkyThatNight(date: String) {
             Heavens.at(LocalDate.parse(date).atTime(21, 0).toInstant(ZoneOffset.ofHoursMinutes(5, 30)).toEpochMilli(), 22.57, 88.36)
         }.getOrNull()
     } ?: return
+    var orrery by remember { mutableStateOf(false) }
+    val night = remember(date) { LocalDate.parse(date).atTime(21, 0).toInstant(ZoneOffset.ofHoursMinutes(5, 30)).toEpochMilli() }
+    if (orrery) OrreryScreen(night) { orrery = false }
     val up = sky.bodies.filter { it.key != Body.SUN && it.value.up }
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp)) {
         BasicText("The sky that night", style = sans(800, 26.sp, Paper, tracking = (-0.8).sp))
@@ -160,5 +164,7 @@ fun SkyThatNight(date: String) {
             "Moon ${(sky.moon.illumination * 100).roundToInt()}% lit. Up: ${up.keys.joinToString { it.label }.ifEmpty { "no planets" }}. Kolkata, 9 pm.",
             style = sans(500, 14.sp, Paper.copy(alpha = 0.7f), line = 20.sp),
         )
+        Spacer(Modifier.height(14.dp))
+        BasicText("See the whole system from above", style = sans(800, 16.sp, Orange), modifier = Modifier.clickable { orrery = true })
     }
 }

@@ -72,4 +72,43 @@ class HeavensTest {
             }
         }
     }
+
+    @Test fun orreryEarthSitsOppositeTheSun() {
+        val t = ms("2024-03-20T03:06:00Z")
+        val o = Heavens.system(t)
+        val earth = o.worlds.first { it.name == "Earth" }
+        // At the March equinox the Sun is at ecliptic longitude 0, so Earth seen from the Sun is at 180.
+        assertEquals(180.0, earth.lon, 0.5)
+    }
+
+    @Test fun orreryEarthDistanceFollowsTheSeasons() {
+        val jan = Heavens.system(ms("2024-01-03T00:00:00Z")).worlds.first { it.name == "Earth" }.au
+        val jul = Heavens.system(ms("2024-07-05T00:00:00Z")).worlds.first { it.name == "Earth" }.au
+        assertEquals(0.9833, jan, 0.002)
+        assertEquals(1.0167, jul, 0.002)
+    }
+
+    @Test fun orreryPlanetsStayInsideTheirOrbits() {
+        val ranges = mapOf("Mercury" to (0.30 to 0.47), "Venus" to (0.71 to 0.73), "Earth" to (0.98 to 1.02),
+            "Mars" to (1.37 to 1.67), "Jupiter" to (4.9 to 5.5), "Saturn" to (9.0 to 10.1))
+        var t = ms("2000-01-01T00:00:00Z")
+        repeat(120) {
+            Heavens.system(t).worlds.forEach { w ->
+                val (lo, hi) = ranges.getValue(w.name)
+                assertTrue("${w.name} at ${w.au} AU", w.au in lo..hi)
+                assertTrue(w.lon in 0.0..360.0)
+            }
+            t += 70L * 86_400_000L
+        }
+    }
+
+    @Test fun orreryJupiterReturnsAfterOneOrbit() {
+        // Its period is 4332.59 days. It does not move at a steady rate (it is nearest the Sun and fastest near perihelion),
+        // so a full orbit is the honest check, not a single year.
+        val t0 = ms("2010-01-01T00:00:00Z")
+        val a = Heavens.system(t0).worlds.first { it.name == "Jupiter" }.lon
+        val b = Heavens.system(t0 + (4332.59 * 86_400_000L).toLong()).worlds.first { it.name == "Jupiter" }.lon
+        val gap = abs(((b - a + 540) % 360) - 180)
+        assertTrue("off by $gap", gap < 1.0)
+    }
 }
