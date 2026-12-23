@@ -22,8 +22,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -148,16 +151,26 @@ fun App(sil: Sil, art: Art) {
     var vinyl by remember { mutableStateOf(false) }
     var themesOpen by remember { mutableStateOf(false) }
     var themes by remember { mutableStateOf<Map<String, ThemeChoice>>(emptyMap()) }
+    var places by remember { mutableStateOf<Map<String, Place>>(emptyMap()) }
+    var walkieDrops by remember { mutableStateOf<Map<String, VoiceDrop>>(emptyMap()) }
+    var nowPlaying by remember { mutableStateOf<Map<String, NowPlaying>>(emptyMap()) }
+    var statuses by remember { mutableStateOf<Map<String, Pair<String, Long>>>(emptyMap()) }
     LaunchedEffect(Unit) { ThemeState.load(ctx) }
     DisposableEffect(verified) {
-        val stop = if (verified) Cloud.listenThemes { docs ->
-            themes = docs
-            val mine = who?.let { docs[it] }
-            if (mine != null && mine.at > ThemeState.own.at) {
-                ThemeState.applyOwn(ctx, mine, flash = false)
-            }
-        } else null
-        onDispose { stop?.invoke() }
+        val stops = if (verified) listOf(
+            Cloud.listenThemes { docs ->
+                themes = docs
+                val mine = who?.let { docs[it] }
+                if (mine != null && mine.at > ThemeState.own.at) {
+                    ThemeState.applyOwn(ctx, mine, flash = false)
+                }
+            },
+            Cloud.listenPlaces { places = it },
+            Cloud.listenWalkie { walkieDrops = it },
+            Cloud.listenNowPlaying { nowPlaying = it },
+            Cloud.listenStatuses { statuses = it },
+        ) else emptyList()
+        onDispose { stops.forEach { it() } }
     }
     LaunchedEffect(Opened.target) {
         val t = Opened.target ?: return@LaunchedEffect
@@ -223,6 +236,15 @@ fun App(sil: Sil, art: Art) {
     Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) {
         awaitEachGesture { tapAt[0] = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position }
     }) {
+    Column(Modifier.fillMaxSize()) {
+        PreviewBanner(onKeep = { chosen ->
+            if (verified && who != null) Cloud.setTheme(who!!, chosen)
+        })
+        val previewing = ThemeState.preview != null
+        Box(
+            Modifier.weight(1f).fillMaxWidth()
+                .then(if (previewing) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier),
+        ) {
         Box(Modifier.fillMaxSize().hazeSource(rootHaze)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) {
@@ -258,6 +280,14 @@ fun App(sil: Sil, art: Art) {
                         onPlaylist = { playlist = true },
                         onH2H = { h2h = true },
                         onPlay = { tab = 1 },
+                        who = who,
+                        verified = verified,
+                        places = places,
+                        walkie = walkieDrops,
+                        nowPlaying = nowPlaying,
+                        statuses = statuses,
+                        onWalkie = { walkie = true },
+                        onVinyl = { vinyl = true },
                     )
                     1 -> GamesScreen(
                         who = who,
@@ -406,7 +436,6 @@ fun App(sil: Sil, art: Art) {
         // Home draws its own header, and the blur would smear its text
         if (!bloobPool && !flat && tab != 0) EdgeBlur(rootHaze)
         if (!flat) TopChromeRow()
-        BackHost(rootHaze)
         if (!flat && !bloobPool && !ludoWatcher && logGame == null && !HandLive.open && !tour && news.isEmpty()) {
             FloatingIndex(TABS, tab, lift = if (updateBandShowing()) 72.dp else 0.dp, haze = rootHaze, onMap = { ground = true }) { tab = it }
         }
@@ -431,11 +460,11 @@ fun App(sil: Sil, art: Art) {
                 }
             }
         }
-        PreviewBanner(onKeep = { chosen ->
-            if (verified && who != null) Cloud.setTheme(who!!, chosen)
-        })
-        RegistrationPlateOverlay()
         AutoStatusIcons()
+        }
+    }
+    BackHost(rootHaze)
+    RegistrationPlateOverlay()
     }
     }
 }

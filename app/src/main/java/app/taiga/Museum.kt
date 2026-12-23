@@ -71,19 +71,19 @@ private fun wallColor(i: Int): Color = when (i % 6) {
 @Composable
 fun MuseumScreen(active: Boolean, onOpen: (String) -> Unit) {
     val scroll = rememberScrollState()
-    val hair = Black.copy(alpha = 0.22f)
-    Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding().verticalScroll(scroll)) {
+    val hair = SheetInk.copy(alpha = 0.22f)
+    Column(Modifier.fillMaxSize().background(SheetBg).statusBarsPadding().verticalScroll(scroll)) {
         Box(Modifier.fillMaxWidth()) {
             DotMatrixField(
                 Modifier.matchParentSize(),
-                color = Black,
+                color = SheetInk,
                 alpha = 0.11f,
                 spacing = 22.dp,
                 dotRadius = 1.2.dp,
                 withCross = false,
             )
             Column(Modifier.fillMaxWidth()) {
-                Poster(listOf("THE", "MUSEUM"), Black, setOf(1))
+                Poster(listOf("THE", "MUSEUM"), SheetInk, setOf(1))
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 18.dp, bottom = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -91,11 +91,11 @@ fun MuseumScreen(active: Boolean, onOpen: (String) -> Unit) {
                     BasicText(
                         "EVERYTHING ELSE, IN ${ROOMS.size} ROOMS.",
                         Modifier.weight(1f),
-                        style = sans(700, 14.sp, Black, tracking = (-0.2).sp, line = 18.sp),
+                        style = sans(700, 14.sp, SheetInk, tracking = (-0.2).sp, line = 18.sp),
                     )
                     RegCross(16.dp, Orange, interactive = true)
                     Spacer(Modifier.width(10.dp))
-                    BasicText("TGA", style = sans(800, 14.sp, Black, tracking = (-0.2).sp))
+                    BasicText("TGA", style = sans(800, 14.sp, SheetInk, tracking = (-0.2).sp))
                 }
                 Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(hair))
                 SwissMetaRow(
@@ -104,7 +104,7 @@ fun MuseumScreen(active: Boolean, onOpen: (String) -> Unit) {
                         "EDITION" to ThemeState.active.resolvedPreset().label,
                         "ARCHIVE" to "SINCE 2017",
                     ),
-                    ink = Black,
+                    ink = SheetInk,
                     ruleColor = hair,
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                 )
@@ -133,12 +133,6 @@ private fun Cell(i: Int, modifier: Modifier, scroll: ScrollState, onOpen: (Strin
     val r = ROOMS[i]
     val haptic = LocalHapticFeedback.current
     val ctx = LocalContext.current
-    var down by remember { mutableStateOf(false) }
-    val grow by animateFloatAsState(
-        targetValue = if (down) 1.14f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
-        label = "figure",
-    )
     val bg = wallColor(i)
     val ink = inkFor(bg)
     val figureColor = when {
@@ -148,7 +142,7 @@ private fun Cell(i: Int, modifier: Modifier, scroll: ScrollState, onOpen: (Strin
     }
     Box(
         modifier.clipToBounds().background(bg).pointerInput(r.key) {
-            detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) {
+            detectTapGestures {
                 haptic.performHapticFeedback(Hx.open)
                 Fresh.mark(ctx, r.key)
                 onOpen(r.key)
@@ -168,7 +162,6 @@ private fun Cell(i: Int, modifier: Modifier, scroll: ScrollState, onOpen: (Strin
         BasicText(
             r.figure,
             Modifier.align(Alignment.BottomEnd).wrapContentSize(unbounded = true).graphicsLayer {
-                scaleX = grow; scaleY = grow
                 translationX = 18.dp.toPx()
                 translationY = 42.dp.toPx() - scroll.value * 0.04f
             },

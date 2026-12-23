@@ -111,14 +111,24 @@ service cloud.firestore {
     match /themes/{name} {
       allow read: if isMember();
       allow write: if isMember() && name == me()
-        && request.resource.data.keys().hasOnly(['preset', 'accent', 'polarity', 'texture', 'gridMarks', 'reducedMotion', 'at'])
+        && request.resource.data.keys().hasOnly(['preset', 'accent', 'polarity', 'texture', 'homeBg', 'gridMarks', 'reducedMotion', 'at'])
         && request.resource.data.preset is string
         && request.resource.data.preset.size() <= 24
         && (!('accent' in request.resource.data) || request.resource.data.accent is int)
         && request.resource.data.polarity in ['split', 'paper', 'black']
         && request.resource.data.texture in ['clean', 'print', 'heavy']
+        && (!('homeBg' in request.resource.data) || request.resource.data.homeBg in ['contours', 'lap', 'india', 'countdown', 'grid'])
         && request.resource.data.gridMarks is bool
         && request.resource.data.reducedMotion is bool;
+    }
+
+    // One-line status note per person shown in the Home Pulse strip.
+    match /status/{name} {
+      allow read: if isMember();
+      allow write: if isMember() && name == me()
+        && request.resource.data.keys().hasOnly(['text', 'at'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 60;
     }
 
     // The sheet everyone draws on, one per day.

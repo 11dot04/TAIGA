@@ -46,8 +46,8 @@ import kotlin.math.hypot
  * with points on a 1000 x 1000 board, and each day gets a fresh one.
  */
 
-/** The second accent. */
-val Acid = Color(0xFFECFF1F)
+/** Kept as an alias to the active theme accent so no yellow survives a theme switch. */
+val Acid: Color get() = Orange
 
 data class Stroke4(val by: String, val points: String, val at: Long)
 
@@ -55,7 +55,7 @@ fun inkOf(name: String): Color = when (name) {
     "ARYR" -> Color(0xFF14D9C4)   // teal
     "ARYK" -> Color(0xFFFF2D55)   // red
     "NIKK" -> Paper
-    else -> Acid                  // AYUR: the second theme colour
+    else -> Orange                // AYUR: follows the active accent
 }
 
 fun today(): String = LocalDate.now().toString()

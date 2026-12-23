@@ -56,7 +56,12 @@ data class TaigaPalette(
     val accent: Color,
     val grey: Color,
 ) {
-    val onAccent: Color get() = if (accent.luminance() > INK_THRESHOLD) black else paper
+    val onAccent: Color
+        get() {
+            val dark = if (black.luminance() < paper.luminance()) black else paper
+            val light = if (black.luminance() < paper.luminance()) paper else black
+            return if (accent.luminance() > INK_THRESHOLD) dark else light
+        }
 }
 
 enum class ThemePreset(
@@ -69,11 +74,23 @@ enum class ThemePreset(
     ZURICH("zurich", "ZÜRICH", "Signal Grid", TaigaPalette(Color(0xFF0D0D0D), Color(0xFFF4F1EA), Color(0xFFD61F1F), Color(0xFF6B6860))),
     OXBLOOD("oxblood", "OXBLOOD", "Dark Poster", TaigaPalette(Color(0xFF140808), Color(0xFFF0ECE6), Color(0xFFB81818), Color(0xFF635552))),
     KLEIN("klein", "KLEIN", "Ultramarine", TaigaPalette(Color(0xFF05070F), Color(0xFFF2F3F7), Color(0xFF1F3AFF), Color(0xFF565B6B))),
-    ACID("acid", "ACID", "Risograph", TaigaPalette(Color(0xFF000000), Color(0xFFF4F4EE), Color(0xFFD9F200), Color(0xFF5B5B52))),
+    ALPINE("alpine", "ALPINE", "Emerald", TaigaPalette(Color(0xFF07110E), Color(0xFFF2F4F2), Color(0xFF006B4F), Color(0xFF54635E))),
     NOIR("noir", "NOIR", "Monochrome", TaigaPalette(Color(0xFF000000), Color(0xFFF3F3EF), Color(0xFFE0E0DA), Color(0xFF5A5A56)));
 
     companion object {
         fun of(id: String?): ThemePreset = entries.firstOrNull { it.id == id } ?: TAIGA
+    }
+}
+
+enum class HomeBg(val id: String, val label: String, val note: String) {
+    CONTOURS("contours", "CONTOURS", "Topo peaks scaled by wins"),
+    LAP("lap", "DAY LAP", "F1 circuit showing today elapsed"),
+    INDIA("india", "MAP", "India plot of our weather towns"),
+    COUNTDOWN("countdown", "10 YEARS", "Countdown to 2027"),
+    GRID("grid", "DOT GRID", "Halftone poster grid");
+
+    companion object {
+        fun of(id: String?): HomeBg = entries.firstOrNull { it.id == id } ?: CONTOURS
     }
 }
 
@@ -102,6 +119,7 @@ data class ThemeChoice(
     val accent: Int? = null,
     val polarity: String = ThemePolarity.SPLIT.id,
     val texture: String = TextureLevel.PRINT.id,
+    val homeBg: String = HomeBg.CONTOURS.id,
     val gridMarks: Boolean = true,
     val reducedMotion: Boolean = false,
     val at: Long = 0L,
@@ -109,6 +127,7 @@ data class ThemeChoice(
     fun resolvedPreset(): ThemePreset = ThemePreset.of(preset)
     fun resolvedPolarity(): ThemePolarity = ThemePolarity.of(polarity)
     fun resolvedTexture(): TextureLevel = TextureLevel.of(texture)
+    fun resolvedHomeBg(): HomeBg = HomeBg.of(homeBg)
 
     fun resolvedPalette(): TaigaPalette {
         val base = resolvedPreset().palette
@@ -139,6 +158,7 @@ data class ThemeChoice(
         .apply { if (accent != null) put("accent", accent) }
         .put("polarity", polarity)
         .put("texture", texture)
+        .put("homeBg", homeBg)
         .put("gridMarks", gridMarks)
         .put("reducedMotion", reducedMotion)
         .put("at", at)
@@ -154,6 +174,7 @@ data class ThemeChoice(
                     accent = if (o.has("accent") && !o.isNull("accent")) o.getInt("accent") else null,
                     polarity = o.optString("polarity", ThemePolarity.SPLIT.id),
                     texture = o.optString("texture", TextureLevel.PRINT.id),
+                    homeBg = o.optString("homeBg", HomeBg.CONTOURS.id),
                     gridMarks = o.optBoolean("gridMarks", true),
                     reducedMotion = o.optBoolean("reducedMotion", false),
                     at = o.optLong("at", 0L),
@@ -172,7 +193,7 @@ val SPOT_INKS = listOf(
     Color(0xFF006B4F), // Alpine emerald
     Color(0xFFE08B00), // Marigold ochre
     Color(0xFFE6006B), // Riso fluorescent pink
-    Color(0xFFD9F200), // Acid volt
+    Color(0xFF2B5B84), // Steel blueprint
     Color(0xFF8C7CFF), // Dust lavender
     Color(0xFFE0E0DA), // Bone grey
 )
@@ -225,6 +246,30 @@ val Paper: Color get() = ThemeState.palette.paper
 val Orange: Color get() = ThemeState.palette.accent
 val Grey: Color get() = ThemeState.palette.grey
 val OnAccent: Color get() = ThemeState.palette.onAccent
+
+/** Surface for reading/index tabs (Museum, Games, Theme Studio, WeatherBand). */
+val SheetBg: Color
+    get() = when (ThemeState.active.resolvedPolarity()) {
+        ThemePolarity.BLACK -> Black
+        else -> Paper
+    }
+val SheetInk: Color
+    get() = when (ThemeState.active.resolvedPolarity()) {
+        ThemePolarity.BLACK -> Paper
+        else -> Black
+    }
+
+/** Surface for stage/hero screens (Home, Profile body). */
+val StageBg: Color
+    get() = when (ThemeState.active.resolvedPolarity()) {
+        ThemePolarity.PAPER -> Paper
+        else -> Black
+    }
+val StageInk: Color
+    get() = when (ThemeState.active.resolvedPolarity()) {
+        ThemePolarity.PAPER -> Black
+        else -> Paper
+    }
 
 private fun inter(w: Int) = Font(
     R.font.inter_tight,

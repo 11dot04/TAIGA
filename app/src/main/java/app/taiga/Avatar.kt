@@ -418,14 +418,24 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
 private const val SHEET_W = 360
 private const val SHEET_H = 450
 
-/** Small rounded button, same family as the back pill. */
+/** Inline action button matching its group in height (44dp) with crisp frosted hairline border. */
 @Composable
 fun Pill(label: String, fill: Color, ink: Color, modifier: Modifier = Modifier, onTap: () -> Unit) {
     val haptic = LocalHapticFeedback.current
+    val isAccent = fill == Orange
+    val bg = if (isAccent) Black.copy(alpha = 0.72f) else fill.copy(alpha = 0.88f)
+    val fg = if (isAccent) Paper else ink
+    val edge = if (isAccent) Orange.copy(alpha = 0.85f) else Black.copy(alpha = 0.18f)
     Box(
-        modifier.clip(RoundedCornerShape(50)).background(fill)
+        modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .border(1.dp, edge, RoundedCornerShape(50))
             .pointerInput(Unit) { detectTapGestures { haptic.performHapticFeedback(Hx.tick); onTap() } }
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
-    ) { BasicText(label, style = sans(800, 12.sp, ink, tracking = 1.sp)) }
+    ) {
+        BasicText(label, style = sans(800, 11.sp, fg, tracking = 1.1.sp), maxLines = 1, softWrap = false)
+    }
 }

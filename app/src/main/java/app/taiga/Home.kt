@@ -95,6 +95,14 @@ fun HomeScreen(
     onH2H: () -> Unit = {},
     onPlay: () -> Unit = {},
     wins: Map<String, Int> = emptyMap(),
+    who: String? = null,
+    verified: Boolean = false,
+    places: Map<String, Place> = emptyMap(),
+    walkie: Map<String, VoiceDrop> = emptyMap(),
+    nowPlaying: Map<String, NowPlaying> = emptyMap(),
+    statuses: Map<String, Pair<String, Long>> = emptyMap(),
+    onWalkie: () -> Unit = {},
+    onVinyl: () -> Unit = {},
 ) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -102,7 +110,7 @@ fun HomeScreen(
     val haptic = LocalHapticFeedback.current
     var selected by remember { mutableStateOf<String?>(null) }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Black)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(StageBg)) {
         val maxW = maxWidth
         val maxH = maxHeight
         val wPx = with(density) { maxW.toPx() }
@@ -171,7 +179,12 @@ fun HomeScreen(
         // 1. The scrolling content
         Column(Modifier.fillMaxSize().verticalScroll(scroll, flingBehavior = dockFling)) {
             Box(Modifier.fillMaxWidth().height(maxH)) {
-                Summits(wins, Modifier.fillMaxWidth().height(maxH).graphicsLayer { translationY = scroll.value * 0.4f; alpha = 1f - f() }, onProfile)
+                Summits(
+                    wins = wins,
+                    modifier = Modifier.fillMaxWidth().height(maxH).graphicsLayer { translationY = scroll.value * 0.4f; alpha = 1f - f() },
+                    places = places,
+                    onPick = onProfile,
+                )
                 Box(
                     Modifier
                         .offset { IntOffset(0, wm0.toInt()) }
@@ -193,17 +206,27 @@ fun HomeScreen(
                         .graphicsLayer { alpha = 1f - f() },
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    val foot = sans(700, 13.sp, Paper, tracking = (-0.2).sp, line = 18.sp)
+                    val foot = sans(700, 13.sp, StageInk, tracking = (-0.2).sp, line = 18.sp)
                     BasicText("THE ABSURDLY IRRELEVANT\nGENTLEMEN’S ASSN.", style = foot)
                     BasicText(
                         buildAnnotatedString {
                             append("SINCE 2017\n")
-                            withStyle(SpanStyle(color = Paper.copy(alpha = 0.5f))) { append("TAP ONE OF US") }
+                            withStyle(SpanStyle(color = StageInk.copy(alpha = 0.5f))) { append("TAP ONE OF US") }
                         },
                         style = foot.copy(textAlign = TextAlign.End),
                     )
                 }
             }
+            HomePulse(
+                who = who,
+                verified = verified,
+                places = places,
+                walkie = walkie,
+                nowPlaying = nowPlaying,
+                statuses = statuses,
+                onWalkie = onWalkie,
+                onVinyl = onVinyl,
+            )
             Highlights(seen, onStory)
             PlayBanner(Modifier.padding(horizontal = 18.dp, vertical = 20.dp), onPlay)
             DiceSection(onPitch)
@@ -220,7 +243,7 @@ fun HomeScreen(
         Box(
             Modifier.fillMaxWidth().height(with(density) { headerH.toDp() })
                 .graphicsLayer { alpha = q() }
-                .background(Black),
+                .background(StageBg),
         )
         if (docked) {
             Box(
@@ -243,7 +266,7 @@ fun HomeScreen(
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 scale(k, pivot = Offset.Zero) {
-                    translate(0f, -Sil.TOP) { drawPath(sil.wordmark, Paper) }
+                    translate(0f, -Sil.TOP) { drawPath(sil.wordmark, StageInk) }
                 }
             }
             Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - f() }) {
@@ -273,7 +296,7 @@ fun HomeScreen(
             "COMPANION\nAPP",
             Modifier.padding(start = 18.dp, top = with(density) { (topInset + 18.dp.toPx()).toDp() })
                 .graphicsLayer { alpha = 1f - smooth(0f, 0.45f, p()) },
-            style = sans(700, 15.sp, Paper, line = 16.sp),
+            style = sans(700, 15.sp, StageInk, line = 16.sp),
         )
 
         // 6. The arrows: a big scroll-down mark at rest, the small who-are-you mark once docked.
@@ -300,7 +323,7 @@ fun HomeScreen(
                         detectTapGestures { scope.launch { scroll.animateScrollTo(snapTo) } }
                     },
                 ),
-        ) { ArrowsMark(117.dp) }
+        ) { ArrowsMark(117.dp, StageInk) }
         if (docked) {
             Row(
                 Modifier.align(Alignment.TopEnd)
@@ -362,7 +385,7 @@ private fun NameLabel(
             val y1 = figTopY() - 3.dp.toPx()
             if (y1 > y0) {
                 drawLine(
-                    Paper, Offset(x, y0), Offset(x, y0 + (y1 - y0) * line.value),
+                    StageInk, Offset(x, y0), Offset(x, y0 + (y1 - y0) * line.value),
                     strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round,
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, 4.dp.toPx())),
                 )
@@ -401,9 +424,9 @@ private fun NameLabel(
                 Modifier.pointerInput(name) { detectTapGestures { onOpen() } },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicText(name, style = geo(300, 19.sp, Paper, tracking = 0.3.sp, line = 20.sp))
+                BasicText(name, style = geo(300, 19.sp, StageInk, tracking = 0.3.sp, line = 20.sp))
                 Spacer(Modifier.width(6.dp))
-                NorthEast(14.dp)
+                NorthEast(14.dp, StageInk)
             }
         }
     }
@@ -416,12 +439,12 @@ private fun AchLine(text: String) {
     val mult = parts.getOrNull(1)?.takeIf { it.endsWith("x") }
     val label = if (mult != null) parts[0] else text
     Row(verticalAlignment = Alignment.Top) {
-        BasicText(label, style = geo(300, 8.sp, Paper, tracking = 0.5.sp, line = 9.5.sp))
+        BasicText(label, style = geo(300, 8.sp, StageInk, tracking = 0.5.sp, line = 9.5.sp))
         if (mult != null) {
             Box(Modifier.layout { m, _ ->
                 val p = m.measure(Constraints())
                 layout(0, p.height) { p.place(2.dp.roundToPx(), -1.dp.roundToPx()) }
-            }) { BasicText(mult, style = geo(300, 6.sp, Paper, line = 8.sp)) }
+            }) { BasicText(mult, style = geo(300, 6.sp, StageInk, line = 8.sp)) }
         }
     }
 }
@@ -430,10 +453,10 @@ private fun AchLine(text: String) {
 private fun Highlights(seen: Set<String>, onStory: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 40.dp, bottom = 36.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText("HIGH", style = sans(300, 22.sp, Paper, tracking = (-0.4).sp))
-            BasicText("LIGHTS", style = sans(800, 22.sp, Paper, tracking = (-0.4).sp))
+            BasicText("HIGH", style = sans(300, 22.sp, StageInk, tracking = (-0.4).sp))
+            BasicText("LIGHTS", style = sans(800, 22.sp, StageInk, tracking = (-0.4).sp))
             Spacer(Modifier.width(12.dp))
-            CurvedArrow(34.dp)
+            CurvedArrow(34.dp, StageInk)
             Spacer(Modifier.weight(1f))
             RegCross(14.dp, Orange, active = true)
         }
@@ -443,7 +466,7 @@ private fun Highlights(seen: Set<String>, onStory: (String) -> Unit) {
                 Column(Modifier.width(108.dp).pointerInput(s.id) { detectTapGestures { onStory(s.id) } }) {
                     StoryRing(s, s.id in seen)
                     Spacer(Modifier.height(10.dp))
-                    BasicText(s.caption, style = sans(500, 12.sp, Paper.copy(alpha = 0.8f), line = 15.sp))
+                    BasicText(s.caption, style = sans(500, 12.sp, StageInk.copy(alpha = 0.8f), line = 15.sp))
                 }
             }
         }

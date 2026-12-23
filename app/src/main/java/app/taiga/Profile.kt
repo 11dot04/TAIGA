@@ -186,22 +186,22 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
             PenSection(name, p.pen)
             Spacer(Modifier.height(110.dp).navigationBarsPadding())
         }
-        BackPill(onBack, Modifier.align(Alignment.BottomStart))
+        BackPill(onBack, Modifier.align(Alignment.BottomStart), tag = "profile:$name")
         // On your own profile: Theme Studio + Look. On a friend's: try their theme live.
         Row(
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 18.dp),
+            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = FloatBottom),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (me != null && me == name) {
-                Pill("THEME", Black, Paper, Modifier.border(1.dp, Paper.copy(alpha = 0.45f), androidx.compose.foundation.shape.RoundedCornerShape(50))) { onThemes() }
-                Pill("YOUR LOOK", Paper, Black) { looking = true }
+                FloatPill("THEME", tag = "profile:$name") { onThemes() }
+                FloatPill("LOOK", accent = true, tag = "profile:$name") { looking = true }
             } else {
                 val previewing = ThemeState.preview?.first == name
-                Pill(
+                FloatPill(
                     if (previewing) "EXIT LOOK" else "WEAR ${personTheme.resolvedPreset().label}",
-                    if (previewing) personPalette.accent else Paper,
-                    if (previewing) personPalette.onAccent else Black,
+                    accent = previewing,
+                    tag = "profile:$name",
                 ) {
                     if (previewing) ThemeState.clearPreview()
                     else ThemeState.startPreview(name, personTheme)

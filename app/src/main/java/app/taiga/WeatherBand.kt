@@ -37,11 +37,17 @@ import kotlinx.coroutines.withContext
 
 @Composable
 private fun Press(text: String, filled: Boolean, onClick: () -> Unit) {
+    val bg = if (filled) SheetInk else SheetBg
+    val fg = if (filled) SheetBg else SheetInk
     Box(
-        Modifier.background(if (filled) Black else Acid).border(1.5.dp, Black)
+        Modifier
+            .height(44.dp)
+            .background(bg)
+            .border(1.dp, SheetInk)
             .pointerInput(text, onClick) { detectTapGestures { onClick() } }
-            .padding(horizontal = 16.dp, vertical = 11.dp),
-    ) { BasicText(text, style = sans(800, 12.sp, if (filled) Acid else Black, tracking = 0.8.sp)) }
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { BasicText(text, style = sans(800, 11.sp, fg, tracking = 0.9.sp)) }
 }
 
 /**
@@ -84,23 +90,23 @@ fun WeatherBand(who: String?, verified: Boolean, onWho: () -> Unit, onPlan: () -
         }
     }
 
-    Column(Modifier.fillMaxWidth().background(Acid).padding(horizontal = 18.dp, vertical = 30.dp)) {
-        BasicText("OUTSIDE, RIGHT NOW", style = sans(800, 11.sp, Black, tracking = 1.4.sp))
+    Column(Modifier.fillMaxWidth().background(SheetBg).padding(horizontal = 18.dp, vertical = 28.dp)) {
+        BasicText("OUTSIDE, RIGHT NOW", style = geo(700, 10.sp, Orange, tracking = 1.4.sp))
         Spacer(Modifier.height(10.dp))
         BasicText(
             if (verified) weatherLine(skies) else "Claim your name to see who is freezing.",
-            style = sans(800, 30.sp, Black, tracking = (-1).sp, line = 33.sp),
+            style = sans(800, 28.sp, SheetInk, tracking = (-1).sp, line = 31.sp),
         )
         Spacer(Modifier.height(18.dp))
         ORDER.forEach { n ->
             val p = places[n]
             val s = skies[n]
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Black.copy(alpha = 0.3f)))
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(SheetInk.copy(alpha = 0.25f)))
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                BasicText(n, Modifier.width(52.dp), style = sans(800, 11.sp, Black, tracking = 0.6.sp))
-                BasicText(p?.town ?: "no town yet", Modifier.weight(1f), style = sans(500, 14.sp, Black))
-                if (s != null) BasicText(s.word, Modifier.padding(end = 12.dp), style = sans(700, 10.sp, Black, tracking = 0.8.sp))
-                BasicText(s?.let { "${it.temp}°" } ?: "–", style = sans(300, 30.sp, Black, tracking = (-1).sp))
+                BasicText(n, Modifier.width(52.dp), style = sans(800, 11.sp, SheetInk, tracking = 0.6.sp))
+                BasicText(p?.town ?: "no town yet", Modifier.weight(1f), style = sans(500, 14.sp, SheetInk))
+                if (s != null) BasicText(s.word, Modifier.padding(end = 12.dp), style = sans(700, 10.sp, SheetInk.copy(alpha = 0.72f), tracking = 0.8.sp))
+                BasicText(s?.let { "${it.temp}°" } ?: "–", style = sansNum(300, 30.sp, SheetInk, tracking = (-1).sp))
             }
         }
         if (!verified) {
@@ -114,25 +120,25 @@ fun WeatherBand(who: String?, verified: Boolean, onWho: () -> Unit, onPlan: () -
                         value = town,
                         onValueChange = { if (it.length <= 40) town = it },
                         singleLine = true,
-                        textStyle = sans(500, 18.sp, Black),
-                        cursorBrush = SolidColor(Black),
+                        textStyle = sans(500, 18.sp, SheetInk),
+                        cursorBrush = SolidColor(Orange),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { setTown() }),
                         modifier = Modifier.weight(1f),
                         decorationBox = { inner ->
                             Column {
                                 Box(Modifier.padding(vertical = 8.dp)) {
-                                    if (town.isEmpty()) BasicText("Your town", style = sans(500, 18.sp, Black.copy(alpha = 0.45f)))
+                                    if (town.isEmpty()) BasicText("Your town", style = sans(500, 18.sp, SheetInk.copy(alpha = 0.45f)))
                                     inner()
                                 }
-                                Spacer(Modifier.fillMaxWidth().height(2.dp).background(Black))
+                                Spacer(Modifier.fillMaxWidth().height(2.dp).background(SheetInk))
                             }
                         },
                     )
                     Spacer(Modifier.width(12.dp))
                     Press("SET", true) { setTown() }
                 }
-                if (note.isNotEmpty()) BasicText(note, Modifier.padding(top = 8.dp), style = sans(500, 12.sp, Black))
+                if (note.isNotEmpty()) BasicText(note, Modifier.padding(top = 8.dp), style = sans(500, 12.sp, SheetInk))
             }
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -145,12 +151,12 @@ fun WeatherBand(who: String?, verified: Boolean, onWho: () -> Unit, onPlan: () -
                 if (mine != null) BasicText(
                     if (editing) "KEEP TOWN" else "CHANGE TOWN",
                     Modifier.pointerInput(Unit) { detectTapGestures { editing = !editing } }.padding(8.dp),
-                    style = sans(700, 10.sp, Black.copy(alpha = 0.65f), tracking = 0.8.sp),
+                    style = sans(700, 10.sp, SheetInk.copy(alpha = 0.65f), tracking = 0.8.sp),
                 )
             }
             if (piled.isNotEmpty()) BasicText(
                 "In on it: " + piled.joinToString(", "),
-                Modifier.padding(top = 10.dp), style = sans(500, 13.sp, Black),
+                Modifier.padding(top = 10.dp), style = sans(500, 13.sp, SheetInk),
             )
             if (piled.size >= 2) {
                 Spacer(Modifier.height(12.dp))

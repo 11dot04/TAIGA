@@ -142,8 +142,8 @@ fun MatchLogScreen(
             }
             Spacer(Modifier.height(130.dp))
         }
-        BackPill(onBack, Modifier.align(Alignment.BottomStart))
-        LogPill(onLog, Modifier.align(Alignment.BottomEnd))
+        BackPill(onBack, Modifier.align(Alignment.BottomStart), tag = "matchlog")
+        LogPill(onLog, Modifier.align(Alignment.BottomEnd), tag = "matchlog")
     }
 }
 

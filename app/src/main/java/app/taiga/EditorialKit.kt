@@ -109,12 +109,29 @@ fun DotMatrixField(
             val cx = size.width * crossAt.x
             val cy = size.height * crossAt.y
             val arm = step * 0.9f
-            val stroke = (arm * 0.34f).coerceAtLeast(2.dp.toPx())
-            drawLine(crossColor, Offset(cx - arm, cy), Offset(cx + arm, cy), stroke, StrokeCap.Butt)
-            drawLine(crossColor, Offset(cx, cy - arm), Offset(cx, cy + arm), stroke, StrokeCap.Butt)
+            val half = ((arm * 0.34f).coerceAtLeast(2.dp.toPx())) / 2f
+            drawPath(crossPath(cx, cy, arm, half), crossColor)
         }
     }
 }
+
+/** Single 12-vertex filled `+` polygon so translucent fills never double-blend at the centre. */
+private fun crossPath(cx: Float, cy: Float, arm: Float, half: Float): androidx.compose.ui.graphics.Path =
+    androidx.compose.ui.graphics.Path().apply {
+        moveTo(cx - half, cy - arm)
+        lineTo(cx + half, cy - arm)
+        lineTo(cx + half, cy - half)
+        lineTo(cx + arm, cy - half)
+        lineTo(cx + arm, cy + half)
+        lineTo(cx + half, cy + half)
+        lineTo(cx + half, cy + arm)
+        lineTo(cx - half, cy + arm)
+        lineTo(cx - half, cy + half)
+        lineTo(cx - arm, cy + half)
+        lineTo(cx - arm, cy - half)
+        lineTo(cx - half, cy - half)
+        close()
+    }
 
 /**
  * Crisp Swiss `+` registration mark that steps in discrete 90° mechanical ticks while [active]
@@ -157,11 +174,9 @@ fun RegCross(
                 } else Modifier,
             ),
     ) {
-        val w = this.size.width
-        val h = this.size.height
-        val s = (w * strokeRatio).coerceAtLeast(1.5.dp.toPx())
-        drawLine(color, Offset(0f, h / 2f), Offset(w, h / 2f), s, StrokeCap.Butt)
-        drawLine(color, Offset(w / 2f, 0f), Offset(w / 2f, h), s, StrokeCap.Butt)
+        val arm = this.size.minDimension / 2f
+        val half = ((this.size.minDimension * strokeRatio).coerceAtLeast(1.5.dp.toPx())) / 2f
+        drawPath(crossPath(this.size.width / 2f, this.size.height / 2f, arm, half), color)
     }
 }
 

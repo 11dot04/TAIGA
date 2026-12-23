@@ -138,17 +138,22 @@ class CloudRepo(private val who: String) : PlanRepo {
     override fun setFree(days: Set<String>) = Cloud.setFree(who, days)
 }
 
-/** Big stacked headline. Set with [TightStack] so the line pitch is exactly 0.8 em. */
+/** Big stacked headline with a uniform Swiss display scale across tabs and safe right-edge clearance. */
 @Composable
 fun Poster(lines: List<String>, ink: Color, indent: Set<Int> = setOf(1)) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 26.dp)) {
         val mw = maxWidth.value
-        val longest = lines.maxOf { it.length }
-        val fs = ((mw - 8f) / (longest * 0.65f)).sp
+        val indentDp = mw * 0.10f
+        // Uniform ceiling so WHERE TO— NEXT, WHO KEEPS— WINNING, and THE MUSEUM match in size.
+        val maxFit = lines.withIndex().minOf { (i, line) ->
+            val avail = mw - if (i in indent) indentDp else 0f
+            avail / (line.length.coerceAtLeast(1) * 0.62f)
+        }
+        val fs = minOf(68f, maxFit).sp
         TightStack(
             lines, fs, ink,
-            weights = listOf(800), tracking = -0.05f, pitch = 0.8f,
-            indent = indent.associateWith { (mw * 0.12f).dp },
+            weights = listOf(800), tracking = -0.05f, pitch = 0.82f,
+            indent = indent.associateWith { indentDp.dp },
             descenders = false, ascent = 0f,
         )
     }
@@ -209,33 +214,34 @@ fun PlansScreen(
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Black).imePadding().verticalScroll(scroll)) {
         // Poster
+        val hInk = OnAccent
         Column(Modifier.fillMaxWidth().background(Orange).statusBarsPadding()) {
-            Poster(listOf("WHERE", "TO—", "NEXT"), Black)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 26.dp), verticalAlignment = Alignment.Bottom) {
-                BasicText("FREE DAYS, PITCHES, AND THE PLACES YOU’VE ALREADY BEEN.", Modifier.weight(1f), style = sans(700, 15.sp, Black, tracking = (-0.3).sp, line = 19.sp))
-                BasicText("TGA", style = sans(800, 15.sp, Black, tracking = (-0.3).sp))
+            Poster(listOf("WHERE", "TO—", "NEXT"), hInk)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 22.dp), verticalAlignment = Alignment.Bottom) {
+                BasicText("FREE DAYS, PITCHES, AND THE PLACES YOU’VE ALREADY BEEN.", Modifier.weight(1f), style = sans(700, 14.sp, hInk, tracking = (-0.2).sp, line = 18.sp))
+                BasicText("TGA", style = sans(800, 14.sp, hInk, tracking = (-0.2).sp))
             }
             // The next hangout, as a sheet of its own; tapping it opens the tickets
             val next = plans.filter { it.d.isNotEmpty() && it.d >= today() }.minByOrNull { it.d } ?: plans.firstOrNull()
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 26.dp)
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp)
                     .pointerInput(Unit) { detectTapGestures { Fresh.mark(ctx, "tickets"); onTickets() } },
             ) {
-                Spacer(Modifier.fillMaxWidth().height(2.dp).background(Black))
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(hInk.copy(alpha = 0.45f)))
                 Spacer(Modifier.height(12.dp))
-                BasicText(if (next == null) "NOTHING BOOKED" else "NEXT UP", style = sans(800, 11.sp, Black, tracking = 1.4.sp))
+                BasicText(if (next == null) "NOTHING BOOKED" else "NEXT UP", style = geo(700, 10.sp, hInk, tracking = 1.4.sp))
                 if (next != null) {
-                    BasicText(next.t, Modifier.padding(top = 6.dp), style = sans(800, 44.sp, Black, tracking = (-1.8).sp, line = 44.sp))
+                    BasicText(next.t, Modifier.padding(top = 6.dp), style = sans(800, 40.sp, hInk, tracking = (-1.6).sp, line = 40.sp))
                     val d = runCatching { LocalDate.parse(next.d) }.getOrNull()
                     val ins = next.votes.count { it.value == "in" }
                     BasicText(
                         (if (d == null) "Date to be agreed" else "${d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.UK)} ${d.dayOfMonth} ${d.month.getDisplayName(TextStyle.FULL, Locale.UK)}") + ", $ins of 4 in",
-                        Modifier.padding(top = 8.dp), style = sans(600, 15.sp, Black),
+                        Modifier.padding(top = 8.dp), style = sans(600, 15.sp, hInk),
                     )
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ArrowLabel("TICKETS", Dir.NE, sans(800, 11.sp, Black, tracking = 1.2.sp), Black, 22.dp)
+                    ArrowLabel("TICKETS", Dir.NE, geo(700, 10.sp, hInk, tracking = 1.2.sp), hInk, 20.dp)
                     Spacer(Modifier.width(10.dp))
                     NewTag("tickets", onOrange = true)
                 }

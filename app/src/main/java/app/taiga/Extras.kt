@@ -20,9 +20,16 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlin.math.*
 
-/** A vintage survey sheet of invented ground: index lines, heights and a faint grid. */
+/** A vintage survey sheet of invented ground: index lines, inline rotated heights, and a faint grid. */
 @Composable
-fun Contours(seed: Int, modifier: Modifier = Modifier, peaks: List<Pair<Offset, Float>> = emptyList(), strength: Float = 1f) {
+fun Contours(
+    seed: Int,
+    modifier: Modifier = Modifier,
+    peaks: List<Pair<Offset, Float>> = emptyList(),
+    strength: Float = 1f,
+    accent: Color = Orange,
+    bg: Color = Black,
+) {
     Spacer(modifier.drawWithCache {
         val dp = density
         val cell = 4f * dp
@@ -48,7 +55,8 @@ fun Contours(seed: Int, modifier: Modifier = Modifier, peaks: List<Pair<Offset, 
         val step = 0.065f
         val thin = Path()
         val heavy = Path()
-        val labels = HashMap<Int, Offset>()
+        // k -> (midpoint, tangent degrees keeping text upright)
+        val labels = HashMap<Int, Pair<Offset, Float>>()
         val cx = FloatArray(4)
         val cy = FloatArray(4)
         for (y in 0 until ny - 1) for (x in 0 until nx - 1) {
@@ -63,24 +71,46 @@ fun Contours(seed: Int, modifier: Modifier = Modifier, peaks: List<Pair<Offset, 
                 val major = k.mod(5) == 0
                 val path = if (major) heavy else thin
                 for (i in 0 until n - 1 step 2) { path.moveTo(cx[i] * cell, cy[i] * cell); path.lineTo(cx[i + 1] * cell, cy[i + 1] * cell) }
-                // one height written on each heavy line, at a different depth down the sheet for each
-                if (major && n > 1 && k !in labels && y > ny * (0.12f + 0.13f * (k / 5).mod(5)) && x > nx / 8 && x < nx * 7 / 8) labels[k] = Offset(cx[0] * cell, cy[0] * cell)
+                // Place one inline rotated elevation number per major contour, using local gradient tangent.
+                if (major && n > 1 && k !in labels && y > ny * (0.14f + 0.11f * (k / 5).mod(5)) && x > nx / 7 && x < nx * 6 / 7) {
+                    val mx = (cx[0] + cx[1]) * 0.5f * cell
+                    val my = (cy[0] + cy[1]) * 0.5f * cell
+                    val gx = if (x in 1 until nx - 1) z[y][x + 1] - z[y][x - 1] else b - a
+                    val gy = if (y in 1 until ny - 1) z[y + 1][x] - z[y - 1][x] else d - a
+                    var deg = Math.toDegrees(atan2(gx.toDouble(), -gy.toDouble())).toFloat()
+                    if (deg > 90f) deg -= 180f
+                    if (deg < -90f) deg += 180f
+                    labels[k] = Offset(mx, my) to deg
+                }
             }
         }
-        val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.argb((190 * strength).toInt(), 255, 61, 0); textSize = 9f * dp; textAlign = android.graphics.Paint.Align.CENTER
-            typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.ITALIC)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = accent.copy(alpha = (0.92f * strength).coerceIn(0f, 1f)).toArgb()
+            textSize = 9.5f * dp
+            textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.08f
         }
+        val bgArgb = bg.toArgb()
+        val maskPaint = android.graphics.Paint().apply { color = bgArgb }
         onDrawBehind {
             var g = 98f * dp
-            while (g < size.width) { drawLine(Orange, Offset(g, 0f), Offset(g, size.height), 1f, alpha = 0.08f * strength); g += 98f * dp }
+            while (g < size.width) { drawLine(accent, Offset(g, 0f), Offset(g, size.height), 1f, alpha = 0.07f * strength); g += 98f * dp }
             g = 120f * dp
-            while (g < size.height) { drawLine(Orange, Offset(0f, g), Offset(size.width, g), 1f, alpha = 0.08f * strength); g += 120f * dp }
-            drawPath(thin, Orange.copy(alpha = 0.22f * strength), style = androidx.compose.ui.graphics.drawscope.Stroke(0.7f * dp, cap = StrokeCap.Round))
-            drawPath(heavy, Orange.copy(alpha = 0.5f * strength), style = androidx.compose.ui.graphics.drawscope.Stroke(1.4f * dp, cap = StrokeCap.Round))
-            labels.forEach { (k, at) ->
-                drawRect(Black, Offset(at.x - 10f * dp, at.y - 5f * dp), androidx.compose.ui.geometry.Size(20f * dp, 10f * dp))
-                drawContext.canvas.nativeCanvas.drawText("${300 + k * 20}", at.x, at.y + 3f * dp, ink)
+            while (g < size.height) { drawLine(accent, Offset(0f, g), Offset(size.width, g), 1f, alpha = 0.07f * strength); g += 120f * dp }
+            drawPath(thin, accent.copy(alpha = 0.22f * strength), style = androidx.compose.ui.graphics.drawscope.Stroke(0.75f * dp, cap = StrokeCap.Round))
+            drawPath(heavy, accent.copy(alpha = 0.52f * strength), style = androidx.compose.ui.graphics.drawscope.Stroke(1.35f * dp, cap = StrokeCap.Round))
+            val nc = drawContext.canvas.nativeCanvas
+            labels.forEach { (k, pair) ->
+                val (at, deg) = pair
+                val text = "${300 + k * 20}"
+                val hw = paint.measureText(text) * 0.5f + 3f * dp
+                nc.save()
+                nc.translate(at.x, at.y)
+                nc.rotate(deg)
+                nc.drawRect(-hw, -5.5f * dp, hw, 5.5f * dp, maskPaint)
+                nc.drawText(text, 0f, 3.2f * dp, paint)
+                nc.restore()
             }
         }
     })

@@ -294,6 +294,7 @@ object Cloud {
         accent = (d["accent"] as? Number)?.toInt(),
         polarity = d["polarity"] as? String ?: ThemePolarity.SPLIT.id,
         texture = d["texture"] as? String ?: TextureLevel.PRINT.id,
+        homeBg = d["homeBg"] as? String ?: HomeBg.CONTOURS.id,
         gridMarks = d["gridMarks"] as? Boolean ?: true,
         reducedMotion = d["reducedMotion"] as? Boolean ?: false,
         at = (d["at"] as? Number)?.toLong() ?: 0L,
@@ -311,6 +312,7 @@ object Cloud {
             "preset" to choice.preset,
             "polarity" to choice.polarity,
             "texture" to choice.texture,
+            "homeBg" to choice.homeBg,
             "gridMarks" to choice.gridMarks,
             "reducedMotion" to choice.reducedMotion,
             "at" to System.currentTimeMillis(),
@@ -318,6 +320,26 @@ object Cloud {
         if (choice.accent != null) doc["accent"] = choice.accent
         db.collection("themes").document(name).set(doc)
             .addOnCompleteListener { onDone(if (it.isSuccessful) null else (it.exception?.message ?: "unknown")) }
+    }
+
+    // ---- status: a short one-line mode per friend shown in the Home Pulse strip ----
+
+    fun listenStatuses(onChange: (Map<String, Pair<String, Long>>) -> Unit): () -> Unit {
+        val r = db.collection("status").addSnapshotListener { s, _ ->
+            if (s != null) onChange(
+                s.documents.mapNotNull { d ->
+                    val text = d.getString("text") ?: return@mapNotNull null
+                    d.id to (text to ((d.get("at") as? Number)?.toLong() ?: 0L))
+                }.toMap(),
+            )
+        }
+        return { r.remove() }
+    }
+
+    fun setStatus(name: String, text: String, onDone: (Boolean) -> Unit = {}) {
+        db.collection("status").document(name)
+            .set(mapOf("text" to text.trim().take(60), "at" to System.currentTimeMillis()))
+            .addOnCompleteListener { onDone(it.isSuccessful) }
     }
 
     /** Where each of us has a finger on the Pour, as a fraction of the screen. */

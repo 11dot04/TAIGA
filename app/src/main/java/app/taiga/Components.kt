@@ -35,6 +35,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.graphics.Brush
@@ -68,48 +69,71 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** Shared height and bottom clearance for all floating chrome buttons (matches FloatingIndex). */
+val FloatHeight = 56.dp
+val FloatBottom = 16.dp
+
 /**
- * Back: a rounded paper pill with the arrow drawn so it
- * sits on the label's centre line. It flips to orange while pressed.
+ * Back: a 56dp frosted circular button with real backdrop blur.
+ * Registers a placeholder inside the blurred tree so BackHost draws it cleanly above the haze source.
  */
 @Composable
-fun BackPill(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    // A blur cannot sample the layer it sits in, so here we only hold the place and BackHost draws the
-    // button above. Inside a dialog (another window) it draws itself, without the blur.
+fun BackPill(onBack: () -> Unit, modifier: Modifier = Modifier, tag: String = "") {
     val hosted = LocalView.current === BackSlots.root
-    val slot = remember { BackSlot() }
+    val slot = remember { BackSlot(tag) }
     slot.back = onBack
     DisposableEffect(hosted) {
         if (hosted) BackSlots.stack.add(slot)
         onDispose { BackSlots.stack.remove(slot) }
     }
     var spot by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    // pages scale in, which moves us without a new layout, so keep looking for a moment
     LaunchedEffect(spot) {
         repeat(90) { withFrameNanos { }; spot?.takeIf { it.isAttached }?.let { slot.at = it.positionInRoot() } }
     }
-    Box(modifier.navigationBarsPadding().padding(start = 18.dp, bottom = 16.dp)) {
-        if (hosted) Spacer(Modifier.size(56.dp).onGloballyPositioned { spot = it; slot.at = it.positionInRoot() })
+    Box(modifier.navigationBarsPadding().padding(start = 18.dp, bottom = FloatBottom)) {
+        if (hosted) Spacer(Modifier.size(FloatHeight).onGloballyPositioned { spot = it; slot.at = it.positionInRoot() })
         else BackButton(onBack, null)
     }
 }
 
-class BackSlot {
+class BackSlot(val tag: String = "") {
     var at by mutableStateOf<Offset?>(null)
     var back: () -> Unit = {}
+}
+
+class FloatSlot(val tag: String) {
+    var at by mutableStateOf<Offset?>(null)
+    var label by mutableStateOf("")
+    var accent by mutableStateOf(false)
+    var onTap: () -> Unit = {}
 }
 
 object BackSlots {
     var root: View? = null
     val stack = mutableStateListOf<BackSlot>()
+    val extras = mutableStateListOf<FloatSlot>()
 }
 
-/** Draws the Back button of whichever page is on top. */
+/** Draws the Back button and any matching frosted floating pills of the topmost page. */
 @Composable
 fun BackHost(haze: HazeState) {
     val slot = BackSlots.stack.lastOrNull() ?: return
-    val at = slot.at ?: return
-    BackButton({ slot.back() }, haze, Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) })
+    val at = slot.at
+    if (at != null) {
+        BackButton({ slot.back() }, haze, Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) })
+    }
+    if (slot.tag.isNotEmpty()) {
+        BackSlots.extras.filter { it.tag == slot.tag }.forEach { ex ->
+            val pos = ex.at ?: return@forEach
+            FrostedPillBody(
+                label = ex.label,
+                accent = ex.accent,
+                haze = haze,
+                onTap = { ex.onTap() },
+                modifier = Modifier.offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) },
+            )
+        }
+    }
 }
 
 @Composable
@@ -117,14 +141,14 @@ private fun BackButton(onBack: () -> Unit, haze: HazeState?, modifier: Modifier 
     val haptic = LocalHapticFeedback.current
     val back by rememberUpdatedState(onBack)
     var down by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (down) 0.9f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "back")
+    val sc by animateFloatAsState(if (down) 0.92f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "back")
     val style = remember { HazeBlurStyle { blurRadius(22.dp) } }
     Box(
-        modifier.size(56.dp)
+        modifier.size(FloatHeight)
             .graphicsLayer { scaleX = sc; scaleY = sc; shape = RoundedCornerShape(50); clip = true }
             .then(if (haze != null) Modifier.hazeBlur(input = HazeInput.Backdrop(haze), style = style) else Modifier)
-            .background(if (down) Orange else Black.copy(alpha = if (haze != null) 0.38f else 0.7f))
-            .border(1.dp, Paper.copy(alpha = 0.3f), RoundedCornerShape(50))
+            .background(if (down) Orange else Black.copy(alpha = if (haze != null) 0.44f else 0.72f))
+            .border(1.dp, Paper.copy(alpha = 0.34f), RoundedCornerShape(50))
             .pointerInput(Unit) {
                 detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) {
                     haptic.performHapticFeedback(Hx.tick)
@@ -132,46 +156,116 @@ private fun BackButton(onBack: () -> Unit, haze: HazeState?, modifier: Modifier 
                 }
             },
         contentAlignment = Alignment.Center,
-    ) { Arrow(Dir.W, 26.dp, Paper) }
+    ) { Arrow(Dir.W, 24.dp, if (down) OnAccent else Paper) }
 }
 
 /**
- * Log: the same pill as BACK (same height, padding and type), in orange, on the opposite corner.
- * It turns paper while pressed.
+ * Floating frosted pill matching BackPill's exact 56dp height and bottom clearance.
+ * Uses real Haze backdrop blur when [tag] matches the topmost [BackPill]'s tag.
  */
 @Composable
-fun LogPill(onLog: () -> Unit, modifier: Modifier = Modifier) {
-    val haptic = LocalHapticFeedback.current
-    var down by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (down) 0.95f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "log")
-    Box(modifier.navigationBarsPadding().padding(end = 18.dp, bottom = 18.dp)) {
-        Row(
-            Modifier
-                .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = TransformOrigin(1f, 0.5f) }
-                .clip(RoundedCornerShape(50))
-                .background(if (down) Paper else Orange)
-                .pointerInput(Unit) {
-                    detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) {
-                        haptic.performHapticFeedback(Hx.tick)
-                        onLog()
-                    }
-                }
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+fun FloatPill(
+    label: String,
+    accent: Boolean = false,
+    tag: String = "",
+    modifier: Modifier = Modifier,
+    onTap: () -> Unit,
+) {
+    val hosted = LocalView.current === BackSlots.root && tag.isNotEmpty()
+    val slot = remember(tag) { FloatSlot(tag) }
+    slot.label = label
+    slot.accent = accent
+    slot.onTap = onTap
+    DisposableEffect(hosted, tag) {
+        if (hosted) BackSlots.extras.add(slot)
+        onDispose { BackSlots.extras.remove(slot) }
+    }
+    var spot by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    LaunchedEffect(spot, label) {
+        repeat(90) { withFrameNanos { }; spot?.takeIf { it.isAttached }?.let { slot.at = it.positionInRoot() } }
+    }
+    if (hosted) {
+        // Measure the exact pill box invisibly so BackHost places the blurred pill identically.
+        Box(
+            modifier.height(FloatHeight).onGloballyPositioned { spot = it; slot.at = it.positionInRoot() }
+                .padding(horizontal = 20.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            // BACK's arrow is 26dp tall: this box keeps the two pills exactly level and equal in height
-            Box(Modifier.height(26.dp), contentAlignment = Alignment.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (accent) Spacer(Modifier.size(7.dp))
                 BasicText(
-                    "+ LOG",
-                    style = sans(800, 12.sp, Black, tracking = 1.6.sp).copy(
-                        lineHeight = 12.sp,
-                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
-                    ),
+                    label,
+                    style = sans(800, 12.sp, Color.Transparent, tracking = 1.2.sp),
                     maxLines = 1,
                     softWrap = false,
                 )
             }
         }
+    } else {
+        FrostedPillBody(label, accent, haze = null, onTap = onTap, modifier = modifier)
+    }
+}
+
+@Composable
+private fun FrostedPillBody(
+    label: String,
+    accent: Boolean,
+    haze: HazeState?,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticFeedback.current
+    val tap by rememberUpdatedState(onTap)
+    var down by remember { mutableStateOf(false) }
+    val sc by animateFloatAsState(if (down) 0.95f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "pill")
+    val style = remember { HazeBlurStyle { blurRadius(22.dp) } }
+    val fill = when {
+        down -> Orange
+        haze != null -> Black.copy(alpha = 0.48f)
+        else -> Black.copy(alpha = 0.76f)
+    }
+    val edge = if (accent && !down) Orange.copy(alpha = 0.85f) else Paper.copy(alpha = 0.34f)
+    val ink = if (down) OnAccent else Paper
+    Row(
+        modifier
+            .height(FloatHeight)
+            .graphicsLayer { scaleX = sc; scaleY = sc; shape = RoundedCornerShape(50); clip = true }
+            .then(if (haze != null) Modifier.hazeBlur(input = HazeInput.Backdrop(haze), style = style) else Modifier)
+            .background(fill)
+            .border(1.dp, edge, RoundedCornerShape(50))
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) {
+                    haptic.performHapticFeedback(Hx.tick)
+                    tap()
+                }
+            }
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (accent) {
+            Box(Modifier.size(7.dp).background(if (down) OnAccent else Orange))
+        }
+        BasicText(
+            label,
+            style = sans(800, 12.sp, ink, tracking = 1.2.sp).copy(
+                lineHeight = 12.sp,
+                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+            ),
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+/**
+ * Log: matches BackPill's exact 56dp height and frosted glass treatment with an accent marker,
+ * so it stays legible even when an accent-coloured section scrolls behind it.
+ */
+@Composable
+fun LogPill(onLog: () -> Unit, modifier: Modifier = Modifier, tag: String = "") {
+    Box(modifier.navigationBarsPadding().padding(end = 18.dp, bottom = FloatBottom)) {
+        FloatPill("+ LOG", accent = true, tag = tag, onTap = onLog)
     }
 }
 

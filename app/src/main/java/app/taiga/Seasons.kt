@@ -134,16 +134,16 @@ fun SidewaysText(text: String, style: TextStyle, modifier: Modifier = Modifier) 
     )
 }
 
-/** The way into the past seasons from a game's page: one yellow band. */
+/** The way into the past seasons from a game's page: one paper band. */
 @Composable
 fun PastSeasonsEntry(past: List<GameSeason>, onOpen: () -> Unit) {
     if (past.isEmpty()) return
     Box(
-        Modifier.fillMaxWidth().background(Acid).pointerInput(past.size) { detectTapGestures { onOpen() } }
+        Modifier.fillMaxWidth().background(Paper).pointerInput(past.size) { detectTapGestures { onOpen() } }
             .padding(horizontal = 18.dp, vertical = 30.dp),
     ) {
         Column {
-            BasicText("${past.size} FINISHED", style = sans(800, 11.sp, Black, tracking = 1.4.sp))
+            BasicText("${past.size} FINISHED", style = geo(700, 10.sp, Orange, tracking = 1.4.sp))
             BasicText("Past\nseasons", style = sans(800, 54.sp, Black, tracking = (-2.4).sp, line = 50.sp))
         }
         Box(Modifier.align(Alignment.BottomEnd)) { Arrow(Dir.E, 34.dp, Black) }
