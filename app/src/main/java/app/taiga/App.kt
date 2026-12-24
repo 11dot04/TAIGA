@@ -316,7 +316,7 @@ fun App(sil: Sil, art: Art) {
                         onPool3D = { pool3dOpen = true },
                         onSignalRoom = { signalRoomOpen = true },
                     )
-                    2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null }, onSketch = { sketch = true }, onTickets = { tickets = true })
+                    2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null }, onSketch = { sketch = true }, onTickets = { tickets = true }, matches = matches)
                     3 -> MuseumScreen(
                         active = room == null && game == null && !forReal && !about && !playlist && !chain && !h2h && !pour && !walkie && !vinyl && !themesOpen,
                         onOpen = { k ->
