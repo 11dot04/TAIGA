@@ -93,6 +93,92 @@ private fun pflTally(a: String, b: String): Tally {
     return Tally(wa, wb, d)
 }
 
+private fun pairResult(scoreA: Int, scoreB: Int): Float = when {
+    scoreA > scoreB -> 1f
+    scoreA < scoreB -> 0f
+    else -> 0.5f
+}
+
+private fun pairResultFromOrder(order: List<String>, a: String, b: String): Float? {
+    val ia = order.indexOf(a)
+    val ib = order.indexOf(b)
+    if (ia < 0 || ib < 0) return null
+    return when {
+        ia < ib -> 1f
+        ia > ib -> 0f
+        else -> 0.5f
+    }
+}
+
+private fun pairResultFromMatch(match: LoggedMatch, a: String, b: String): Float? {
+    val scoreA = match.scores[a]
+    val scoreB = match.scores[b]
+    if (scoreA != null && scoreB != null) return pairResult(scoreA, scoreB)
+
+    pairResultFromOrder(match.order, a, b)?.let { return it }
+    val winners = match.winner.split('&', ',').map { it.trim() }.filter { it in ORDER }.toSet()
+    return when {
+        a in winners && b in winners -> 0.5f
+        a in winners -> 1f
+        b in winners -> 0f
+        else -> null
+    }
+}
+
+/**
+ * Outcomes are deliberately built from TAIGA's existing records. Ludo matchdays and Pool sessions
+ * already have an archive order; Pen-fighting S6 preserves tournament order. Newer direct logged
+ * results are appended by timestamp. Legacy sources do not share complete calendar timestamps, so
+ * the chart labels encounter order rather than inventing a cross-game date.
+ */
+private fun rivalryEvents(
+    a: String,
+    b: String,
+    ludo: Ludo,
+    pool: List<Sess>,
+    matches: List<LoggedMatch>,
+): List<RivalryEvent> {
+    val events = mutableListOf<RivalryEvent>()
+
+    ludo.md.forEachIndexed { index, day ->
+        pairResultFromOrder(day.order, a, b)?.let { score ->
+            events += RivalryEvent("${day.whenS.substringBefore(',')} · L${index + 1}", "Ludo", score)
+        }
+    }
+
+    val ia = ORDER.indexOf(a)
+    val ib = ORDER.indexOf(b)
+    if (ia >= 0 && ib >= 0) {
+        pool.forEachIndexed { index, session ->
+            val scoreA = session.v.getOrNull(ia)
+            val scoreB = session.v.getOrNull(ib)
+            if (scoreA != null && scoreB != null) {
+                events += RivalryEvent("${session.d.takeLast(5)} · P${index + 1}", "Pool", pairResult(scoreA, scoreB))
+            }
+        }
+    }
+
+    S6.forEachIndexed { index, match ->
+        if ((match.x == a && match.y == b) || (match.x == b && match.y == a)) {
+            val scoreA = if (match.x == a) match.sx else match.sy
+            val scoreB = if (match.x == a) match.sy else match.sx
+            events += RivalryEvent("S6 · ${index + 1}", "Pen-fighting", pairResult(scoreA, scoreB))
+        }
+    }
+
+    matches.asSequence()
+        .filter { it.game !in setOf("ludo", "pool", "pfl") && it.source != "record" }
+        .sortedBy { it.at }
+        .forEach { match ->
+            pairResultFromMatch(match, a, b)?.let { score ->
+                val game = GAME_META[match.game]?.name ?: match.game.uppercase()
+                events += RivalryEvent("${match.date.takeLast(5)} · ${game.take(8)}", game, score)
+            }
+        }
+
+    return events
+}
+
 @Composable
 fun HeadToHeadScreen(matches: List<LoggedMatch> = emptyList(), onBack: () -> Unit) {
     BackHandler(onBack = onBack)
@@ -151,6 +237,8 @@ fun HeadToHeadScreen(matches: List<LoggedMatch> = emptyList(), onBack: () -> Uni
                     "${ft.total} matches between them, group stage and playoffs." + (if (ft.draw > 0) " ${ft.draw} drawn." else ""),
                 )
             }
+            val history = remember(a, b, ludo, pool, matches) { rivalryEvents(a, b, ludo, pool, matches) }
+            RivalryCharts(a, b, history)
         }
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
     }
