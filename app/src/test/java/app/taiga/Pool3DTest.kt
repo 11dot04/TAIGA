@@ -224,4 +224,34 @@ class Pool3DTest {
         val (next, _) = Pool3DRules.evaluateShot(state, fakeResult)
         assertEquals("ARYK", next.winner)
     }
+
+    @Test
+    fun onlineSerializationRoundTripAndReplayMatch() {
+        val game = newOnlinePool3DGame(Pool3DRules.GameMode.EIGHT_BALL, listOf("ARYR", "ARYK"), nowMs = 123456L)
+        val shot = Pool3D.ShotInput(aimYaw = 0.03, elevationDeg = 12.0, tipX = 0.12, tipY = -0.20, power = 0.68)
+        val res = Pool3D.simulate(game.balls, shot)
+        val (nextMatch, nextBalls) = Pool3DRules.evaluateShot(game.match, res)
+        val saved = applyOnlineShot(game, "ARYR", game.balls, shot, res, nextMatch, nextBalls, nowMs = 123999L)
+
+        val rawMap = pool3dOnlineToMap(saved)
+        val restored = pool3dOnlineFrom(saved.id, rawMap) ?: error("Round-trip decode returned null")
+
+        assertEquals(saved.id, restored.id)
+        assertEquals(saved.match.currentPlayer, restored.match.currentPlayer)
+        assertEquals(saved.match.shotCount, restored.match.shotCount)
+        assertEquals(saved.match.ballInHand, restored.match.ballInHand)
+        assertEquals(saved.balls.size, restored.balls.size)
+
+        // Verify opponent device deterministically replays the exact same final ball positions & quaternions
+        val ls = restored.lastShot ?: error("lastShot missing after round-trip")
+        val replayed = Pool3D.simulate(ls.preBalls, ls.toShotInput())
+        assertEquals(res.finalBalls.size, replayed.finalBalls.size)
+        for (i in res.finalBalls.indices) {
+            assertEquals(res.finalBalls[i].x, replayed.finalBalls[i].x, 1e-12)
+            assertEquals(res.finalBalls[i].y, replayed.finalBalls[i].y, 1e-12)
+            assertEquals(res.finalBalls[i].z, replayed.finalBalls[i].z, 1e-12)
+            assertEquals(res.finalBalls[i].qw, replayed.finalBalls[i].qw, 1e-12)
+            assertEquals(res.finalBalls[i].status, replayed.finalBalls[i].status)
+        }
+    }
 }

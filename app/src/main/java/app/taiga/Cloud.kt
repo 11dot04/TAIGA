@@ -557,6 +557,26 @@ object Cloud {
         db.collection("dotsboxes").document(id).delete()
     }
 
+    // ---- Pool 3D async matches ----
+
+    fun listenPool3D(onChange: (List<Pool3DOnlineGame>) -> Unit): () -> Unit {
+        val r = db.collection("pool3d").addSnapshotListener { snap, _ ->
+            if (snap == null) return@addSnapshotListener
+            val list = snap.documents.mapNotNull { d -> d.data?.let { pool3dOnlineFrom(d.id, it) } }
+                .sortedByDescending { it.updatedAt }
+            onChange(list)
+        }
+        return { r.remove() }
+    }
+
+    fun savePool3D(g: Pool3DOnlineGame) {
+        db.collection("pool3d").document(g.id).set(pool3dOnlineToMap(g))
+    }
+
+    fun deletePool3D(id: String) {
+        db.collection("pool3d").document(id).delete()
+    }
+
     // ---- Daily Word spoiler-free runs ----
 
     @Suppress("UNCHECKED_CAST")

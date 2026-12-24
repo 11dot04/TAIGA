@@ -426,7 +426,7 @@ fun App(sil: Sil, art: Art) {
         if (countdownOpen) CountdownSheet { countdownOpen = false }
         if (dotsBoxesOpen) DotsBoxesScreen(who, verified) { dotsBoxesOpen = false }
         if (dailyWordOpen) DailyWordScreen(who, verified) { dailyWordOpen = false }
-        if (pool3dOpen) Pool3DScreen(who) { pool3dOpen = false }
+        if (pool3dOpen) Pool3DScreen(who, verified) { pool3dOpen = false }
         if (tour) TourScreen { tour = false }
         else if (news.isNotEmpty()) WhatsNewScreen(news) { news = emptyList() }
         if (picking) WhoDialog(

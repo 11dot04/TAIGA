@@ -27,10 +27,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -98,8 +101,8 @@ private val BALL_COLORS = mapOf(
     15 to Color(0xFF7A2D2D),
 )
 
-private enum class PoolCard { NONE, ANGLE, SPIN }
-private enum class PoolTab(val label: String) { EIGHT_BALL("8-BALL"), CUTTHROAT("CUT"), LAB("LAB") }
+private enum class PoolCard { NONE, ANGLE, SPIN, ONLINE }
+private enum class PoolTab(val label: String) { EIGHT_BALL("8-BALL"), CUTTHROAT("CUT"), ONLINE("ONLINE"), LAB("LAB") }
 
 private fun rotateByQuat(
     vx: Float,
@@ -150,7 +153,7 @@ private fun summarizeLabShot(result: Pool3D.ShotResult, respotted: Boolean): Str
 }
 
 @Composable
-fun Pool3DScreen(who: String?, onBack: () -> Unit) {
+fun Pool3DScreen(who: String?, verified: Boolean = false, onBack: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val bg = StageBg
     val ink = StageInk
@@ -174,6 +177,27 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
     var tipX by remember { mutableDoubleStateOf(0.0) }
     var tipY by remember { mutableDoubleStateOf(0.0) }
 
+    // Async Firestore multiplayer state
+    var onlineGames by remember { mutableStateOf<List<Pool3DOnlineGame>>(emptyList()) }
+    var activeOnlineId by remember { mutableStateOf<String?>(null) }
+    var replayedShotNum by remember { mutableIntStateOf(0) }
+    var pendingShotInput by remember { mutableStateOf<Pool3D.ShotInput?>(null) }
+    var pendingPreBalls by remember { mutableStateOf<List<Pool3D.Ball>>(emptyList()) }
+    var isReplaying by remember { mutableStateOf(false) }
+    var replayLabel by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(verified) {
+        val stop = if (verified) Cloud.listenPool3D { onlineGames = it } else null
+        onDispose { stop?.invoke() }
+    }
+
+    val activeOnlineGame = remember(onlineGames, activeOnlineId) {
+        activeOnlineId?.let { id -> onlineGames.firstOrNull { it.id == id } }
+    }
+    val hasWaitingOnline = remember(onlineGames, who) {
+        who != null && onlineGames.any { it.match.winner == null && it.match.currentPlayer == who }
+    }
+
     var activeShot by remember { mutableStateOf<Pool3D.ShotResult?>(null) }
     var playFrame by remember { mutableIntStateOf(0) }
     var lastTrail by remember { mutableStateOf<List<Pool3D.BallSnap>>(emptyList()) }
@@ -184,8 +208,10 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
     var livePull by remember { mutableDoubleStateOf(0.0) }
 
     val shooting = activeShot != null
+    val isOnline = tab == PoolTab.ONLINE && activeOnlineGame != null
     val inMatch = tab != PoolTab.LAB
-    val ballInHand = inMatch && !shooting && match.ballInHand && match.winner == null
+    val myTurn = !isOnline || (who != null && match.currentPlayer == who)
+    val ballInHand = inMatch && !shooting && myTurn && match.ballInHand && match.winner == null
     val constraint = remember(balls, aimYaw) { Pool3D.cueConstraint(balls, aimYaw) }
     val effectiveElev = elevDeg.coerceIn(constraint.minElevationDeg, 75.0)
     val effectiveTipY = tipY.coerceIn(constraint.minTipY, 0.75)
@@ -209,6 +235,10 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
     fun startNewMatch(mode: Pool3DRules.GameMode, players: List<String> = defaultPlayersFor(mode, who)) {
         val freshBalls = Pool3D.buildCutthroatRack()
         val m = Pool3DRules.startMatch(mode, players)
+        activeOnlineId = null
+        replayedShotNum = 0
+        isReplaying = false
+        replayLabel = null
         match = m
         balls = freshBalls
         aimYaw = 0.0
@@ -222,7 +252,56 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
         openCard = PoolCard.NONE
     }
 
+    fun openOnlineGame(g: Pool3DOnlineGame) {
+        tab = PoolTab.ONLINE
+        activeOnlineId = g.id
+        match = g.match
+        balls = g.balls
+        aimYaw = 0.0
+        resetTipAndPitchFor(g.balls, 0.0)
+        lastTrail = emptyList()
+        lastOffCue = null
+        statusText = g.match.lastCall.ifBlank { "${g.match.currentPlayer} TO SHOOT" }
+        statusHot = g.match.lastFoul || g.match.winner != null
+        openCard = PoolCard.NONE
+        // Trigger automatic replay of the latest shot when opening the match
+        replayedShotNum = if (g.lastShot != null) g.lastShot.shotNumber - 1 else 0
+    }
+
+    fun triggerReplay(rec: Pool3DShotRecord) {
+        if (shooting) return
+        val shot = rec.toShotInput()
+        val res = Pool3D.simulate(rec.preBalls, shot)
+        isReplaying = true
+        replayLabel = "REPLAY · ${rec.by}"
+        playFrame = 0
+        lastOffCue = null
+        activeShot = res
+    }
+
+    // Sync incoming Firestore updates and auto-replay any new shot by another player
+    LaunchedEffect(activeOnlineGame, shooting) {
+        val g = activeOnlineGame ?: return@LaunchedEffect
+        if (shooting) return@LaunchedEffect
+        val ls = g.lastShot
+        if (ls != null && ls.shotNumber > replayedShotNum) {
+            replayedShotNum = ls.shotNumber
+            match = g.match
+            balls = ls.preBalls
+            triggerReplay(ls)
+        } else if (match.shotCount != g.match.shotCount || match.turnIdx != g.match.turnIdx || match.winner != g.match.winner) {
+            match = g.match
+            balls = g.balls
+            resetTipAndPitchFor(g.balls, aimYaw)
+            statusText = g.match.lastCall.ifBlank { "${g.match.currentPlayer} TO SHOOT" }
+            statusHot = g.match.lastFoul || g.match.winner != null
+        }
+    }
+
     fun applyLabPreset(p: Pool3D.Preset) {
+        activeOnlineId = null
+        isReplaying = false
+        replayLabel = null
         val b = Pool3D.presetBalls(p)
         preset = p
         balls = b
@@ -239,16 +318,21 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
 
     fun switchTab(next: PoolTab) {
         haptic.performHapticFeedback(Hx.tick)
+        if (next == PoolTab.ONLINE) {
+            openCard = PoolCard.ONLINE
+            return
+        }
         tab = next
         when (next) {
             PoolTab.EIGHT_BALL -> startNewMatch(Pool3DRules.GameMode.EIGHT_BALL)
             PoolTab.CUTTHROAT -> startNewMatch(Pool3DRules.GameMode.CUTTHROAT)
             PoolTab.LAB -> applyLabPreset(preset)
+            PoolTab.ONLINE -> Unit
         }
     }
 
     fun cyclePlayer(slotIdx: Int) {
-        if (!inMatch || shooting) return
+        if (!inMatch || isOnline || shooting) return
         val cur = match.players[slotIdx]
         val available = ORDER.filter { it == cur || it !in match.players }
         if (available.size < 2) return
@@ -259,18 +343,20 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
     }
 
     fun fireShot(power: Double) {
-        if (shooting || (inMatch && match.winner != null)) return
+        if (shooting || !myTurn || (inMatch && match.winner != null)) return
         openCard = PoolCard.NONE
-        val shot = Pool3D.simulate(
-            balls,
-            Pool3D.ShotInput(
-                aimYaw = aimYaw,
-                elevationDeg = effectiveElev,
-                tipX = tipX,
-                tipY = effectiveTipY,
-                power = power.coerceIn(0.08, 1.0),
-            ),
+        val input = Pool3D.ShotInput(
+            aimYaw = aimYaw,
+            elevationDeg = effectiveElev,
+            tipX = tipX,
+            tipY = effectiveTipY,
+            power = power.coerceIn(0.08, 1.0),
         )
+        pendingPreBalls = balls.map { it.copy() }
+        pendingShotInput = input
+        isReplaying = false
+        replayLabel = null
+        val shot = Pool3D.simulate(balls, input)
         playFrame = 0
         lastOffCue = null
         activeShot = shot
@@ -305,13 +391,40 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
             Pool3D.BallSnap(0, cueFinal.x.toFloat(), cueFinal.y.toFloat(), cueFinal.z.toFloat(), cueFinal.status)
         } else null
 
-        if (inMatch) {
+        if (isReplaying) {
+            val g = activeOnlineGame
+            if (g != null) {
+                match = g.match
+                balls = g.balls
+                statusText = g.match.lastCall.ifBlank { "${g.match.currentPlayer} TO SHOOT" }
+                statusHot = g.match.lastFoul || g.match.winner != null
+                resetTipAndPitchFor(g.balls, aimYaw)
+            }
+            isReplaying = false
+            replayLabel = null
+        } else if (inMatch) {
             val (nextMatch, nextBalls) = Pool3DRules.evaluateShot(match, shot)
+            val prevGame = activeOnlineGame
+            val inp = pendingShotInput
+            val shooter = match.currentPlayer
             match = nextMatch
             balls = nextBalls
             statusText = nextMatch.lastCall
             statusHot = nextMatch.lastFoul || nextMatch.winner != null || shot.clearedIds.isNotEmpty()
             resetTipAndPitchFor(nextBalls, aimYaw)
+            if (isOnline && prevGame != null && inp != null) {
+                val updated = applyOnlineShot(
+                    game = prevGame,
+                    shooter = shooter,
+                    preBalls = pendingPreBalls,
+                    shot = inp,
+                    result = shot,
+                    nextMatch = nextMatch,
+                    nextBalls = nextBalls,
+                )
+                replayedShotNum = updated.match.shotCount
+                Cloud.savePool3D(updated)
+            }
         } else {
             val (settled, respotted) = respotCueForLab(shot.finalBalls)
             balls = settled
@@ -319,6 +432,7 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
             statusHot = shot.clearedIds.isNotEmpty() ||
                 shot.events.any { it is Pool3D.ShotEvent.Pocketed || it is Pool3D.ShotEvent.OffTable }
         }
+        pendingShotInput = null
 
         val notable = shot.clearedIds.isNotEmpty() ||
             shot.events.any { it is Pool3D.ShotEvent.Pocketed || it is Pool3D.ShotEvent.OffTable }
@@ -372,8 +486,8 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
                 .padding(horizontal = 12.dp)
                 .padding(top = 6.dp, bottom = 10.dp),
         ) {
-            // ── Compact Top Header: Back + Mode Switcher (8-BALL / CUT / LAB) + Reset ──
-            Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // ── Compact Top Header: Back + Mode Switcher (8-BALL / CUT / ONLINE / LAB) + Action ──
+            Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(
                     Modifier
                         .size(34.dp)
@@ -388,33 +502,49 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     PoolTab.entries.forEach { t ->
-                        val on = tab == t
+                        val on = tab == t || (t == PoolTab.ONLINE && openCard == PoolCard.ONLINE)
+                        val dot = t == PoolTab.ONLINE && hasWaitingOnline && !on
                         Box(
                             Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(6.dp))
-                                .then(if (on) Modifier.background(ink) else Modifier.border(1.dp, hair, RoundedCornerShape(6.dp)))
+                                .then(if (on) Modifier.background(ink) else Modifier.border(1.dp, if (dot) accent else hair, RoundedCornerShape(6.dp)))
                                 .press(t.name) { switchTab(t) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            BasicText(t.label, style = geo(700, 9.sp, if (on) bg else ink, tracking = 1.1.sp), maxLines = 1)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                if (dot) Box(Modifier.size(5.dp).clip(CircleShape).background(accent))
+                                BasicText(t.label, style = geo(700, 8.2.sp, if (on) bg else ink, tracking = 0.7.sp), maxLines = 1)
+                            }
                         }
                     }
                 }
 
+                val hasReplay = isOnline && activeOnlineGame?.lastShot != null
                 Box(
                     Modifier
                         .height(30.dp)
-                        .border(1.dp, hair, RoundedCornerShape(6.dp))
+                        .border(1.dp, if (hasReplay) accent.copy(alpha = 0.6f) else hair, RoundedCornerShape(6.dp))
                         .press("reset") {
                             haptic.performHapticFeedback(Hx.tick)
-                            if (inMatch) startNewMatch(match.mode, match.players) else applyLabPreset(preset)
+                            when {
+                                hasReplay -> activeOnlineGame?.lastShot?.let { triggerReplay(it) }
+                                inMatch -> startNewMatch(match.mode, match.players)
+                                else -> applyLabPreset(preset)
+                            }
                         }
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 9.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    BasicText(if (inMatch) "NEW" else "RESET", style = geo(700, 9.sp, ink, tracking = 1.1.sp))
+                    BasicText(
+                        when {
+                            hasReplay -> "REPLAY"
+                            inMatch -> "NEW"
+                            else -> "RESET"
+                        },
+                        style = geo(700, 8.5.sp, if (hasReplay) accent else ink, tracking = 0.9.sp),
+                    )
                 }
             }
 
@@ -478,7 +608,7 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
                         tipX = tipX,
                         tipY = effectiveTipY,
                         constraint = constraint,
-                        shooting = shooting,
+                        shooting = shooting || !myTurn,
                         ballInHand = ballInHand,
                         kitchenOnly = match.kitchenOnly,
                         bg = bg,
@@ -509,7 +639,7 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
                         accent = accent,
                         hair = hair,
                         muted = muted,
-                        enabled = !shooting && openCard == PoolCard.NONE && (!inMatch || match.winner == null),
+                        enabled = !shooting && myTurn && openCard == PoolCard.NONE && (!inMatch || match.winner == null),
                         onPullChange = { livePull = it },
                         onShoot = { power ->
                             livePull = 0.0
@@ -550,12 +680,14 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
             // Wrapping status chip (never clips!)
             Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
                 val (chipMsg, hot) = when {
+                    isReplaying && replayLabel != null -> replayLabel!! to true
                     shooting -> {
                         val liveCue = shownBalls.firstOrNull { it.id == 0 }
                         val hopMm = liveCue?.let { ((it.z - Pool3D.BALL_R) * 1000.0).coerceAtLeast(0.0).roundToInt() } ?: 0
                         (if (hopMm >= 8) "Z +${hopMm}MM" else "IN MOTION") to true
                     }
                     livePull >= 0.04 -> "PULL ${(livePull * 100).roundToInt()}%" to true
+                    isOnline && !myTurn && match.winner == null -> "WAITING · ${match.currentPlayer}\n${statusText}" to false
                     ballInHand -> (if (match.kitchenOnly) "BALL IN HAND\nBEHIND LINE" else "BALL IN HAND\nDRAG CUE") to true
                     else -> statusText to statusHot
                 }
@@ -601,7 +733,15 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
                         Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(accent)
-                            .press("rematch") { startNewMatch(match.mode, match.players) }
+                            .press("rematch") {
+                                if (isOnline && verified) {
+                                    val g = newOnlinePool3DGame(match.mode, match.players)
+                                    Cloud.savePool3D(g)
+                                    openOnlineGame(g)
+                                } else {
+                                    startNewMatch(match.mode, match.players)
+                                }
+                            }
                             .padding(horizontal = 20.dp, vertical = 10.dp),
                     ) {
                         BasicText("REMATCH", style = geo(700, 11.sp, onAccent, tracking = 1.4.sp))
@@ -610,7 +750,7 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
             }
         }
 
-        // ── Frosted Floating Settings Cards (Cue Angle & Spin) ──
+        // ── Frosted Floating Settings Cards (Cue Angle, Spin & Online Lobby) ──
         if (openCard != PoolCard.NONE) {
             Box(
                 Modifier
@@ -659,9 +799,237 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
                             },
                             onDone = { openCard = PoolCard.NONE },
                         )
+                        PoolCard.ONLINE -> FrostedOnlineLobbyCard(
+                            who = who,
+                            verified = verified,
+                            games = onlineGames,
+                            activeId = activeOnlineId,
+                            haze = tableHaze,
+                            style = frostStyle,
+                            cardBg = cardBg,
+                            ink = ink,
+                            accent = accent,
+                            onAccent = onAccent,
+                            hair = hair,
+                            muted = muted,
+                            onOpen = { openOnlineGame(it) },
+                            onCreate = { mode, players ->
+                                val g = newOnlinePool3DGame(mode, players)
+                                Cloud.savePool3D(g)
+                                openOnlineGame(g)
+                            },
+                            onDelete = { id ->
+                                Cloud.deletePool3D(id)
+                                if (activeOnlineId == id) {
+                                    activeOnlineId = null
+                                    switchTab(PoolTab.EIGHT_BALL)
+                                }
+                            },
+                            onClose = { openCard = PoolCard.NONE },
+                        )
                         PoolCard.NONE -> Unit
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FrostedOnlineLobbyCard(
+    who: String?,
+    verified: Boolean,
+    games: List<Pool3DOnlineGame>,
+    activeId: String?,
+    haze: HazeState,
+    style: HazeBlurStyle,
+    cardBg: Color,
+    ink: Color,
+    accent: Color,
+    onAccent: Color,
+    hair: Color,
+    muted: Color,
+    onOpen: (Pool3DOnlineGame) -> Unit,
+    onCreate: (Pool3DRules.GameMode, List<String>) -> Unit,
+    onDelete: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(18.dp)
+    val others = remember(who) { ORDER.filter { it != who } }
+    var picked by remember(who) { mutableStateOf(others.take(1).toSet()) }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .hazeBlur(input = HazeInput.Backdrop(haze), style = style)
+            .background(cardBg)
+            .border(1.dp, ink.copy(alpha = 0.25f), shape)
+            .padding(16.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                BasicText("ONLINE RACKS", style = geo(700, 10.sp, accent, tracking = 1.5.sp))
+                BasicText("Take turns across phones with full shot replay", style = sans(500, 11.sp, muted, line = 14.sp))
+            }
+            Box(
+                Modifier
+                    .border(1.dp, hair, RoundedCornerShape(8.dp))
+                    .press("online_done") { onClose() }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                BasicText("CLOSE", style = geo(700, 9.sp, ink, tracking = 1.1.sp))
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        if (!verified || who == null || who !in ORDER) {
+            BasicText(
+                "Claim your handle on Home to start and join online racks.",
+                style = sans(500, 12.sp, muted, line = 17.sp),
+            )
+            return@Column
+        }
+
+        // Active & finished games list
+        if (games.isEmpty()) {
+            Box(
+                Modifier.fillMaxWidth().border(1.dp, hair, RoundedCornerShape(10.dp)).padding(14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText("No online racks yet. Start one below.", style = sans(500, 12.sp, muted))
+            }
+        } else {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .height(minOf((games.size * 58).dp, 196.dp))
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                games.forEach { g ->
+                    val myTurn = g.match.winner == null && g.match.currentPlayer == who
+                    val isOpen = g.id == activeId
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isOpen) accent.copy(alpha = 0.14f) else Color.Transparent)
+                            .border(1.dp, if (myTurn || isOpen) accent.copy(alpha = 0.7f) else hair, RoundedCornerShape(10.dp))
+                            .pointerInput(g.id) {
+                                detectTapGestures {
+                                    haptic.performHapticFeedback(Hx.open)
+                                    onOpen(g)
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            BasicText(
+                                g.match.players.joinToString(" × "),
+                                style = sans(800, 12.5.sp, ink, tracking = 0.2.sp),
+                                maxLines = 1,
+                            )
+                            BasicText(
+                                "${g.match.mode.label} · ${g.match.shotCount} shots" +
+                                    (if (g.match.winner != null) " · ${g.match.winner} won" else " · ${g.match.currentPlayer}'s turn"),
+                                style = geo(600, 8.5.sp, if (myTurn) accent else muted, tracking = 0.6.sp),
+                                maxLines = 1,
+                            )
+                        }
+                        if (myTurn) {
+                            BasicText("YOUR TURN", style = geo(700, 8.sp, accent, tracking = 0.9.sp))
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Box(
+                            Modifier
+                                .border(1.dp, hair, RoundedCornerShape(6.dp))
+                                .pointerInput(g.id) {
+                                    detectTapGestures {
+                                        haptic.performHapticFeedback(Hx.tick)
+                                        onDelete(g.id)
+                                    }
+                                }
+                                .padding(horizontal = 7.dp, vertical = 4.dp),
+                        ) {
+                            BasicText("×", style = sans(700, 12.sp, muted))
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        BasicText("NEW RACK · PICK OPPONENT(S)", style = geo(700, 9.sp, muted, tracking = 1.2.sp))
+        Spacer(Modifier.height(8.dp))
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            others.forEach { p ->
+                val on = p in picked
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .then(if (on) Modifier.background(ink) else Modifier.border(1.dp, hair, RoundedCornerShape(8.dp)))
+                        .pointerInput(p, picked) {
+                            detectTapGestures {
+                                haptic.performHapticFeedback(Hx.tick)
+                                picked = if (on && picked.size > 1) picked - p
+                                else if (!on && picked.size < 2) picked + p
+                                else if (!on) setOf(picked.last(), p)
+                                else picked
+                            }
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(p, style = geo(700, 10.sp, if (on) cardBg.copy(alpha = 1f) else ink, tracking = 0.8.sp))
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val can8 = picked.isNotEmpty()
+            val canCut = picked.size == 2
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (can8) accent else ink.copy(alpha = 0.14f))
+                    .pointerInput(who, picked) {
+                        if (can8) {
+                            detectTapGestures {
+                                haptic.performHapticFeedback(Hx.open)
+                                onCreate(Pool3DRules.GameMode.EIGHT_BALL, listOf(who, picked.first()))
+                            }
+                        }
+                    }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText("NEW 8-BALL", style = geo(700, 10.sp, if (can8) onAccent else muted, tracking = 1.1.sp))
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .then(if (canCut) Modifier.background(ink) else Modifier.border(1.dp, hair, RoundedCornerShape(8.dp)))
+                    .pointerInput(who, picked) {
+                        if (canCut) {
+                            detectTapGestures {
+                                haptic.performHapticFeedback(Hx.open)
+                                onCreate(Pool3DRules.GameMode.CUTTHROAT, listOf(who) + picked.toList())
+                            }
+                        }
+                    }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText("NEW CUT (3P)", style = geo(700, 10.sp, if (canCut) cardBg.copy(alpha = 1f) else muted.copy(alpha = 0.55f), tracking = 1.0.sp))
             }
         }
     }
