@@ -126,4 +126,102 @@ class Pool3DTest {
         val diffDeg = Math.toDegrees(diff)
         assertTrue("Center-hit rail bounce swerved too much: $diffDeg deg", diffDeg < 4.5)
     }
+
+    @Test
+    fun fullPowerShotSettlesReasonablyQuickly() {
+        val balls = listOf(Pool3D.Ball(0, -0.60, 0.0))
+        val res = Pool3D.simulate(
+            balls,
+            Pool3D.ShotInput(aimYaw = 0.25, elevationDeg = 0.0, tipX = 0.0, tipY = 0.0, power = 1.0),
+        )
+        // At 5 substeps/frame @ 300 Hz, 1 frame = 16.67 ms -> 600 frames = 10 s
+        val simulatedSeconds = (res.frames.size * 5.0) / 300.0
+        assertTrue("100% power shot ran too long (${simulatedSeconds}s) — needs more friction", simulatedSeconds < 9.5)
+    }
+
+    @Test
+    fun rollingBallRotatesQuaternion() {
+        val balls = listOf(Pool3D.Ball(0, -0.40, 0.0))
+        val res = Pool3D.simulate(
+            balls,
+            Pool3D.ShotInput(aimYaw = 0.0, elevationDeg = 0.0, tipX = 0.0, tipY = 0.0, power = 0.35),
+        )
+        val cueFinal = res.finalBalls.first { it.id == 0 }
+        val qMag = kotlin.math.sqrt(cueFinal.qx * cueFinal.qx + cueFinal.qy * cueFinal.qy + cueFinal.qz * cueFinal.qz + cueFinal.qw * cueFinal.qw)
+        assertEquals("Quaternion must stay normalized", 1.0, qMag, 0.001)
+        assertTrue("Expected forward rolling rotation around Y axis (qy=${cueFinal.qy})", kotlin.math.abs(cueFinal.qy) > 0.2)
+    }
+
+    @Test
+    fun eightBallScratchGivesOpponentBallInHand() {
+        val state = Pool3DRules.startMatch(Pool3DRules.GameMode.EIGHT_BALL, listOf("ARYR", "ARYK"))
+        val fakeResult = Pool3D.ShotResult(
+            frames = emptyList(),
+            finalBalls = listOf(Pool3D.Ball(0, -Pool3D.HALF_W, -Pool3D.HALF_H, status = Pool3D.BallStatus.POCKETED), Pool3D.Ball(1, 0.3, 0.0)),
+            events = listOf(Pool3D.ShotEvent.Pocketed(0, 0), Pool3D.ShotEvent.Foul("SCRATCH")),
+            maxCueHeight = Pool3D.BALL_R,
+            clearedIds = emptySet(),
+            firstHitId = 1,
+        )
+        val (next, balls) = Pool3DRules.evaluateShot(state, fakeResult)
+        assertEquals("ARYK", next.currentPlayer)
+        assertTrue(next.ballInHand)
+        assertTrue("Break scratch must place ball-in-hand behind head string", next.kitchenOnly)
+        assertEquals(Pool3D.BallStatus.ON_TABLE, balls.first { it.id == 0 }.status)
+    }
+
+    @Test
+    fun eightBallGroupAssignmentAndKeepTurn() {
+        val state = Pool3DRules.startMatch(Pool3DRules.GameMode.EIGHT_BALL, listOf("ARYR", "ARYK")).copy(isBreak = false)
+        val fakeResult = Pool3D.ShotResult(
+            frames = emptyList(),
+            finalBalls = listOf(
+                Pool3D.Ball(0, 0.0, 0.0),
+                Pool3D.Ball(2, 0.0, 0.0, status = Pool3D.BallStatus.POCKETED),
+                Pool3D.Ball(10, 0.4, 0.2),
+            ),
+            events = listOf(Pool3D.ShotEvent.BallHit(2), Pool3D.ShotEvent.Pocketed(2, 2)),
+            maxCueHeight = Pool3D.BALL_R,
+            clearedIds = emptySet(),
+            firstHitId = 2,
+        )
+        val (next, _) = Pool3DRules.evaluateShot(state, fakeResult)
+        assertEquals(Pool3DRules.Group.SOLIDS, next.groups["ARYR"])
+        assertEquals(Pool3DRules.Group.STRIPES, next.groups["ARYK"])
+        assertEquals("ARYR", next.currentPlayer)
+        assertEquals(false, next.ballInHand)
+    }
+
+    @Test
+    fun eightBallEarlyPotLoses() {
+        val state = Pool3DRules.startMatch(Pool3DRules.GameMode.EIGHT_BALL, listOf("ARYR", "ARYK")).copy(isBreak = false)
+        val fakeResult = Pool3D.ShotResult(
+            frames = emptyList(),
+            finalBalls = listOf(Pool3D.Ball(0, 0.0, 0.0), Pool3D.Ball(8, 0.0, 0.0, status = Pool3D.BallStatus.POCKETED), Pool3D.Ball(1, 0.3, 0.0)),
+            events = listOf(Pool3D.ShotEvent.BallHit(8), Pool3D.ShotEvent.Pocketed(8, 5)),
+            maxCueHeight = Pool3D.BALL_R,
+            clearedIds = emptySet(),
+            firstHitId = 8,
+        )
+        val (next, _) = Pool3DRules.evaluateShot(state, fakeResult)
+        assertEquals("ARYK", next.winner)
+    }
+
+    @Test
+    fun cutthroatLastPlayerStandingWins() {
+        val state = Pool3DRules.startMatch(Pool3DRules.GameMode.CUTTHROAT, listOf("ARYR", "ARYK", "NIKK")).copy(isBreak = false)
+        val fakeResult = Pool3D.ShotResult(
+            frames = emptyList(),
+            finalBalls = listOf(
+                Pool3D.Ball(0, 0.0, 0.0),
+                Pool3D.Ball(7, 0.4, 0.0), // only NIKK/ARYK group 6-10 alive
+            ),
+            events = listOf(Pool3D.ShotEvent.BallHit(1), Pool3D.ShotEvent.Pocketed(1, 0)),
+            maxCueHeight = Pool3D.BALL_R,
+            clearedIds = emptySet(),
+            firstHitId = 1,
+        )
+        val (next, _) = Pool3DRules.evaluateShot(state, fakeResult)
+        assertEquals("ARYK", next.winner)
+    }
 }

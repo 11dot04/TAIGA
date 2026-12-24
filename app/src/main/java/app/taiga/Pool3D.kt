@@ -28,16 +28,17 @@ object Pool3D {
     const val RAIL_TOP_Z = 0.056        // outer wood rail height for cue clearance
     const val GRAVITY = 9.81
     const val DT = 1.0 / 300.0          // fixed 300 Hz substep for determinism & zero tunneling
-    const val MAX_STEPS = 3000          // up to 10 s simulated per shot
+    const val MAX_STEPS = 3600          // up to 12 s safety ceiling per shot
 
-    // Physical coefficients
-    const val MU_SLIDE = 0.20           // cloth sliding friction
-    const val MU_ROLL = 0.016           // cloth rolling resistance
-    const val MU_SPIN_Z = 0.010         // vertical-axis pivot drag
+    // Physical coefficients (tuned for real club/bar worsted cloth & K66 cushions)
+    const val MU_SLIDE = 0.24           // cloth sliding friction
+    const val MU_ROLL = 0.038           // cloth rolling resistance (stops 100% power in ~5–6 s)
+    const val MU_SPIN_Z = 0.018         // vertical-axis pivot drag
     const val MU_BALL = 0.055           // ball-to-ball tangent throw friction
     const val E_BALL = 0.94             // ball-to-ball restitution
-    const val E_RAIL = 0.78             // cushion restitution
+    const val E_RAIL = 0.74             // cushion restitution
     const val E_SLATE = 0.45            // slate/cloth vertical restitution (realistic jump rebound)
+    const val RAIL_TANGENT_KEEP = 0.965 // subtle cloth/rubber drag parallel to cushion
 
     val POCKETS = listOf(
         -HALF_W to -HALF_H,
@@ -61,6 +62,10 @@ object Pool3D {
         val wx: Double = 0.0,
         val wy: Double = 0.0,
         val wz: Double = 0.0,
+        val qx: Double = 0.0,
+        val qy: Double = 0.0,
+        val qz: Double = 0.0,
+        val qw: Double = 1.0,
         val status: BallStatus = BallStatus.ON_TABLE,
     )
 
@@ -84,6 +89,10 @@ object Pool3D {
         val y: Float,
         val z: Float,
         val status: BallStatus,
+        val qx: Float = 0f,
+        val qy: Float = 0f,
+        val qz: Float = 0f,
+        val qw: Float = 1f,
     )
 
     sealed class ShotEvent {
@@ -232,7 +241,7 @@ object Pool3D {
 
         val phi = rawShot.aimYaw
         val theta = Math.toRadians(elevDeg)
-        val speed = 0.55 + power * 4.85 // 0.55 .. 5.4 m/s
+        val speed = 0.45 + power * 4.35 // 0.45 .. 4.80 m/s
 
         // Forward direction along cue stick (points downward when elevated)
         val fx = cos(theta) * cos(phi)
@@ -400,10 +409,10 @@ object Pool3D {
                                 wy += (noseZ * dvx) / (0.4 * BALL_R * BALL_R)
                                 val targetWy = vx / BALL_R
                                 wy = wy * 0.45 + targetWy * 0.55
-                                // Side english shifts angle parallel to the rail
+                                // Side english shifts angle parallel to the rail; subtle rubber drag damps tangent speed
                                 val railSign = if (x > 0) 1.0 else -1.0
-                                vy += wz * BALL_R * 0.28 * railSign
-                                wz *= 0.6
+                                vy = vy * RAIL_TANGENT_KEEP + wz * BALL_R * 0.28 * railSign
+                                wz *= 0.58
                                 events.add(ShotEvent.RailHit(b.id))
                             }
                         }
@@ -421,18 +430,48 @@ object Pool3D {
                                 val targetWx = -vy / BALL_R
                                 wx = wx * 0.45 + targetWx * 0.55
                                 val railSign = if (y > 0) 1.0 else -1.0
-                                vx += -wz * BALL_R * 0.28 * railSign
-                                wz *= 0.6
+                                vx = vx * RAIL_TANGENT_KEEP - wz * BALL_R * 0.28 * railSign
+                                wz *= 0.58
                                 events.add(ShotEvent.RailHit(b.id))
                             }
                         }
                     }
                 }
 
-                if (status == BallStatus.ON_TABLE && (hypot(vx, vy) > 0.012 || abs(vz) > 0.02 || z > BALL_R + 0.002 || abs(wz) > 0.2)) {
+                // Integrate 3D orientation quaternion from world angular velocity: dq = 0.5 * (0, w) * q * dt
+                var qx = b.qx
+                var qy = b.qy
+                var qz = b.qz
+                var qw = b.qw
+                if (wx != 0.0 || wy != 0.0 || wz != 0.0) {
+                    val halfDt = 0.5 * DT
+                    val dqx = (wx * qw + wy * qz - wz * qy) * halfDt
+                    val dqy = (-wx * qz + wy * qw + wz * qx) * halfDt
+                    val dqz = (wx * qy - wy * qx + wz * qw) * halfDt
+                    val dqw = (-wx * qx - wy * qy - wz * qz) * halfDt
+                    val nqx = qx + dqx
+                    val nqy = qy + dqy
+                    val nqz = qz + dqz
+                    val nqw = qw + dqw
+                    val qLen = sqrt(nqx * nqx + nqy * nqy + nqz * nqz + nqw * nqw)
+                    if (qLen > 1e-9) {
+                        qx = nqx / qLen
+                        qy = nqy / qLen
+                        qz = nqz / qLen
+                        qw = nqw / qLen
+                    }
+                }
+
+                if (status == BallStatus.ON_TABLE && (hypot(vx, vy) > 0.015 || abs(vz) > 0.02 || z > BALL_R + 0.002 || abs(wz) > 0.25)) {
                     anyMoving = true
                 }
-                state[i] = b.copy(x = x, y = y, z = z, vx = vx, vy = vy, vz = vz, wx = wx, wy = wy, wz = wz, status = status)
+                state[i] = b.copy(
+                    x = x, y = y, z = z,
+                    vx = vx, vy = vy, vz = vz,
+                    wx = wx, wy = wy, wz = wz,
+                    qx = qx, qy = qy, qz = qz, qw = qw,
+                    status = status,
+                )
             }
 
             // 4. Ball-to-ball 3D collisions + jump-clearance detection
@@ -487,12 +526,12 @@ object Pool3D {
                             val tvz = rvz - vn * nz
                             val tMag = sqrt(tvx * tvx + tvy * tvy + tvz * tvz)
                             if (tMag > 1e-4) {
-                                val jt = min(MU_BALL * abs(jImpulse), tMag * 0.25)
+                                val jt = min(MU_BALL * abs(jImpulse), tMag * 0.20)
                                 val tx = (tvx / tMag) * jt
                                 val ty = (tvy / tMag) * jt
                                 val tz = (tvz / tMag) * jt
-                                a = a.copy(vx = a.vx + tx, vy = a.vy + ty, vz = a.vz + tz)
-                                b = b.copy(vx = b.vx - tx, vy = b.vy - ty, vz = b.vz - tz)
+                                a = a.copy(vx = a.vx + tx, vy = a.vy + ty, vz = a.vz + tz, wz = a.wz * 0.90)
+                                b = b.copy(vx = b.vx - tx, vy = b.vy - ty, vz = b.vz - tz, wz = b.wz * 0.90)
                             }
 
                             if (a.id == 0 || b.id == 0) {
@@ -527,5 +566,17 @@ object Pool3D {
     }
 
     private fun snap(balls: List<Ball>): List<BallSnap> =
-        balls.map { BallSnap(it.id, it.x.toFloat(), it.y.toFloat(), it.z.toFloat(), it.status) }
+        balls.map {
+            BallSnap(
+                id = it.id,
+                x = it.x.toFloat(),
+                y = it.y.toFloat(),
+                z = it.z.toFloat(),
+                status = it.status,
+                qx = it.qx.toFloat(),
+                qy = it.qy.toFloat(),
+                qz = it.qz.toFloat(),
+                qw = it.qw.toFloat(),
+            )
+        }
 }

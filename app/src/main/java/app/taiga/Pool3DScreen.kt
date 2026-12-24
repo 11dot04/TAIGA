@@ -13,11 +13,11 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -53,11 +54,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeInput
@@ -67,6 +70,7 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -95,47 +99,54 @@ private val BALL_COLORS = mapOf(
 )
 
 private enum class PoolCard { NONE, ANGLE, SPIN }
+private enum class PoolTab(val label: String) { EIGHT_BALL("8-BALL"), CUTTHROAT("CUT"), LAB("LAB") }
 
-private fun respotCueIfMissing(balls: List<Pool3D.Ball>): Pair<List<Pool3D.Ball>, Boolean> {
-    val cue = balls.firstOrNull { it.id == 0 } ?: return balls to false
-    if (cue.status == Pool3D.BallStatus.ON_TABLE) return balls to false
-    val spots = listOf(
-        -Pool3D.HALF_W * 0.50 to 0.0,
-        -Pool3D.HALF_W * 0.50 to 0.16,
-        -Pool3D.HALF_W * 0.50 to -0.16,
-        -Pool3D.HALF_W * 0.30 to 0.0,
-        0.0 to 0.0,
+private fun rotateByQuat(
+    vx: Float,
+    vy: Float,
+    vz: Float,
+    qx: Float,
+    qy: Float,
+    qz: Float,
+    qw: Float,
+): Triple<Float, Float, Float> {
+    val tx = 2f * (qy * vz - qz * vy)
+    val ty = 2f * (qz * vx - qx * vz)
+    val tz = 2f * (qx * vy - qy * vx)
+    return Triple(
+        vx + qw * tx + (qy * tz - qz * ty),
+        vy + qw * ty + (qz * tx - qx * tz),
+        vz + qw * tz + (qx * ty - qy * tx),
     )
-    val chosen = spots.firstOrNull { (sx, sy) ->
-        balls.none { it.id != 0 && it.status == Pool3D.BallStatus.ON_TABLE && hypot(it.x - sx, it.y - sy) < Pool3D.BALL_R * 2.3 }
-    } ?: (-Pool3D.HALF_W * 0.50 to 0.0)
-    val updated = balls.map {
-        if (it.id == 0) Pool3D.Ball(0, chosen.first, chosen.second) else it
-    }
-    return updated to true
 }
 
-private fun summarizeShot(result: Pool3D.ShotResult, respotted: Boolean): List<Pair<String, Boolean>> {
-    val chips = mutableListOf<Pair<String, Boolean>>()
+private fun defaultPlayersFor(mode: Pool3DRules.GameMode, who: String?): List<String> {
+    val start = who?.takeIf { it in ORDER } ?: "ARYR"
+    val rotated = listOf(start) + ORDER.filter { it != start }
+    return rotated.take(mode.playerCount)
+}
+
+private fun respotCueForLab(balls: List<Pool3D.Ball>): Pair<List<Pool3D.Ball>, Boolean> {
+    val cue = balls.firstOrNull { it.id == 0 } ?: return balls to false
+    if (cue.status == Pool3D.BallStatus.ON_TABLE) return balls to false
+    val (sx, sy) = Pool3DRules.findLegalCueSpot(balls, kitchenOnly = false)
+    return balls.map { if (it.id == 0) Pool3D.Ball(0, sx, sy) else it } to true
+}
+
+private fun summarizeLabShot(result: Pool3D.ShotResult, respotted: Boolean): String {
+    val parts = mutableListOf<String>()
     val hopMm = ((result.maxCueHeight - Pool3D.BALL_R) * 1000.0).roundToInt()
-    if (hopMm >= 10) chips.add("HOP ${hopMm}MM" to true)
-    if (result.clearedIds.isNotEmpty()) {
-        val list = result.clearedIds.sorted().joinToString(",") { "#$it" }
-        chips.add("CLEARED $list" to true)
-    }
+    if (hopMm >= 10) parts.add("HOP ${hopMm}MM")
+    if (result.clearedIds.isNotEmpty()) parts.add("CLEARED #${result.clearedIds.sorted().joinToString(",")}")
     val offBalls = result.events.filterIsInstance<Pool3D.ShotEvent.OffTable>().map { it.ballId }.distinct()
-    if (offBalls.isNotEmpty()) {
-        val label = if (0 in offBalls) "OFF TABLE" else "OFF #${offBalls.joinToString(",")}"
-        chips.add(label to true)
-    }
+    if (offBalls.isNotEmpty()) parts.add(if (0 in offBalls) "OFF TABLE" else "OFF #${offBalls.joinToString(",")}")
     val pocketed = result.events.filterIsInstance<Pool3D.ShotEvent.Pocketed>().map { it.ballId }.distinct()
-    if (0 in pocketed) chips.add("SCRATCH" to true)
+    if (0 in pocketed) parts.add("SCRATCH")
     val objPotted = pocketed.filter { it != 0 }
-    if (objPotted.isNotEmpty()) chips.add("POTTED #${objPotted.joinToString(",")}" to false)
-    if (result.firstHitId == null && offBalls.isEmpty() && pocketed.isEmpty()) chips.add("NO HIT" to false)
-    if (respotted) chips.add("RE-SPOTTED" to false)
-    if (chips.isEmpty()) chips.add("CLEAN ROLL" to false)
-    return chips.take(3)
+    if (objPotted.isNotEmpty()) parts.add("POTTED #${objPotted.joinToString(",")}")
+    if (result.firstHitId == null && offBalls.isEmpty() && pocketed.isEmpty()) parts.add("NO HIT")
+    if (respotted) parts.add("RE-SPOTTED")
+    return if (parts.isEmpty()) "CLEAN ROLL" else parts.joinToString(" · ")
 }
 
 @Composable
@@ -150,60 +161,105 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
     val tableHaze = rememberHazeState()
     val frostStyle = remember { HazeBlurStyle { blurRadius(26.dp) } }
     val pillStyle = remember { HazeBlurStyle { blurRadius(20.dp) } }
-    val cardBg = bg.copy(alpha = if (bg.luminance() > 0.45f) 0.72f else 0.68f)
+    val cardBg = bg.copy(alpha = if (bg.luminance() > 0.45f) 0.78f else 0.74f)
 
-    // Equal weight for all scenarios: start cleanly on RACK with lowest legal pitch and centered tip
+    var tab by remember { mutableStateOf(PoolTab.EIGHT_BALL) }
     var preset by remember { mutableStateOf(Pool3D.Preset.RACK) }
-    var balls by remember { mutableStateOf(Pool3D.presetBalls(Pool3D.Preset.RACK)) }
-    var aimYaw by remember { mutableDoubleStateOf(0.0) } // 0 rad = +X = straight up portrait table
-    var elevDeg by remember { mutableDoubleStateOf(Pool3D.cueConstraint(Pool3D.presetBalls(Pool3D.Preset.RACK), 0.0).minElevationDeg) }
+    var match by remember {
+        mutableStateOf(Pool3DRules.startMatch(Pool3DRules.GameMode.EIGHT_BALL, defaultPlayersFor(Pool3DRules.GameMode.EIGHT_BALL, who)))
+    }
+    var balls by remember { mutableStateOf(Pool3D.buildCutthroatRack()) }
+    var aimYaw by remember { mutableDoubleStateOf(0.0) } // 0 = +X = straight up portrait table
+    var elevDeg by remember { mutableDoubleStateOf(0.0) }
     var tipX by remember { mutableDoubleStateOf(0.0) }
     var tipY by remember { mutableDoubleStateOf(0.0) }
 
     var activeShot by remember { mutableStateOf<Pool3D.ShotResult?>(null) }
     var playFrame by remember { mutableIntStateOf(0) }
     var lastTrail by remember { mutableStateOf<List<Pool3D.BallSnap>>(emptyList()) }
-    var summary by remember { mutableStateOf<List<Pair<String, Boolean>>>(emptyList()) }
+    var statusText by remember { mutableStateOf(match.lastCall) }
+    var statusHot by remember { mutableStateOf(false) }
     var lastOffCue by remember { mutableStateOf<Pool3D.BallSnap?>(null) }
     var openCard by remember { mutableStateOf(PoolCard.NONE) }
     var livePull by remember { mutableDoubleStateOf(0.0) }
 
     val shooting = activeShot != null
+    val inMatch = tab != PoolTab.LAB
+    val ballInHand = inMatch && !shooting && match.ballInHand && match.winner == null
     val constraint = remember(balls, aimYaw) { Pool3D.cueConstraint(balls, aimYaw) }
     val effectiveElev = elevDeg.coerceIn(constraint.minElevationDeg, 75.0)
     val effectiveTipY = tipY.coerceIn(constraint.minTipY, 0.75)
 
-    // Hardware back closes an open floating card before exiting the screen
     BackHandler {
         if (openCard != PoolCard.NONE) openCard = PoolCard.NONE else onBack()
     }
 
-    // Rise tip up automatically if center is blocked; clamp pitch upward when rail/ball obstructs
     LaunchedEffect(constraint.minElevationDeg, constraint.minTipY) {
         if (elevDeg < constraint.minElevationDeg) elevDeg = constraint.minElevationDeg
         if (tipY < constraint.minTipY) tipY = constraint.minTipY
     }
 
-    fun applyPreset(p: Pool3D.Preset) {
-        haptic.performHapticFeedback(Hx.tick)
-        val b = Pool3D.presetBalls(p)
-        val c = Pool3D.cueConstraint(b, 0.0)
-        preset = p
-        balls = b
+    fun resetTipAndPitchFor(b: List<Pool3D.Ball>, yaw: Double) {
+        val c = Pool3D.cueConstraint(b, yaw)
+        elevDeg = c.minElevationDeg
+        tipX = 0.0
+        tipY = 0.0.coerceAtLeast(c.minTipY)
+    }
+
+    fun startNewMatch(mode: Pool3DRules.GameMode, players: List<String> = defaultPlayersFor(mode, who)) {
+        val freshBalls = Pool3D.buildCutthroatRack()
+        val m = Pool3DRules.startMatch(mode, players)
+        match = m
+        balls = freshBalls
         aimYaw = 0.0
-        elevDeg = c.minElevationDeg          // lowest possible angle in every scenario
-        tipX = 0.0                           // center by default...
-        tipY = 0.0.coerceAtLeast(c.minTipY)  // ...unless blocked, then rise up
+        resetTipAndPitchFor(freshBalls, 0.0)
         activeShot = null
         playFrame = 0
         lastTrail = emptyList()
-        summary = emptyList()
         lastOffCue = null
+        statusText = m.lastCall
+        statusHot = false
         openCard = PoolCard.NONE
     }
 
+    fun applyLabPreset(p: Pool3D.Preset) {
+        val b = Pool3D.presetBalls(p)
+        preset = p
+        balls = b
+        aimYaw = 0.0
+        resetTipAndPitchFor(b, 0.0)
+        activeShot = null
+        playFrame = 0
+        lastTrail = emptyList()
+        lastOffCue = null
+        statusText = p.hint.uppercase()
+        statusHot = false
+        openCard = PoolCard.NONE
+    }
+
+    fun switchTab(next: PoolTab) {
+        haptic.performHapticFeedback(Hx.tick)
+        tab = next
+        when (next) {
+            PoolTab.EIGHT_BALL -> startNewMatch(Pool3DRules.GameMode.EIGHT_BALL)
+            PoolTab.CUTTHROAT -> startNewMatch(Pool3DRules.GameMode.CUTTHROAT)
+            PoolTab.LAB -> applyLabPreset(preset)
+        }
+    }
+
+    fun cyclePlayer(slotIdx: Int) {
+        if (!inMatch || shooting) return
+        val cur = match.players[slotIdx]
+        val available = ORDER.filter { it == cur || it !in match.players }
+        if (available.size < 2) return
+        val nextName = available[(available.indexOf(cur) + 1) % available.size]
+        val nextPlayers = match.players.toMutableList().also { it[slotIdx] = nextName }
+        haptic.performHapticFeedback(Hx.tick)
+        startNewMatch(match.mode, nextPlayers)
+    }
+
     fun fireShot(power: Double) {
-        if (shooting) return
+        if (shooting || (inMatch && match.winner != null)) return
         openCard = PoolCard.NONE
         val shot = Pool3D.simulate(
             balls,
@@ -217,7 +273,6 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
         )
         playFrame = 0
         lastOffCue = null
-        summary = emptyList()
         activeShot = shot
     }
 
@@ -250,25 +305,63 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
             Pool3D.BallSnap(0, cueFinal.x.toFloat(), cueFinal.y.toFloat(), cueFinal.z.toFloat(), cueFinal.status)
         } else null
 
-        val (settled, respotted) = respotCueIfMissing(shot.finalBalls)
-        summary = summarizeShot(shot, respotted)
+        if (inMatch) {
+            val (nextMatch, nextBalls) = Pool3DRules.evaluateShot(match, shot)
+            match = nextMatch
+            balls = nextBalls
+            statusText = nextMatch.lastCall
+            statusHot = nextMatch.lastFoul || nextMatch.winner != null || shot.clearedIds.isNotEmpty()
+            resetTipAndPitchFor(nextBalls, aimYaw)
+        } else {
+            val (settled, respotted) = respotCueForLab(shot.finalBalls)
+            balls = settled
+            statusText = summarizeLabShot(shot, respotted)
+            statusHot = shot.clearedIds.isNotEmpty() ||
+                shot.events.any { it is Pool3D.ShotEvent.Pocketed || it is Pool3D.ShotEvent.OffTable }
+        }
+
         val notable = shot.clearedIds.isNotEmpty() ||
             shot.events.any { it is Pool3D.ShotEvent.Pocketed || it is Pool3D.ShotEvent.OffTable }
         if (notable) haptic.performHapticFeedback(Hx.open) else haptic.performHapticFeedback(Hx.land)
-        balls = settled
         activeShot = null
     }
 
     val shownBalls: List<Pool3D.BallSnap> = activeShot?.let { s ->
         s.frames.getOrElse(playFrame) { s.frames.last() }
-    } ?: balls.map { Pool3D.BallSnap(it.id, it.x.toFloat(), it.y.toFloat(), it.z.toFloat(), it.status) }
+    } ?: balls.map {
+        Pool3D.BallSnap(it.id, it.x.toFloat(), it.y.toFloat(), it.z.toFloat(), it.status, it.qx.toFloat(), it.qy.toFloat(), it.qz.toFloat(), it.qw.toFloat())
+    }
+
+    // Track pocket sink progress (0 -> 1 over ~12 frames) so potted balls drop into the hole smoothly
+    val pocketSink: Map<Int, Pair<Pool3D.BallSnap, Float>> = remember(activeShot, playFrame) {
+        val s = activeShot ?: return@remember emptyMap()
+        val out = mutableMapOf<Int, Pair<Pool3D.BallSnap, Float>>()
+        for (ballId in 0..15) {
+            var potFrame = -1
+            var prevSnap: Pool3D.BallSnap? = null
+            val limit = minOf(playFrame, s.frames.lastIndex)
+            for (f in 1..limit) {
+                val cur = s.frames[f].firstOrNull { it.id == ballId } ?: continue
+                val prev = s.frames[f - 1].firstOrNull { it.id == ballId } ?: continue
+                if (prev.status == Pool3D.BallStatus.ON_TABLE && cur.status == Pool3D.BallStatus.POCKETED) {
+                    potFrame = f
+                    prevSnap = prev
+                    break
+                }
+            }
+            if (potFrame >= 0 && prevSnap != null) {
+                val prog = ((playFrame - potFrame) / 10f).coerceIn(0f, 1f)
+                if (prog < 1f) out[ballId] = prevSnap to prog
+            }
+        }
+        out
+    }
 
     val shownTrail: List<Pool3D.BallSnap> = activeShot?.let { s ->
         s.frames.take((playFrame + 1).coerceAtMost(s.frames.size)).mapNotNull { f -> f.firstOrNull { it.id == 0 } }
     } ?: lastTrail
 
     Box(Modifier.fillMaxSize().background(bg)) {
-        // Everything behind the frosted floating cards & bottom pills is captured in tableHaze
         Column(
             Modifier
                 .fillMaxSize()
@@ -279,87 +372,105 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
                 .padding(horizontal = 12.dp)
                 .padding(top = 6.dp, bottom = 10.dp),
         ) {
-            // ── Compact Top Header ──
-            Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
+            // ── Compact Top Header: Back + Mode Switcher (8-BALL / CUT / LAB) + Reset ──
+            Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .border(1.dp, hair, CircleShape)
                         .press("back") { onBack() },
                     contentAlignment = Alignment.Center,
+                ) { Arrow(Dir.W, 17.dp, ink) }
+
+                Row(
+                    Modifier.weight(1f).height(30.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Arrow(Dir.W, 18.dp, ink)
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        BasicText("POOL 3D", style = geo(700, 11.sp, accent, tracking = 1.6.sp))
-                        if (who != null) BasicText("· $who", style = geo(600, 10.sp, muted, tracking = 1.1.sp))
+                    PoolTab.entries.forEach { t ->
+                        val on = tab == t
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(6.dp))
+                                .then(if (on) Modifier.background(ink) else Modifier.border(1.dp, hair, RoundedCornerShape(6.dp)))
+                                .press(t.name) { switchTab(t) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            BasicText(t.label, style = geo(700, 9.sp, if (on) bg else ink, tracking = 1.1.sp), maxLines = 1)
+                        }
                     }
-                    BasicText(
-                        if (constraint.reason != null) {
-                            "Min ${constraint.minElevationDeg.roundToInt()}° (${constraint.reason.lowercase()})"
-                        } else {
-                            preset.hint
-                        },
-                        style = sans(500, 10.5.sp, muted, line = 12.sp),
-                        maxLines = 1,
-                    )
                 }
+
                 Box(
                     Modifier
-                        .height(32.dp)
-                        .border(1.dp, hair, RoundedCornerShape(8.dp))
-                        .press("reset") { applyPreset(preset) }
-                        .padding(horizontal = 11.dp),
+                        .height(30.dp)
+                        .border(1.dp, hair, RoundedCornerShape(6.dp))
+                        .press("reset") {
+                            haptic.performHapticFeedback(Hx.tick)
+                            if (inMatch) startNewMatch(match.mode, match.players) else applyLabPreset(preset)
+                        }
+                        .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    BasicText("RESET", style = geo(700, 9.5.sp, ink, tracking = 1.2.sp))
+                    BasicText(if (inMatch) "NEW" else "RESET", style = geo(700, 9.sp, ink, tracking = 1.1.sp))
                 }
             }
 
             Spacer(Modifier.height(8.dp))
 
-            // ── Equal-weight scenario selector ──
-            Row(
-                Modifier.fillMaxWidth().height(30.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Pool3D.Preset.entries.forEach { p ->
-                    val on = preset == p
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(6.dp))
-                            .then(if (on) Modifier.background(ink) else Modifier.border(1.dp, hair, RoundedCornerShape(6.dp)))
-                            .press(p.id) { applyPreset(p) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        BasicText(
-                            p.label,
-                            style = geo(700, 9.5.sp, if (on) bg else ink, tracking = 1.3.sp),
-                            maxLines = 1,
-                        )
+            // ── Player Scoreboard & Turn Strip (Match Mode) OR Lab Preset Strip ──
+            if (inMatch) {
+                MatchScoreStrip(
+                    match = match,
+                    balls = balls,
+                    ink = ink,
+                    accent = accent,
+                    hair = hair,
+                    muted = muted,
+                    onTapPlayer = { cyclePlayer(it) },
+                )
+            } else {
+                Row(Modifier.fillMaxWidth().height(34.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Pool3D.Preset.entries.forEach { p ->
+                        val on = preset == p
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(6.dp))
+                                .then(if (on) Modifier.background(accent) else Modifier.border(1.dp, hair, RoundedCornerShape(6.dp)))
+                                .press(p.id) {
+                                    haptic.performHapticFeedback(Hx.tick)
+                                    applyLabPreset(p)
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            BasicText(p.label, style = geo(700, 9.5.sp, if (on) onAccent else ink, tracking = 1.2.sp), maxLines = 1)
+                        }
                     }
                 }
             }
 
             Spacer(Modifier.height(10.dp))
 
-            // ── Main Resting Arena: BIG Portrait Table (left) + Centered Power Lever (right) ──
+            // ── Main Resting Arena: BIG Portrait Table (strictly fitted, never collides with lever!) + Centered Power Lever ──
             Row(
                 Modifier.weight(1f).fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
+                BoxWithConstraints(
                     Modifier.weight(1f).fillMaxHeight(),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val ratio = 0.55f // short side / long side including bezel
+                    val fitW = minOf(maxWidth, maxHeight * ratio)
+                    val fitH = fitW / ratio
                     PortraitPoolTableCanvas(
                         balls = shownBalls,
+                        pocketSink = pocketSink,
                         trail = shownTrail,
                         lastOffCue = if (!shooting) lastOffCue else null,
                         aimYaw = aimYaw,
@@ -368,21 +479,29 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
                         tipY = effectiveTipY,
                         constraint = constraint,
                         shooting = shooting,
+                        ballInHand = ballInHand,
+                        kitchenOnly = match.kitchenOnly,
                         bg = bg,
                         ink = ink,
                         accent = accent,
+                        modifier = Modifier.size(width = fitW, height = fitH),
                         onAim = { newYaw ->
                             aimYaw = newYaw
                             if (lastTrail.isNotEmpty()) lastTrail = emptyList()
-                            if (summary.isNotEmpty()) summary = emptyList()
                             if (lastOffCue != null) lastOffCue = null
+                        },
+                        onMoveCue = { nx, ny ->
+                            if (Pool3DRules.isValidCuePlacement(balls, nx, ny, match.kitchenOnly)) {
+                                balls = balls.map { if (it.id == 0) it.copy(x = nx, y = ny) else it }
+                                lastTrail = emptyList()
+                            }
                         },
                     )
                 }
 
-                // Vertical pull-down power lever centered vertically on the right
+                // Vertical pull-down power lever cleanly separated on the right
                 Box(
-                    Modifier.width(56.dp).fillMaxHeight(),
+                    Modifier.width(50.dp).fillMaxHeight(),
                     contentAlignment = Alignment.Center,
                 ) {
                     VerticalPowerLever(
@@ -390,7 +509,7 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
                         accent = accent,
                         hair = hair,
                         muted = muted,
-                        enabled = !shooting && openCard == PoolCard.NONE,
+                        enabled = !shooting && openCard == PoolCard.NONE && (!inMatch || match.winner == null),
                         onPullChange = { livePull = it },
                         onShoot = { power ->
                             livePull = 0.0
@@ -400,10 +519,10 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
                 }
             }
 
-            Spacer(Modifier.height(74.dp)) // room for floating bottom Angle pill + small Spin ball
+            Spacer(Modifier.height(74.dp))
         }
 
-        // ── Bottom Floating Frosted Bar (Angle pill on left, status in middle, small Spin ball on right) ──
+        // ── Bottom Floating Frosted Bar (Angle pill left, wrapping log center, small Spin ball right) ──
         Row(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -413,7 +532,6 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Cue Angle pill (matches 56dp height of the ball button on the right)
             CueAnglePill(
                 elevDeg = effectiveElev,
                 constraint = constraint,
@@ -429,29 +547,21 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
                 },
             )
 
-            // Quiet inline status chip between controls
-            Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                when {
+            // Wrapping status chip (never clips!)
+            Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                val (chipMsg, hot) = when {
                     shooting -> {
                         val liveCue = shownBalls.firstOrNull { it.id == 0 }
                         val hopMm = liveCue?.let { ((it.z - Pool3D.BALL_R) * 1000.0).coerceAtLeast(0.0).roundToInt() } ?: 0
-                        StatusChip(if (hopMm >= 8) "Z +${hopMm}MM" else "IN MOTION", accent, cardBg, tableHaze, pillStyle, true)
+                        (if (hopMm >= 8) "Z +${hopMm}MM" else "IN MOTION") to true
                     }
-                    livePull >= 0.04 -> {
-                        StatusChip("PULL ${(livePull * 100).roundToInt()}%", accent, cardBg, tableHaze, pillStyle, true)
-                    }
-                    summary.isNotEmpty() -> {
-                        val first = summary.first()
-                        val text = summary.joinToString(" · ") { it.first }
-                        StatusChip(text, if (first.second) accent else ink, cardBg, tableHaze, pillStyle, first.second)
-                    }
-                    else -> {
-                        BasicText("AIM · PULL LEVER", style = geo(600, 9.sp, muted, tracking = 1.1.sp), maxLines = 1)
-                    }
+                    livePull >= 0.04 -> "PULL ${(livePull * 100).roundToInt()}%" to true
+                    ballInHand -> (if (match.kitchenOnly) "BALL IN HAND\nBEHIND LINE" else "BALL IN HAND\nDRAG CUE") to true
+                    else -> statusText to statusHot
                 }
+                StatusChip(chipMsg, if (hot) accent else ink, cardBg, tableHaze, pillStyle, hot)
             }
 
-            // Small Cue-Ball Hit Area (56dp circle, bottom right matching bloob.io)
             SmallTipBallButton(
                 tipX = tipX,
                 tipY = effectiveTipY,
@@ -466,6 +576,38 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
                     openCard = if (openCard == PoolCard.SPIN) PoolCard.NONE else PoolCard.SPIN
                 },
             )
+        }
+
+        // ── Match Winner Frosted Banner ──
+        if (inMatch && match.winner != null && !shooting && openCard == PoolCard.NONE) {
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 32.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .hazeBlur(input = HazeInput.Backdrop(tableHaze), style = frostStyle)
+                    .background(cardBg)
+                    .border(1.5.dp, accent, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BasicText(match.mode.label, style = geo(700, 10.sp, accent, tracking = 1.6.sp))
+                    Spacer(Modifier.height(4.dp))
+                    BasicText("${match.winner} WINS", style = sans(900, 26.sp, ink, tracking = (-0.6).sp))
+                    Spacer(Modifier.height(4.dp))
+                    BasicText(match.lastCall, style = sans(500, 12.sp, muted, line = 16.sp).copy(textAlign = TextAlign.Center))
+                    Spacer(Modifier.height(14.dp))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(accent)
+                            .press("rematch") { startNewMatch(match.mode, match.players) }
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                    ) {
+                        BasicText("REMATCH", style = geo(700, 11.sp, onAccent, tracking = 1.4.sp))
+                    }
+                }
+            }
         }
 
         // ── Frosted Floating Settings Cards (Cue Angle & Spin) ──
@@ -483,7 +625,7 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 80.dp)
-                        .pointerInput(Unit) { detectTapGestures { } }, // consume taps inside card
+                        .pointerInput(Unit) { detectTapGestures { } },
                 ) {
                     when (openCard) {
                         PoolCard.ANGLE -> FrostedAngleCard(
@@ -526,6 +668,77 @@ fun Pool3DScreen(who: String?, onBack: () -> Unit) {
 }
 
 @Composable
+private fun MatchScoreStrip(
+    match: Pool3DRules.MatchState,
+    balls: List<Pool3D.Ball>,
+    ink: Color,
+    accent: Color,
+    hair: Color,
+    muted: Color,
+    onTapPlayer: (Int) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        match.players.forEachIndexed { idx, p ->
+            val isTurn = idx == match.turnIdx && match.winner == null
+            val group = match.groups[p] ?: Pool3DRules.Group.OPEN
+            val ids = Pool3DRules.ballIdsForGroup(group).sorted()
+            val rem = Pool3DRules.remainingBalls(balls, group)
+            val eliminated = match.mode == Pool3DRules.GameMode.CUTTHROAT && rem == 0
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (isTurn) accent.copy(alpha = 0.14f) else Color.Transparent)
+                    .border(if (isTurn) 1.5.dp else 1.dp, if (isTurn) accent else hair, RoundedCornerShape(8.dp))
+                    .pointerInput(p, idx) { detectTapGestures { onTapPlayer(idx) } }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (isTurn) BasicText("→", style = geo(700, 10.sp, accent))
+                        BasicText(
+                            p,
+                            style = sans(800, 11.5.sp, if (eliminated) muted.copy(alpha = 0.45f) else ink, tracking = 0.2.sp),
+                            maxLines = 1,
+                        )
+                    }
+                    BasicText(
+                        if (match.mode == Pool3DRules.GameMode.EIGHT_BALL && group != Pool3DRules.Group.OPEN && rem == 0) "ON 8" else group.label,
+                        style = geo(700, 7.5.sp, if (isTurn) accent else muted, tracking = 0.6.sp),
+                        maxLines = 1,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                if (group != Pool3DRules.Group.OPEN) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ids.forEach { id ->
+                            val onTable = balls.any { it.id == id && it.status == Pool3D.BallStatus.ON_TABLE }
+                            val c = BALL_COLORS[id] ?: Color.Gray
+                            Box(
+                                Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (onTable) c else ink.copy(alpha = 0.14f))
+                                    .border(0.6.dp, if (onTable && id in 9..15) Color.White.copy(alpha = 0.8f) else Color.Transparent, CircleShape),
+                            )
+                        }
+                    }
+                } else {
+                    BasicText(
+                        if (match.isBreak) "BREAK" else "OPEN TABLE",
+                        style = geo(600, 7.5.sp, muted.copy(alpha = 0.7f), tracking = 0.8.sp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun StatusChip(
     text: String,
     textColor: Color,
@@ -536,14 +749,18 @@ private fun StatusChip(
 ) {
     Box(
         Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(14.dp))
             .hazeBlur(input = HazeInput.Backdrop(haze), style = style)
             .background(cardBg)
-            .border(1.dp, if (highlight) textColor.copy(alpha = 0.45f) else textColor.copy(alpha = 0.22f), RoundedCornerShape(50))
-            .padding(horizontal = 11.dp, vertical = 6.dp),
+            .border(1.dp, if (highlight) textColor.copy(alpha = 0.45f) else textColor.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(text, style = geo(700, 9.sp, textColor, tracking = 0.9.sp), maxLines = 1)
+        BasicText(
+            text,
+            style = geo(700, 8.5.sp, textColor, tracking = 0.7.sp, line = 11.sp).copy(textAlign = TextAlign.Center),
+            maxLines = 2,
+        )
     }
 }
 
@@ -569,28 +786,27 @@ private fun CueAnglePill(
             .background(cardBg)
             .border(1.2.dp, borderCol, RoundedCornerShape(50))
             .pointerInput(Unit) { detectTapGestures { onTap() } }
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        // Mini side-profile cue pitch glyph
-        Canvas(Modifier.size(width = 28.dp, height = 22.dp)) {
+        Canvas(Modifier.size(width = 24.dp, height = 20.dp)) {
             val baseY = size.height * 0.80f
-            val ballC = Offset(size.width * 0.78f, baseY - 4.dp.toPx())
+            val ballC = Offset(size.width * 0.78f, baseY - 3.6.dp.toPx())
             drawLine(ink.copy(alpha = 0.4f), Offset(0f, baseY), Offset(size.width, baseY), strokeWidth = 1.dp.toPx())
             val rad = Math.toRadians(elevDeg)
             val len = size.width * 0.62f
-            val tip = Offset(ballC.x - (cos(rad) * 5.dp.toPx()).toFloat(), ballC.y - (sin(rad) * 5.dp.toPx()).toFloat())
+            val tip = Offset(ballC.x - (cos(rad) * 4.5.dp.toPx()).toFloat(), ballC.y - (sin(rad) * 4.5.dp.toPx()).toFloat())
             val butt = Offset(ballC.x - (cos(rad) * len).toFloat(), ballC.y - (sin(rad) * len).toFloat())
-            drawLine(if (locked || active) accent else ink, tip, butt, strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
-            drawCircle(Color(0xFFF6F4EE), radius = 4.dp.toPx(), center = ballC)
-            drawCircle(ink.copy(alpha = 0.7f), radius = 4.dp.toPx(), center = ballC, style = Stroke(0.9.dp.toPx()))
+            drawLine(if (locked || active) accent else ink, tip, butt, strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+            drawCircle(Color(0xFFF6F4EE), radius = 3.6.dp.toPx(), center = ballC)
+            drawCircle(ink.copy(alpha = 0.7f), radius = 3.6.dp.toPx(), center = ballC, style = Stroke(0.8.dp.toPx()))
         }
         Column {
-            BasicText("${elevDeg.roundToInt()}°", style = geo(700, 13.sp, if (locked || active) accent else ink, tracking = 0.4.sp))
+            BasicText("${elevDeg.roundToInt()}°", style = geo(700, 12.5.sp, if (locked || active) accent else ink, tracking = 0.3.sp))
             BasicText(
                 if (locked) "LOCK" else "ANGLE",
-                style = geo(700, 7.5.sp, if (locked) accent else ink.copy(alpha = 0.55f), tracking = 1.1.sp),
+                style = geo(700, 7.sp, if (locked) accent else ink.copy(alpha = 0.55f), tracking = 1.0.sp),
             )
         }
     }
@@ -659,12 +875,12 @@ private fun VerticalPowerLever(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         BasicText(
             if (dragging || pullAnim.value > 0.03f) "${(pullAnim.value * 100).roundToInt()}%" else "PWR",
-            style = geo(700, 10.sp, if (dragging) accent else muted, tracking = 1.1.sp),
+            style = geo(700, 9.5.sp, if (dragging) accent else muted, tracking = 1.0.sp),
         )
         Spacer(Modifier.height(6.dp))
         Box(
             Modifier
-                .width(46.dp)
+                .width(44.dp)
                 .height(256.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(ink.copy(alpha = 0.06f))
@@ -689,9 +905,7 @@ private fun VerticalPowerLever(
                             dragging = false
                             onPullChange(0.0)
                             scope.launch { pullAnim.animateTo(0f, spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium)) }
-                            if (power >= 0.08f) {
-                                onShoot(power.toDouble())
-                            }
+                            if (power >= 0.08f) onShoot(power.toDouble())
                         },
                     ) { change, _ ->
                         change.consume()
@@ -709,7 +923,6 @@ private fun VerticalPowerLever(
             Canvas(Modifier.fillMaxSize()) {
                 val p = pullAnim.value.coerceIn(0f, 1f)
                 val fillH = size.height * p
-                // Brushed horizontal grooves (inspired by bloob.io's power lever)
                 val step = 7.dp.toPx()
                 var y = step
                 while (y < size.height - 2.dp.toPx()) {
@@ -720,20 +933,20 @@ private fun VerticalPowerLever(
                     drawRect(accent.copy(alpha = 0.28f), topLeft = Offset.Zero, size = Size(size.width, fillH))
                     drawLine(accent, Offset(0f, fillH), Offset(size.width, fillH), strokeWidth = 3.dp.toPx())
                 } else {
-                    // Subtle resting handle near top
                     val hy = 16.dp.toPx()
                     drawLine(accent, Offset(8.dp.toPx(), hy), Offset(size.width - 8.dp.toPx(), hy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
                 }
             }
         }
         Spacer(Modifier.height(6.dp))
-        BasicText("↓ PULL", style = geo(700, 8.sp, muted, tracking = 0.9.sp))
+        BasicText("↓ PULL", style = geo(700, 8.sp, muted, tracking = 0.8.sp))
     }
 }
 
 @Composable
 private fun PortraitPoolTableCanvas(
     balls: List<Pool3D.BallSnap>,
+    pocketSink: Map<Int, Pair<Pool3D.BallSnap, Float>>,
     trail: List<Pool3D.BallSnap>,
     lastOffCue: Pool3D.BallSnap?,
     aimYaw: Double,
@@ -742,10 +955,14 @@ private fun PortraitPoolTableCanvas(
     tipY: Double,
     constraint: Pool3D.CueConstraint,
     shooting: Boolean,
+    ballInHand: Boolean,
+    kitchenOnly: Boolean,
     bg: Color,
     ink: Color,
     accent: Color,
+    modifier: Modifier = Modifier,
     onAim: (Double) -> Unit,
+    onMoveCue: (Double, Double) -> Unit,
 ) {
     val lightBg = bg.luminance() > 0.45f
     val cloth = if (lightBg) Color(0xFFE7E4DC) else Color(0xFF1A211D)
@@ -758,19 +975,18 @@ private fun PortraitPoolTableCanvas(
         }
     }
 
-    // Rotate physics table 90 deg so the long side (2.24m, X) matches portrait height!
-    // Mapping: screenX = cx + physY * scale, screenY = cy - physX * scale
+    var draggingCue by remember { mutableStateOf(false) }
+
+    // Rotate physics table 90 deg: screenX = cx + physY * scale, screenY = cy - physX * scale
     Box(
-        Modifier
-            .fillMaxHeight()
-            .aspectRatio(0.55f, matchHeightConstraintsFirst = true)
+        modifier
             .clip(RoundedCornerShape(10.dp))
             .border(1.dp, ink.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
             .background(railFill)
-            .pointerInput(balls, shooting) {
+            .pointerInput(balls, shooting, ballInHand) {
                 if (shooting) return@pointerInput
-                fun updateAim(pos: Offset) {
-                    val cue = balls.firstOrNull { it.id == 0 && it.status == Pool3D.BallStatus.ON_TABLE } ?: return
+                detectTapGestures { pos ->
+                    val cue = balls.firstOrNull { it.id == 0 && it.status == Pool3D.BallStatus.ON_TABLE } ?: return@detectTapGestures
                     val pad = size.width * 0.085f
                     val innerW = (size.width - pad * 2f).coerceAtLeast(1f)
                     val innerH = (size.height - pad * 2f).coerceAtLeast(1f)
@@ -781,29 +997,46 @@ private fun PortraitPoolTableCanvas(
                     val physY = (pos.x - cx) / scale
                     val dx = physX - cue.x
                     val dy = physY - cue.y
-                    if (hypot(dx, dy) > 0.03f) {
-                        onAim(atan2(dy.toDouble(), dx.toDouble()))
-                    }
+                    if (hypot(dx, dy) > 0.03f) onAim(atan2(dy.toDouble(), dx.toDouble()))
                 }
-                detectTapGestures { updateAim(it) }
             }
-            .pointerInput(balls, shooting) {
+            .pointerInput(balls, shooting, ballInHand, kitchenOnly) {
                 if (shooting) return@pointerInput
-                detectDragGestures { change, _ ->
+                detectDragGestures(
+                    onDragStart = { start ->
+                        val cue = balls.firstOrNull { it.id == 0 && it.status == Pool3D.BallStatus.ON_TABLE }
+                        if (ballInHand && cue != null) {
+                            val pad = size.width * 0.085f
+                            val innerW = (size.width - pad * 2f).coerceAtLeast(1f)
+                            val innerH = (size.height - pad * 2f).coerceAtLeast(1f)
+                            val scale = minOf(innerW / (Pool3D.HALF_H.toFloat() * 2f), innerH / (Pool3D.HALF_W.toFloat() * 2f))
+                            val cx = size.width * 0.5f
+                            val cy = size.height * 0.5f
+                            val cuePx = Offset(cx + cue.y * scale, cy - cue.x * scale)
+                            draggingCue = hypot(start.x - cuePx.x, start.y - cuePx.y) < (Pool3D.BALL_R.toFloat() * scale * 2.8f)
+                        } else {
+                            draggingCue = false
+                        }
+                    },
+                    onDragEnd = { draggingCue = false },
+                    onDragCancel = { draggingCue = false },
+                ) { change, _ ->
                     change.consume()
-                    val cue = balls.firstOrNull { it.id == 0 && it.status == Pool3D.BallStatus.ON_TABLE } ?: return@detectDragGestures
                     val pad = size.width * 0.085f
                     val innerW = (size.width - pad * 2f).coerceAtLeast(1f)
                     val innerH = (size.height - pad * 2f).coerceAtLeast(1f)
                     val scale = minOf(innerW / (Pool3D.HALF_H.toFloat() * 2f), innerH / (Pool3D.HALF_W.toFloat() * 2f))
                     val cx = size.width * 0.5f
                     val cy = size.height * 0.5f
-                    val physX = -(change.position.y - cy) / scale
-                    val physY = (change.position.x - cx) / scale
-                    val dx = physX - cue.x
-                    val dy = physY - cue.y
-                    if (hypot(dx, dy) > 0.03f) {
-                        onAim(atan2(dy.toDouble(), dx.toDouble()))
+                    val physX = (-(change.position.y - cy) / scale).toDouble()
+                    val physY = ((change.position.x - cx) / scale).toDouble()
+                    if (draggingCue && ballInHand) {
+                        onMoveCue(physX, physY)
+                    } else {
+                        val cue = balls.firstOrNull { it.id == 0 && it.status == Pool3D.BallStatus.ON_TABLE } ?: return@detectDragGestures
+                        val dx = physX - cue.x
+                        val dy = physY - cue.y
+                        if (hypot(dx, dy) > 0.03) onAim(atan2(dy, dx))
                     }
                 }
             },
@@ -815,27 +1048,41 @@ private fun PortraitPoolTableCanvas(
             val scale = minOf(innerW / (Pool3D.HALF_H.toFloat() * 2f), innerH / (Pool3D.HALF_W.toFloat() * 2f))
             val cx = size.width * 0.5f
             val cy = size.height * 0.5f
-            val tw = Pool3D.HALF_H.toFloat() * 2f * scale // width = short side
-            val th = Pool3D.HALF_W.toFloat() * 2f * scale // height = long side
+            val tw = Pool3D.HALF_H.toFloat() * 2f * scale
+            val th = Pool3D.HALF_W.toFloat() * 2f * scale
             val tLeft = cx - tw * 0.5f
             val tTop = cy - th * 0.5f
             val ballR = Pool3D.BALL_R.toFloat() * scale
 
             fun toScreen(physX: Float, physY: Float) = Offset(cx + physY * scale, cy - physX * scale)
 
-            // Playing surface
+            // Playing surface with subtle overhead lamp vignette so shadows read richly
             drawRect(cloth, topLeft = Offset(tLeft, tTop), size = Size(tw, th))
-            drawRect(railStroke, topLeft = Offset(tLeft, tTop), size = Size(tw, th), style = Stroke(1.2.dp.toPx()))
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.White.copy(alpha = if (lightBg) 0.14f else 0.07f), Color.Black.copy(alpha = 0.18f)),
+                    center = Offset(cx, cy),
+                    radius = th * 0.62f,
+                ),
+                topLeft = Offset(tLeft, tTop),
+                size = Size(tw, th),
+            )
+            // Inner cushion drop shadow around all 4 rails for real depth
+            drawRect(Color.Black.copy(alpha = 0.25f), topLeft = Offset(tLeft, tTop), size = Size(tw, th), style = Stroke(3.dp.toPx()))
+            drawRect(railStroke, topLeft = Offset(tLeft, tTop), size = Size(tw, th), style = Stroke(1.dp.toPx()))
 
-            // Head string (bottom quarter), center line, center & foot spots
+            // Head string (bottom quarter), center line, spots
             val markInk = if (lightBg) Color(0xFF1A1A1A).copy(alpha = 0.14f) else Color(0xFFF6F4EE).copy(alpha = 0.13f)
             val headY = cy + Pool3D.HALF_W.toFloat() * 0.50f * scale
-            drawLine(markInk, Offset(tLeft, headY), Offset(tLeft + tw, headY), strokeWidth = 1f)
+            if (ballInHand && kitchenOnly) {
+                drawRect(accent.copy(alpha = 0.10f), topLeft = Offset(tLeft, headY), size = Size(tw, (tTop + th) - headY))
+            }
+            drawLine(if (ballInHand && kitchenOnly) accent.copy(alpha = 0.7f) else markInk, Offset(tLeft, headY), Offset(tLeft + tw, headY), strokeWidth = 1.2f)
             drawLine(markInk, Offset(tLeft, cy), Offset(tLeft + tw, cy), strokeWidth = 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f)))
             drawCircle(markInk, radius = 3.dp.toPx(), center = Offset(cx, cy))
             drawCircle(markInk, radius = 2.5.dp.toPx(), center = toScreen(Pool3D.HALF_W.toFloat() * 0.45f, 0f))
 
-            // Rail diamonds along vertical long rails and horizontal short rails
+            // Rail diamonds
             val diamondColor = Color(0xFFF6F4EE).copy(alpha = 0.35f)
             for (i in 1..7) {
                 if (i == 4) continue
@@ -853,11 +1100,12 @@ private fun PortraitPoolTableCanvas(
             val pR = Pool3D.POCKET_R.toFloat() * scale * 0.85f
             Pool3D.POCKETS.forEach { (px, py) ->
                 val p = toScreen(px.toFloat(), py.toFloat())
-                drawCircle(Color(0xFF070707), radius = pR, center = p)
-                drawCircle(accent.copy(alpha = 0.28f), radius = pR, center = p, style = Stroke(1f))
+                drawCircle(Color(0xFF060606), radius = pR, center = p)
+                drawCircle(Color.Black.copy(alpha = 0.45f), radius = pR + 2f, center = p, style = Stroke(2f))
+                drawCircle(accent.copy(alpha = 0.25f), radius = pR, center = p, style = Stroke(1f))
             }
 
-            // Trajectory trail (dashed on cloth, solid accent when airborne)
+            // Trajectory trail
             if (trail.size >= 2) {
                 for (i in 1 until trail.size) {
                     val a = trail[i - 1]
@@ -877,10 +1125,20 @@ private fun PortraitPoolTableCanvas(
                 }
             }
 
-            // Aim line, ghost ball & foreshortened cue shaft
+            // Sinking animation for newly pocketed balls
+            pocketSink.values.forEach { (snap, prog) ->
+                val center = toScreen(snap.x, snap.y)
+                val shrink = (1f - prog * 0.65f).coerceAtLeast(0.2f)
+                drawPoolBall3D(snap, center, ballR * shrink, accent, tipX, tipY, shooting = true, alpha = 1f - prog, numPaint = numPaint)
+            }
+
+            // Aim line, ghost ball & foreshortened cue stick
             val cue = balls.firstOrNull { it.id == 0 && it.status == Pool3D.BallStatus.ON_TABLE }
             if (!shooting && cue != null) {
                 val cuePos = toScreen(cue.x, cue.y)
+                if (ballInHand) {
+                    drawCircle(accent.copy(alpha = 0.85f), radius = ballR * 1.65f, center = cuePos, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f))))
+                }
                 val fxPhys = cos(aimYaw).toFloat()
                 val fyPhys = sin(aimYaw).toFloat()
                 val aimEnd = findFirstRayContact(balls, cue, fxPhys, fyPhys)
@@ -893,14 +1151,13 @@ private fun PortraitPoolTableCanvas(
                     style = Stroke(1.2.dp.toPx()),
                 )
 
-                // Forward direction on screen: (fyPhys, -fxPhys)
                 val sx = fyPhys
                 val sy = -fxPhys
                 val shaftLen = (0.58f * scale) * cos(Math.toRadians(elevDeg)).toFloat().coerceAtLeast(0.28f)
                 val tipGap = ballR * 1.45f
                 val sStart = Offset(cuePos.x - sx * tipGap, cuePos.y - sy * tipGap)
                 val sEnd = Offset(cuePos.x - sx * (tipGap + shaftLen), cuePos.y - sy * (tipGap + shaftLen))
-                drawLine(Color(0xFF0A0A0A).copy(alpha = 0.25f), sStart + Offset(2f, 3f), sEnd + Offset(2f, 3f), strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(Color.Black.copy(alpha = 0.28f), sStart + Offset(2.5f, 3.5f), sEnd + Offset(2.5f, 3.5f), strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
                 drawLine(if (lightBg) Color(0xFF282623) else Color(0xFFE7E2D8), sStart, sEnd, strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
                 drawLine(accent, sStart, Offset(cuePos.x - sx * (tipGap + 8.dp.toPx()), cuePos.y - sy * (tipGap + 8.dp.toPx())), strokeWidth = 4.2.dp.toPx(), cap = StrokeCap.Round)
 
@@ -918,37 +1175,45 @@ private fun PortraitPoolTableCanvas(
                 }
             }
 
-            // Shadows + airborne ground rings
+            // Grounded contact shadows + offset cast shadows (separate cleanly when airborne!)
             val activeBalls = balls.filter { it.status == Pool3D.BallStatus.ON_TABLE }.sortedBy { it.z }
             activeBalls.forEach { b ->
                 val h = (b.z - Pool3D.BALL_R.toFloat()).coerceAtLeast(0f)
                 val ground = toScreen(b.x, b.y)
-                val shadowOff = Offset(h * scale * 0.55f + 1.5f, h * scale * 0.72f + 2f)
-                val shadowScale = (1f - h / (Pool3D.BALL_R.toFloat() * 14f)).coerceIn(0.62f, 1f)
+                val airborne = b.z > Pool3D.BALL_R.toFloat() * 1.35f
+                val shadowOff = Offset(h * scale * 0.55f + 2.2f, h * scale * 0.72f + 3.0f)
+                val shadowScale = (1f - h / (Pool3D.BALL_R.toFloat() * 14f)).coerceIn(0.60f, 1.04f)
                 drawCircle(
-                    Color.Black.copy(alpha = (0.34f - h / (Pool3D.BALL_R.toFloat() * 18f)).coerceIn(0.12f, 0.34f)),
-                    radius = ballR * shadowScale,
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.Black.copy(alpha = (0.44f - h / (Pool3D.BALL_R.toFloat() * 16f)).coerceIn(0.14f, 0.44f)), Color.Transparent),
+                        center = ground + shadowOff,
+                        radius = ballR * shadowScale * 1.25f,
+                    ),
+                    radius = ballR * shadowScale * 1.25f,
                     center = ground + shadowOff,
                 )
-                if (b.z > Pool3D.BALL_R.toFloat() * 1.35f) {
+                if (!airborne) {
+                    // Tight ambient occlusion ring right beneath resting balls so they sit solidly on the slate
+                    drawCircle(Color.Black.copy(alpha = 0.24f), radius = ballR * 1.02f, center = ground + Offset(0.5f, 1.2f))
+                } else {
                     drawCircle(accent.copy(alpha = 0.75f), radius = ballR * 1.15f, center = ground, style = Stroke(1.2.dp.toPx()))
                 }
             }
 
-            // Balls (sorted by height so jumping balls paint cleanly above blockers)
+            // 3D rolling spheres sorted by height
             activeBalls.forEach { b ->
                 val h = (b.z - Pool3D.BALL_R.toFloat()).coerceAtLeast(0f)
                 val ground = toScreen(b.x, b.y)
                 val liftPx = h * scale * 0.58f
                 val center = Offset(ground.x, ground.y - liftPx)
                 val visR = ballR * (1f + (h / Pool3D.BALL_R.toFloat()) * 0.13f).coerceAtMost(1.62f)
-                drawPoolBall(b.id, center, visR, accent, tipX, tipY, shooting, numPaint)
+                drawPoolBall3D(b, center, visR, accent, tipX, tipY, shooting, alpha = 1f, numPaint = numPaint)
                 if (b.z > Pool3D.BALL_R.toFloat() * 1.35f) {
                     drawLine(accent.copy(alpha = 0.55f), ground, center, strokeWidth = 1.dp.toPx())
                 }
             }
 
-            // Off-table ghost marker outside the rail
+            // Off-table ghost marker
             val offToShow = buildList {
                 balls.filter { it.status == Pool3D.BallStatus.OFF_TABLE }.forEach { add(it) }
                 if (lastOffCue != null && balls.none { it.id == 0 && it.status == Pool3D.BallStatus.OFF_TABLE }) {
@@ -968,44 +1233,90 @@ private fun PortraitPoolTableCanvas(
     }
 }
 
-private fun DrawScope.drawPoolBall(
-    id: Int,
+/**
+ * Draws one billiard ball with 3D quaternion-driven rolling animation:
+ * rotated stripe band, moving/foreshortening number badge, cue chalk dot,
+ * spherical lighting gradient, and specular highlight.
+ */
+private fun DrawScope.drawPoolBall3D(
+    b: Pool3D.BallSnap,
     center: Offset,
     r: Float,
     accent: Color,
     tipX: Double,
     tipY: Double,
     shooting: Boolean,
+    alpha: Float,
     numPaint: Paint,
 ) {
-    val baseColor = BALL_COLORS[id] ?: Color(0xFFCCCCCC)
-    if (id in 9..15) {
-        drawCircle(Color(0xFFF6F4EE), radius = r, center = center)
-        val clip = Path().apply { addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r)) }
-        clipPath(clip) {
-            drawRect(baseColor, topLeft = Offset(center.x - r, center.y - r * 0.52f), size = Size(r * 2f, r * 1.04f))
+    val baseColor = (BALL_COLORS[b.id] ?: Color(0xFFCCCCCC)).copy(alpha = alpha)
+    val circle = Path().apply { addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r)) }
+
+    // Rotate body axes into world space, then project onto portrait screen: (screenX = physY, screenY = -physX)
+    val (p1x, p1y, p1z) = rotateByQuat(0f, 0f, 1f, b.qx, b.qy, b.qz, b.qw) // number badge pole
+    val (sAx, sAy, _) = rotateByQuat(0f, 1f, 0f, b.qx, b.qy, b.qz, b.qw)   // stripe axis perpendicular to pole
+
+    if (b.id in 9..15) {
+        drawCircle(Color(0xFFF6F4EE).copy(alpha = alpha), radius = r, center = center)
+        clipPath(circle) {
+            val axisScrX = sAy
+            val axisScrY = -sAx
+            val bandDeg = Math.toDegrees(atan2(axisScrY.toDouble(), axisScrX.toDouble())).toFloat()
+            rotate(degrees = bandDeg, pivot = center) {
+                drawRect(baseColor, topLeft = Offset(center.x - r * 0.56f, center.y - r * 1.4f), size = Size(r * 1.12f, r * 2.8f))
+            }
         }
     } else {
         drawCircle(baseColor, radius = r, center = center)
     }
 
-    drawCircle(Color.Black.copy(alpha = 0.35f), radius = r, center = center, style = Stroke(0.9f))
-    drawCircle(Color.White.copy(alpha = 0.32f), radius = r * 0.25f, center = Offset(center.x - r * 0.30f, center.y - r * 0.30f))
-
-    if (id == 0) {
-        if (!shooting) {
-            val dotX = center.x + (tipX.toFloat() * r * 0.65f)
-            val dotY = center.y - (tipY.toFloat() * r * 0.65f)
-            drawCircle(accent, radius = (r * 0.20f).coerceAtLeast(1.8f), center = Offset(dotX, dotY))
+    // Badge / chalk dot riding the sphere surface
+    clipPath(circle) {
+        if (b.id == 0) {
+            if (!shooting) {
+                val dotX = center.x + (tipX.toFloat() * r * 0.65f)
+                val dotY = center.y - (tipY.toFloat() * r * 0.65f)
+                drawCircle(accent.copy(alpha = alpha), radius = (r * 0.20f).coerceAtLeast(1.8f), center = Offset(dotX, dotY))
+            } else {
+                // While rolling, show a tiny moving chalk/measles dot driven by the quaternion
+                val dot = if (p1z >= 0f) Triple(p1y, -p1x, p1z) else Triple(-p1y, p1x, -p1z)
+                val dc = Offset(center.x + dot.first * r * 0.86f, center.y + dot.second * r * 0.86f)
+                drawCircle(accent.copy(alpha = (0.35f + 0.65f * dot.third) * alpha), radius = (r * 0.17f).coerceAtLeast(1.4f), center = dc)
+            }
+        } else {
+            // Draw whichever pole faces the camera so the number stays legible while unmistakably tumbling
+            val facingFront = p1z >= 0f
+            val scrX = if (facingFront) p1y else -p1y
+            val scrY = if (facingFront) -p1x else p1x
+            val depth = abs(p1z).coerceIn(0f, 1f)
+            if (depth > 0.16f) {
+                val badgeC = Offset(center.x + scrX * r * 0.86f, center.y + scrY * r * 0.86f)
+                val badgeR = r * (0.34f + 0.15f * depth)
+                drawCircle(Color(0xFFF8F6F0).copy(alpha = alpha * (0.55f + 0.45f * depth)), radius = badgeR, center = badgeC)
+                if (depth > 0.38f) {
+                    numPaint.color = Color(0xFF141412).copy(alpha = alpha * ((depth - 0.25f) / 0.75f).coerceIn(0f, 1f)).toArgb()
+                    numPaint.textSize = badgeR * 1.38f
+                    val fm = numPaint.fontMetrics
+                    val baseline = badgeC.y - (fm.ascent + fm.descent) * 0.5f
+                    drawContext.canvas.nativeCanvas.drawText(b.id.toString(), badgeC.x, baseline, numPaint)
+                }
+            }
         }
-    } else {
-        drawCircle(Color(0xFFF8F6F0), radius = r * 0.48f, center = center)
-        numPaint.color = Color(0xFF141412).toArgb()
-        numPaint.textSize = r * 0.68f
-        val fm = numPaint.fontMetrics
-        val baseline = center.y - (fm.ascent + fm.descent) * 0.5f
-        drawContext.canvas.nativeCanvas.drawText(id.toString(), center.x, baseline, numPaint)
+
+        // Spherical shading gradient (gives tangible 3D volume instead of flat circles)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.34f * alpha)),
+                center = Offset(center.x - r * 0.28f, center.y - r * 0.28f),
+                radius = r * 1.32f,
+            ),
+            radius = r,
+            center = center,
+        )
     }
+
+    drawCircle(Color.Black.copy(alpha = 0.35f * alpha), radius = r, center = center, style = Stroke(0.9f))
+    drawCircle(Color.White.copy(alpha = 0.42f * alpha), radius = r * 0.22f, center = Offset(center.x - r * 0.30f, center.y - r * 0.30f))
 }
 
 private fun findFirstRayContact(
@@ -1086,13 +1397,7 @@ private fun FrostedAngleCard(
             }
         }
         Spacer(Modifier.height(12.dp))
-        ElevationProfileCanvas(
-            elevDeg = elevDeg,
-            constraint = constraint,
-            ink = ink,
-            accent = accent,
-            onChange = onChange,
-        )
+        ElevationProfileCanvas(elevDeg, constraint, ink, accent, onChange)
         Spacer(Modifier.height(12.dp))
         val minInt = constraint.minElevationDeg.roundToInt()
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1202,15 +1507,7 @@ private fun FrostedSpinCard(
             }
         }
         Spacer(Modifier.height(12.dp))
-        TipStrikeCanvas(
-            tipX = tipX,
-            tipY = tipY,
-            minTipY = minTipY,
-            ink = ink,
-            accent = accent,
-            modifier = Modifier.size(188.dp),
-            onChange = onChange,
-        )
+        TipStrikeCanvas(tipX, tipY, minTipY, ink, accent, Modifier.size(188.dp), onChange)
         Spacer(Modifier.height(10.dp))
         val tx = (tipX * 100).roundToInt()
         val ty = (tipY * 100).roundToInt()
