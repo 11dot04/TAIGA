@@ -163,6 +163,7 @@ fun PlaySection(
     onWatcher: () -> Unit,
     onDotsBoxes: () -> Unit = {},
     onDailyWord: () -> Unit = {},
+    onPool3D: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val hair = SheetInk.copy(alpha = 0.35f)
@@ -182,6 +183,8 @@ fun PlaySection(
             PlayCard("DOTS & BOXES", "Async 4 × 4 grid, take turns over days", Color.Transparent, SheetInk, hair, Modifier.weight(1f).fillMaxHeight().heightIn(min = 104.dp)) { onDotsBoxes() }
             PlayCard("DAILY WORD", "One 5-letter word a day, spoiler-free board", Color.Transparent, SheetInk, hair, Modifier.weight(1f).fillMaxHeight().heightIn(min = 104.dp)) { onDailyWord() }
         }
+        Spacer(Modifier.height(8.dp))
+        PlayCard("POOL 3D", "3D table physics: jump shots, rail-frozen cue pitch, spin and off-table fly-outs", Color.Transparent, SheetInk, hair, Modifier.fillMaxWidth().heightIn(min = 82.dp)) { onPool3D() }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PlayCard("BLOOB.IO POOL", "Logs the games you play on bloob.io", Color.Transparent, SheetInk, hair, Modifier.weight(1f).fillMaxHeight().heightIn(min = 104.dp)) { onPool() }

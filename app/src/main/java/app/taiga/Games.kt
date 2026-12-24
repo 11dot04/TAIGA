@@ -98,6 +98,7 @@ fun GamesScreen(
     onPlayLudo: () -> Unit = {},
     onDotsBoxes: () -> Unit = {},
     onDailyWord: () -> Unit = {},
+    onPool3D: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     val games = remember(matches) { liveGames(matches).filter { it.onTab } }
@@ -109,7 +110,7 @@ fun GamesScreen(
             BasicText("TGA", style = sans(800, 14.sp, SheetInk, tracking = (-0.2).sp))
         }
 
-        PlaySection(onHand = { HandLive.open = true }, onLudo = onPlayLudo, onPool = onAutoPool, onWatcher = onAutoLudo, onDotsBoxes = onDotsBoxes, onDailyWord = onDailyWord)
+        PlaySection(onHand = { HandLive.open = true }, onLudo = onPlayLudo, onPool = onAutoPool, onWatcher = onAutoLudo, onDotsBoxes = onDotsBoxes, onDailyWord = onDailyWord, onPool3D = onPool3D)
 
         // Your record, up front
         if (who == null) {

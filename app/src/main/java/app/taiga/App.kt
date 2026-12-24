@@ -153,6 +153,7 @@ fun App(sil: Sil, art: Art) {
     var countdownOpen by remember { mutableStateOf(false) }
     var dotsBoxesOpen by remember { mutableStateOf(false) }
     var dailyWordOpen by remember { mutableStateOf(false) }
+    var pool3dOpen by remember { mutableStateOf(false) }
     var themes by remember { mutableStateOf<Map<String, ThemeChoice>>(emptyMap()) }
     var places by remember { mutableStateOf<Map<String, Place>>(emptyMap()) }
     var walkieDrops by remember { mutableStateOf<Map<String, VoiceDrop>>(emptyMap()) }
@@ -311,6 +312,7 @@ fun App(sil: Sil, art: Art) {
                         onPlayLudo = { ludoPlay = true },
                         onDotsBoxes = { dotsBoxesOpen = true },
                         onDailyWord = { dailyWordOpen = true },
+                        onPool3D = { pool3dOpen = true },
                     )
                     2 -> PlansScreen(who, verified, active = !forReal, onWho = { picking = true }, onForReal = { forReal = true }, preset = pitch, onPreset = { pitch = null }, onSketch = { sketch = true }, onTickets = { tickets = true })
                     3 -> MuseumScreen(
@@ -424,6 +426,7 @@ fun App(sil: Sil, art: Art) {
         if (countdownOpen) CountdownSheet { countdownOpen = false }
         if (dotsBoxesOpen) DotsBoxesScreen(who, verified) { dotsBoxesOpen = false }
         if (dailyWordOpen) DailyWordScreen(who, verified) { dailyWordOpen = false }
+        if (pool3dOpen) Pool3DScreen(who) { pool3dOpen = false }
         if (tour) TourScreen { tour = false }
         else if (news.isNotEmpty()) WhatsNewScreen(news) { news = emptyList() }
         if (picking) WhoDialog(
@@ -447,7 +450,7 @@ fun App(sil: Sil, art: Art) {
         // full-screen play and drawing screens are flat: no edge blur and no page title laid over them
         val flat = ground || HandLive.open || pour || sketch || tickets || about || playlist || chain || h2h ||
             forReal || profile != null || game != null || room != null || story != null || deck != null || ludoPlay ||
-            walkie || vinyl || themesOpen || countdownOpen || dotsBoxesOpen || dailyWordOpen
+            walkie || vinyl || themesOpen || countdownOpen || dotsBoxesOpen || dailyWordOpen || pool3dOpen
         // Home draws its own header, and the blur would smear its text
         if (!bloobPool && !flat && tab != 0) EdgeBlur(rootHaze)
         if (!flat) TopChromeRow()
