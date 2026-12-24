@@ -186,6 +186,16 @@ object Heavens {
         return b
     }
 
+    /**
+     * The point on Earth that has [b] straight overhead: latitude and east longitude in degrees (-180..180).
+     * For the Sun this is the centre of daylight; the day/night line is 90 degrees from it.
+     */
+    fun subpoint(b: Body, utcMillis: Long): Pair<Double, Double> {
+        val (ra, dec) = equatorial(b, utcMillis)
+        val lon = rev(ra - siderealDeg(jd(utcMillis), 0.0) + 180.0) - 180.0
+        return dec to lon
+    }
+
     /** Looking down on the ecliptic from the north: Earth and the planets as seen from the Sun, plus the Moon's longitude around Earth. */
     fun system(utcMillis: Long): Orrery {
         val d = jd(utcMillis) - 2451543.5
