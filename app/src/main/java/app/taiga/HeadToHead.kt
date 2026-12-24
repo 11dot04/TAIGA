@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,10 +47,10 @@ private class Tally(val a: Int, val b: Int, val draw: Int = 0) {
     val total get() = a + b + draw
 }
 
-private class PenMatch(val x: String, val sx: Int, val y: String, val sy: Int)
+internal class PenMatch(val x: String, val sx: Int, val y: String, val sy: Int)
 
 /** Pen-fighting Season 6, from the tournament page. Scores are legs. */
-private val S6 = listOf(
+internal val S6 = listOf(
     PenMatch("ARYR", 2, "AYUR", 0), PenMatch("NIKK", 3, "ARYK", 0),
     PenMatch("AYUR", 2, "ARYK", 1), PenMatch("ARYR", 2, "NIKK", 1),
     PenMatch("NIKK", 2, "AYUR", 0), PenMatch("ARYR", 2, "ARYK", 1),
@@ -102,7 +103,9 @@ fun HeadToHeadScreen(matches: List<LoggedMatch> = emptyList(), onBack: () -> Uni
     val haptic = LocalHapticFeedback.current
     var a by remember { mutableStateOf("ARYR") }
     var b by remember { mutableStateOf("NIKK") }
+    var oracle by remember { mutableStateOf(false) }
     val names = remember { PLAYERS.reversed() }
+    if (oracle) OracleScreen(remember(ludo, pool) { oracleContests(ludo, pool) }) { oracle = false }
 
     Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
         Column(
@@ -151,6 +154,8 @@ fun HeadToHeadScreen(matches: List<LoggedMatch> = emptyList(), onBack: () -> Uni
                     "${ft.total} matches between them, group stage and playoffs." + (if (ft.draw > 0) " ${ft.draw} drawn." else ""),
                 )
             }
+            Spacer(Modifier.height(4.dp))
+            BasicText("Skill or luck? Ask the Oracle", style = sans(800, 16.sp, Orange), modifier = Modifier.clickable { oracle = true })
         }
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
     }
