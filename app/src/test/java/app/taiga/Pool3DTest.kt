@@ -105,4 +105,25 @@ class Pool3DTest {
         assertTrue("Expected #8 cleared on FLY preset (cleared=${res.clearedIds}, maxCueZ=${res.maxCueHeight})", 8 in res.clearedIds)
         assertEquals("Expected cue ball to fly off table on FLY preset (events=${res.events})", Pool3D.BallStatus.OFF_TABLE, cueFinal.status)
     }
+
+    @Test
+    fun centerHitRailBounceDoesNotSwerve() {
+        // Shoot diagonally with zero spin into the top rail (y = -HALF_H) well left of the side pocket
+        val balls = listOf(Pool3D.Ball(0, -0.65, -0.10))
+        val res = Pool3D.simulate(
+            balls,
+            Pool3D.ShotInput(aimYaw = -0.95, elevationDeg = 0.0, tipX = 0.0, tipY = 0.0, power = 0.35),
+        )
+        val cuePath = res.frames.map { f -> f.first { it.id == 0 } }
+        val bounceIdx = cuePath.indices.minByOrNull { cuePath[it].y } ?: error("No frames")
+        val p1 = cuePath.getOrNull(bounceIdx + 3) ?: error("Too short after bounce (size=${cuePath.size}, bounce=$bounceIdx)")
+        val p2 = cuePath.getOrNull(bounceIdx + 12) ?: error("Too short after bounce")
+        val p3 = cuePath.getOrNull(bounceIdx + 24) ?: error("Too short after bounce")
+        val a1 = kotlin.math.atan2((p2.y - p1.y).toDouble(), (p2.x - p1.x).toDouble())
+        val a2 = kotlin.math.atan2((p3.y - p2.y).toDouble(), (p3.x - p2.x).toDouble())
+        var diff = kotlin.math.abs(a2 - a1)
+        if (diff > PI) diff = 2 * PI - diff
+        val diffDeg = Math.toDegrees(diff)
+        assertTrue("Center-hit rail bounce swerved too much: $diffDeg deg", diffDeg < 4.5)
+    }
 }

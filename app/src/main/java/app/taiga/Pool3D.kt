@@ -37,7 +37,7 @@ object Pool3D {
     const val MU_BALL = 0.055           // ball-to-ball tangent throw friction
     const val E_BALL = 0.94             // ball-to-ball restitution
     const val E_RAIL = 0.78             // cushion restitution
-    const val E_SLATE = 0.58            // slate vertical restitution (creates jump shots!)
+    const val E_SLATE = 0.45            // slate/cloth vertical restitution (realistic jump rebound)
 
     val POCKETS = listOf(
         -HALF_W to -HALF_H,
@@ -391,8 +391,15 @@ object Pool3D {
                             if (clearsRail) {
                                 // Airborne ball clears the cushion — keep flying outward!
                             } else {
+                                val oldVx = vx
                                 x = x.coerceIn(-xLimit, xLimit)
-                                vx = -vx * E_RAIL
+                                vx = -oldVx * E_RAIL
+                                val dvx = vx - oldVx
+                                // Cushion nose contacts above center (z = RAIL_H - BALL_R), flipping forward roll
+                                val noseZ = (RAIL_H - BALL_R).coerceAtLeast(0.0)
+                                wy += (noseZ * dvx) / (0.4 * BALL_R * BALL_R)
+                                val targetWy = vx / BALL_R
+                                wy = wy * 0.45 + targetWy * 0.55
                                 // Side english shifts angle parallel to the rail
                                 val railSign = if (x > 0) 1.0 else -1.0
                                 vy += wz * BALL_R * 0.28 * railSign
@@ -404,8 +411,15 @@ object Pool3D {
                             if (clearsRail) {
                                 // Airborne ball clears the cushion — keep flying outward!
                             } else {
+                                val oldVy = vy
                                 y = y.coerceIn(-yLimit, yLimit)
-                                vy = -vy * E_RAIL
+                                vy = -oldVy * E_RAIL
+                                val dvy = vy - oldVy
+                                // Cushion nose contacts above center (z = RAIL_H - BALL_R), flipping forward roll
+                                val noseZ = (RAIL_H - BALL_R).coerceAtLeast(0.0)
+                                wx += -(noseZ * dvy) / (0.4 * BALL_R * BALL_R)
+                                val targetWx = -vy / BALL_R
+                                wx = wx * 0.45 + targetWx * 0.55
                                 val railSign = if (y > 0) 1.0 else -1.0
                                 vx += -wz * BALL_R * 0.28 * railSign
                                 wz *= 0.6
