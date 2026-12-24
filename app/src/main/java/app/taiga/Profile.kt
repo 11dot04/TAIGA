@@ -181,8 +181,10 @@ fun ProfileScreen(name: String, art: Art, from: Offset, matches: List<LoggedMatc
             Cabinet(shelves)
             Chapter("02", "Form") { FormBlocks(days) }
             Chapter("03", "Numbers") { LiveNumbers(name, days) }
-            Chapter("04", "Rivals") { Rivals(name, days) }
-            Chapter("05", "Their days") { TheirDays(days) }
+            val intelligence = remember(name, matches) { analyzeMember(name, memberArchive(ctx, matches)) }
+            Chapter("04", "Intelligence") { MemberIntelligencePanel(intelligence) }
+            Chapter("05", "Rivals") { Rivals(name, days) }
+            Chapter("06", "Their days") { TheirDays(days) }
             PenSection(name, p.pen)
             Spacer(Modifier.height(110.dp).navigationBarsPadding())
         }
@@ -577,7 +579,7 @@ private fun ShelfRow(s: Shelf) {
 @Composable
 private fun PenSection(name: String, pen: PenInfo) {
     Column(Modifier.padding(top = 28.dp)) {
-        BasicText("06", Modifier.padding(horizontal = 18.dp), style = sans(800, 11.sp, Orange, tracking = 1.4.sp))
+        BasicText("07", Modifier.padding(horizontal = 18.dp), style = sans(800, 11.sp, Orange, tracking = 1.4.sp))
         SectionTitle("Signature", "PEN")
         Spacer(Modifier.height(14.dp))
         assetBitmap("pens/${name.lowercase()}.webp")?.let {

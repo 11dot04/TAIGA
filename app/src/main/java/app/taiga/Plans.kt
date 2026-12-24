@@ -171,6 +171,7 @@ private val OWED = listOf(
 fun PlansScreen(
     who: String?, verified: Boolean, active: Boolean, onWho: () -> Unit, onForReal: () -> Unit,
     preset: String? = null, onPreset: () -> Unit = {}, onSketch: () -> Unit = {}, onTickets: () -> Unit = {},
+    matches: List<LoggedMatch> = emptyList(),
 ) {
     val ctx = LocalContext.current
     val cloud = remember { Cloud.available(ctx) }
@@ -182,6 +183,11 @@ fun PlansScreen(
     }
     var plans by remember { mutableStateOf(emptyList<Plan>()) }
     var allFree by remember { mutableStateOf(emptyMap<String, Set<String>>()) }
+    val planningHistory = remember(matches) {
+        (listOf("ludo", "pool").flatMap { game -> record(ctx, game, matches) } +
+            matches.filter { it.game !in setOf("ludo", "pool") && it.source != RECORD })
+            .distinctBy { it.game to it.id }
+    }
     DisposableEffect(repo) {
         val stop = repo?.listen({ plans = it }, { allFree = it })
         onDispose { stop?.invoke() }
@@ -313,6 +319,20 @@ fun PlansScreen(
                 style = sans(400, 14.sp, Paper.copy(alpha = 0.75f), line = 20.sp),
             )
         }
+
+        PlansIntelligencePanel(
+            allFree = allFree,
+            matches = planningHistory,
+            sharedAvailability = cloud && verified,
+            onUseDate = { date ->
+                pdate = date
+                scope.launch { scroll.animateScrollTo(boardTop.toInt()) }
+            },
+            onPitchGame = { gameName ->
+                idea = "$gameName night"
+                scope.launch { scroll.animateScrollTo(boardTop.toInt()) }
+            },
+        )
 
         // On the board
         val bInk = OnAccent
