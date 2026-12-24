@@ -164,6 +164,7 @@ fun PlaySection(
     onDotsBoxes: () -> Unit = {},
     onDailyWord: () -> Unit = {},
     onPool3D: () -> Unit = {},
+    onSignalRoom: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val hair = SheetInk.copy(alpha = 0.35f)
@@ -183,6 +184,8 @@ fun PlaySection(
             PlayCard("DOTS & BOXES", "Async 4 × 4 grid, take turns over days", Color.Transparent, SheetInk, hair, Modifier.weight(1f).fillMaxHeight().heightIn(min = 104.dp)) { onDotsBoxes() }
             PlayCard("DAILY WORD", "One 5-letter word a day, spoiler-free board", Color.Transparent, SheetInk, hair, Modifier.weight(1f).fillMaxHeight().heightIn(min = 104.dp)) { onDailyWord() }
         }
+        Spacer(Modifier.height(8.dp))
+        PlayCard("THE SIGNAL ROOM", "Bayesian case files. Weigh evidence, update the odds, and score your confidence.", Orange, OnAccent, null, Modifier.fillMaxWidth().heightIn(min = 88.dp)) { Fresh.mark(ctx, "signal-room"); onSignalRoom() }
         Spacer(Modifier.height(8.dp))
         PlayCard("POOL 3D", "3D table physics: jump shots, rail-frozen cue pitch, spin and off-table fly-outs", Color.Transparent, SheetInk, hair, Modifier.fillMaxWidth().heightIn(min = 82.dp)) { onPool3D() }
         Spacer(Modifier.height(8.dp))
