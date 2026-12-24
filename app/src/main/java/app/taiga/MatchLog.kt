@@ -226,7 +226,7 @@ class MatchStore(ctx: Context) {
             id = id,
             game = o.optString("game", ""),
             title = o.optString("title", ""),
-            date = o.optString("date", todayIso()),
+            date = o.optString("date", ""),
             whenLabel = o.optString("whenLabel", ""),
             scores = scores,
             order = order,

@@ -346,6 +346,7 @@ fun App(sil: Sil, art: Art) {
         if (room == "covers") Grow(tapAt[0]) { CoversRoom(onBack = { room = null }, onGame = { game = it }) }
         if (room == "shelf") Grow(tapAt[0]) { ShelfRoom(onBack = { room = null }, onGame = { game = it }, onForReal = { forReal = true }) }
         if (room == "scribbles") Grow(tapAt[0]) { ScribbleArchiveScreen(verified, onOpenToday = { room = null; sketch = true }, onBack = { room = null }) }
+        if (room == "almanac") Grow(tapAt[0]) { ActivityAlmanacScreen(matches = matches, onBack = { room = null }) }
         story?.let { id -> StoryViewer(STORIES.first { it.id == id }) { story = null } }
         deck?.let { k -> GameDeck(k, who, matches = matches, onOpen = { g -> deck = null; wipe = false; game = g }, onClose = { deck = null }) }
         game?.let { k ->

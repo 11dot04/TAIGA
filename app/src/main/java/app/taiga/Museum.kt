@@ -58,6 +58,7 @@ private val ROOMS = listOf(
     Room("playlist", "The playlist", "Certified Noise, 17 tracks.", "17"),
     Room("forreal", "For Real", "23 October: pool, COD and WWE.", "8"),
     Room("about", "About TAIGA", "Four people, since 2017.", "’17"),
+    Room("almanac", "The Almanac", "A calendar of the nights we actually played.", "13"),
 )
 
 private fun wallColor(i: Int): Color = when (i % 6) {
