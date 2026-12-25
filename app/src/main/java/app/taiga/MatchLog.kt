@@ -361,8 +361,9 @@ fun isOrganisedContest(m: LoggedMatch): Boolean {
 fun liveGames(
     logged: List<LoggedMatch>,
     handTours: List<Pair<String, Map<String, Any?>>> = emptyList(),
+    dotsGames: List<DbGame> = emptyList(),
 ): List<GameDef> {
-    if (logged.isEmpty() && handTours.isEmpty()) return GAMES
+    if (logged.isEmpty() && handTours.isEmpty() && dotsGames.isEmpty()) return GAMES
     val byGame = logged.groupBy { it.game }
     return GAMES.map { g ->
         if (g.key == "handc") {
@@ -373,11 +374,20 @@ fun liveGames(
             return@map GameDef(g.key, g.name, g.unit, g.total + champs.size, g.noun, g.cup, g.slot, merged, g.school, g.onTab)
         }
         val extra = byGame[g.key].orEmpty().filter { isOrganisedContest(it) }
-        if (extra.isEmpty()) return@map g
+        val dotsDone = if (g.key == "dots") {
+            dotsGames.filter { it.status == "done" && it.players.size >= 3 && it.winners().isNotEmpty() }
+        } else emptyList()
+        if (extra.isEmpty() && dotsDone.isEmpty()) return@map g
         // pen fight and digit war are counted in titles and seasons, which a single logged match is not
         if (g.key in setOf("pfl", "digit")) return@map g
         val merged = g.v.toMutableMap()
         var deltaTotal = 0
+        if (dotsDone.isNotEmpty()) {
+            dotsDone.forEach { d ->
+                d.winners().filter { it in ORDER }.forEach { w -> merged[w] = (merged[w] ?: 0) + 1 }
+                deltaTotal += 1
+            }
+        }
         when (g.key) {
             "ludo" -> {
                 extra.forEach { m ->

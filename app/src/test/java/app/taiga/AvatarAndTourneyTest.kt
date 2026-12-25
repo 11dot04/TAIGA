@@ -71,4 +71,27 @@ class AvatarAndTourneyTest {
         assertEquals(listOf("ARYR"), championsOf(seasons[1]))
         assertTrue(seasons.all { it.closed })
     }
+
+    @Test
+    fun liveGamesAggregatesCompletedDotsBoxesWithMajorityRule() {
+        val base = GAMES.first { it.key == "dots" }
+        val g3p = DbGame(
+            id = "d1",
+            players = listOf("ARYR", "ARYK", "NIKK"),
+            turn = 0,
+            h = emptyList(),
+            v = emptyList(),
+            boxes = listOf("ARYR", "ARYR", "ARYK", "NIKK"),
+            status = "done",
+            updatedAt = 100L,
+            size = 4,
+        )
+        val g2p = g3p.copy(id = "d2", players = listOf("ARYR", "ARYK"), boxes = listOf("ARYK", "ARYK"))
+        val gActive = g3p.copy(id = "d3", status = "active")
+        val merged = liveGames(emptyList(), emptyList(), listOf(g3p, g2p, gActive)).first { it.key == "dots" }
+        assertEquals(base.total + 1, merged.total)
+        assertEquals((base.v["ARYR"] ?: 0) + 1, merged.v["ARYR"])
+        assertEquals(base.v["ARYK"] ?: 0, merged.v["ARYK"])
+        assertEquals(base.v["NIKK"] ?: 0, merged.v["NIKK"])
+    }
 }

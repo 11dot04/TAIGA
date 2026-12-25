@@ -738,6 +738,49 @@ fun HandView() {
         Head("The final", "never came", Paper)
         Entry("Season 1", "Champion", "ARYK", "ARYK became the first to qualify for the final of the very first Hand cricket league on league-phase merit alone. NIKK and ARYR, finishing second and third in that order, had to face each other in a qualifier for the second ticket. ARYR saw the green and the red in quick succession: he won the qualifier, then lost the final as ARYK took the maiden title. AYUR sat it out.")
         Entry("Season 2", "Shared", "ARYK & AYUR", "AYUR ran well ahead of the field. Having missed Season 1, his hand was new to everyone and nobody had an answer ready. The final could not be held, so two names went on it.")
+        val liveTours = handTourSeasons(LocalHandTours.current)
+        liveTours.forEach { s ->
+            val champ = championsOf(s).joinToString(" & ").ifBlank { "—" }
+            Entry("Season ${s.n}", "Champion", champ, "Completed online tournament counted automatically from the live bracket.")
+        }
+    }
+}
+
+@Composable
+fun DotsBoxesView(games: List<DbGame>) {
+    val done = games.filter { it.status == "done" }.sortedByDescending { it.updatedAt }
+    val active = games.count { it.status == "active" }
+    Sec(Paper) {
+        Head("Dots &", "boxes", Black)
+        Spacer(Modifier.height(14.dp))
+        Body("Close the fourth side of a square to claim it and play again. Matches with three or more members count toward the Games row; two-player games are logged here as friendlies.", Black)
+        Spacer(Modifier.height(18.dp))
+        val meta = when {
+            done.isEmpty() && active == 0 -> "No matches played yet."
+            active > 0 -> "${done.size} finished · $active in progress."
+            else -> "${done.size} finished."
+        }
+        BasicText(meta, style = sans(700, 12.sp, Orange, tracking = 0.4.sp))
+    }
+    Sec(Black) {
+        Head("Completed", "matches", Paper)
+        if (done.isEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Body("Finished matches will appear here automatically.", Paper.copy(alpha = 0.6f))
+        } else {
+            done.forEachIndexed { idx, g ->
+                val winners = g.winners()
+                val title = if (winners.size == 1) winners.first() else if (winners.size > 1) winners.joinToString(" & ") else "—"
+                val role = when {
+                    g.players.size < 3 -> "Friendly · ${g.size}×${g.size}"
+                    winners.size > 1 -> "Tied · ${g.size}×${g.size}"
+                    else -> "Winner · ${g.size}×${g.size}"
+                }
+                val scores = g.scores()
+                val line = g.players.sortedByDescending { scores[it] ?: 0 }.joinToString(" · ") { p -> "$p ${scores[p] ?: 0}" }
+                Entry("Match ${done.size - idx}", role, title, line)
+            }
+        }
     }
 }
 

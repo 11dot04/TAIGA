@@ -133,6 +133,12 @@ fun App(sil: Sil, art: Art) {
         val stop = if (verified) HandTourLive.listAll { handTours = it } else null
         onDispose { stop?.invoke() }
     }
+    // async Dots & Boxes matches, shared so completed 3+P games appear in the Games row and detail view
+    var dotsGames by remember { mutableStateOf<List<DbGame>>(emptyList()) }
+    DisposableEffect(verified) {
+        val stop = if (verified) Cloud.listenDotsBoxes { dotsGames = it } else null
+        onDispose { stop?.invoke() }
+    }
     var game by remember { mutableStateOf<String?>(null) }
     var deck by remember { mutableStateOf<String?>(null) }
     var wipe by remember { mutableStateOf(true) }
@@ -247,7 +253,7 @@ fun App(sil: Sil, art: Art) {
     val rootHaze = rememberHazeState()
     BackSlots.root = androidx.compose.ui.platform.LocalView.current
     val tabHaze = rememberHazeState()
-    CompositionLocalProvider(LocalArt provides art, LocalAvatars provides avatars, LocalSignatures provides signatures, LocalHandTours provides handTours, LocalThemes provides themes, LocalVotes provides Votes(proposals, if (storiesOn) who else null)) {
+    CompositionLocalProvider(LocalArt provides art, LocalAvatars provides avatars, LocalSignatures provides signatures, LocalHandTours provides handTours, LocalDotsBoxes provides dotsGames, LocalThemes provides themes, LocalVotes provides Votes(proposals, if (storiesOn) who else null)) {
     Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) {
         awaitEachGesture { tapAt[0] = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position }
     }) {

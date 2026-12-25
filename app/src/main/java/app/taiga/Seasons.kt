@@ -65,6 +65,9 @@ val LocalOpenDay = compositionLocalOf<(Long) -> Unit> { {} }
 /** Shared snapshot of online hand cricket tournaments (`handtour`). */
 val LocalHandTours = compositionLocalOf<List<Pair<String, Map<String, Any?>>>> { emptyList() }
 
+/** Shared snapshot of async Dots & Boxes matches (`dotsboxes`). */
+val LocalDotsBoxes = compositionLocalOf<List<DbGame>> { emptyList() }
+
 class GameSeason(val n: Int, val days: List<LoggedMatch>, val closed: Boolean, val endId: String? = null)
 
 /** Every day of one game, oldest first. Built-in days get negative ids. */
@@ -210,7 +213,14 @@ fun PastSeasonsScreen(game: String, past: List<GameSeason>, onOpen: (Int) -> Uni
         shown?.let { s ->
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = 90.dp, end = 18.dp, top = 24.dp)) {
                 BasicText(seasonNumber(s.n), style = sans(900, 150.sp, Orange, tracking = (-8).sp), softWrap = false)
-                BasicText("${s.days.size} sessions", style = sans(500, 16.sp, Paper))
+                BasicText(
+                    when (game) {
+                        "handc" -> "Completed tourney"
+                        "ludo" -> "${s.days.size} matchday" + if (s.days.size == 1) "" else "s"
+                        else -> "${s.days.size} session" + if (s.days.size == 1) "" else "s"
+                    },
+                    style = sans(500, 16.sp, Paper),
+                )
                 Spacer(Modifier.height(28.dp))
                 ORDER.map { n -> n to s.days.sumOf { m -> if (m.order.isNotEmpty()) ludoPointsForOrder(m.order)[n] ?: 0 else m.scores[n] ?: 0 } }
                     .sortedByDescending { it.second }
@@ -235,44 +245,45 @@ fun PastSeasonsScreen(game: String, past: List<GameSeason>, onOpen: (Int) -> Uni
         val sheetW = full - (full - spineW) * pp
         val big = sans(900, 62.sp, OnAccent, tracking = (-2.6).sp, line = 56.sp)
         Box(Modifier.width(sheetW).fillMaxHeight().clipToBounds().background(Orange)) {
-            // Top bar fades out as the accent sheet becomes the left spine
-            Row(
-                Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(full)
-                    .statusBarsPadding().padding(horizontal = 18.dp, vertical = 22.dp)
-                    .graphicsLayer { alpha = (1f - pp * 2.4f).coerceIn(0f, 1f) },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
-            ) {
-                ArrowsMark(30.dp, OnAccent)
-                Column(horizontalAlignment = Alignment.End) {
-                    BasicText("${GAMES.firstOrNull { it.key == game }?.name ?: game}".uppercase(), style = sans(800, 11.sp, OnAccent, tracking = 1.4.sp))
-                    BasicText("PAST SEASONS", style = sans(800, 11.sp, OnAccent.copy(alpha = 0.65f), tracking = 1.4.sp))
-                }
-            }
-            // Picker list: fades cleanly as a season is chosen
-            Row(
+            Box(
                 Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(full).fillMaxHeight()
-                    .horizontalScroll(rememberScrollState(), reverseScrolling = true)
-                    .padding(start = 18.dp, end = 18.dp, bottom = 110.dp)
                     .graphicsLayer { alpha = (1f - pp * 2f).coerceIn(0f, 1f) },
-                horizontalArrangement = Arrangement.spacedBy(34.dp, Alignment.End),
-                verticalAlignment = Alignment.Bottom,
             ) {
-                past.forEach { s ->
-                    if (shown?.n == s.n && pp > 0.001f) {
-                        // Reserve slot while the animated pair takes over on top
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom, modifier = Modifier.graphicsLayer { alpha = 0f }) {
-                            UpText("SEASON ${seasonNumber(s.n)}", big)
-                            UpText(championsOf(s).joinToString(" × ").ifBlank { "—" }, big)
-                        }
-                    } else {
-                        Row(
-                            Modifier.pointerInput(s.n) { detectTapGestures { if (picked == null) { picked = s; shown = s } } },
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.Bottom,
-                        ) {
-                            UpText("SEASON ${seasonNumber(s.n)}", big)
-                            UpText(championsOf(s).joinToString(" × ").ifBlank { "—" }, big)
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 18.dp, vertical = 22.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    ArrowsMark(30.dp, OnAccent)
+                    Column(horizontalAlignment = Alignment.End) {
+                        BasicText("${GAMES.firstOrNull { it.key == game }?.name ?: game}".uppercase(), style = sans(800, 11.sp, OnAccent, tracking = 1.4.sp))
+                        BasicText("PAST SEASONS", style = sans(800, 11.sp, OnAccent.copy(alpha = 0.65f), tracking = 1.4.sp))
+                    }
+                }
+                if (past.isEmpty()) {
+                    Box(Modifier.fillMaxSize().padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                        BasicText("No finished seasons yet.", style = sans(600, 15.sp, OnAccent.copy(alpha = 0.78f)))
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxSize()
+                            .horizontalScroll(rememberScrollState(), reverseScrolling = true)
+                            .padding(start = 18.dp, end = 18.dp, bottom = 110.dp),
+                        horizontalArrangement = Arrangement.spacedBy(34.dp, Alignment.End),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        past.forEach { s ->
+                            val isHidden = shown?.n == s.n && pp > 0.001f
+                            Row(
+                                Modifier
+                                    .graphicsLayer { alpha = if (isHidden) 0f else 1f }
+                                    .pointerInput(s.n) { detectTapGestures { if (picked == null) { picked = s; shown = s } } },
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                UpText("SEASON ${seasonNumber(s.n)}", big)
+                                UpText(championsOf(s).joinToString(" × ").ifBlank { "—" }, big)
+                            }
                         }
                     }
                 }

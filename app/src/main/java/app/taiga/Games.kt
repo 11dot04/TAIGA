@@ -104,7 +104,8 @@ fun GamesScreen(
 ) {
     val haptic = LocalHapticFeedback.current
     val handTours = LocalHandTours.current
-    val games = remember(matches, handTours) { liveGames(matches, handTours).filter { it.onTab } }
+    val dotsGames = LocalDotsBoxes.current
+    val games = remember(matches, handTours, dotsGames) { liveGames(matches, handTours, dotsGames).filter { it.onTab } }
     Column(Modifier.fillMaxSize().background(SheetBg).statusBarsPadding().verticalScroll(rememberScrollState())) {
         // The poster
         Poster(listOf("WHO", "KEEPS—", "WINNING"), SheetInk)
@@ -261,6 +262,7 @@ fun GameBody(
                 HandView(); HandStats(matches)
                 PastSeasonsEntry(handTourSeasons(LocalHandTours.current), onOpenPast)
             }
+            "dots" -> DotsBoxesView(LocalDotsBoxes.current)
             "digit" -> DigitView()
             "duel" -> DuelView(matches)
         }
