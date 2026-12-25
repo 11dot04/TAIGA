@@ -171,7 +171,7 @@ fun Pool3DScreen(who: String?, verified: Boolean = false, onBack: () -> Unit) {
     var match by remember {
         mutableStateOf(Pool3DRules.startMatch(Pool3DRules.GameMode.EIGHT_BALL, defaultPlayersFor(Pool3DRules.GameMode.EIGHT_BALL, who)))
     }
-    var balls by remember { mutableStateOf(Pool3D.buildCutthroatRack()) }
+    var balls by remember { mutableStateOf(Pool3DRules.startingBallsFor(match)) }
     var aimYaw by remember { mutableDoubleStateOf(0.0) } // 0 = +X = straight up portrait table
     var elevDeg by remember { mutableDoubleStateOf(0.0) }
     var tipX by remember { mutableDoubleStateOf(0.0) }
@@ -209,8 +209,9 @@ fun Pool3DScreen(who: String?, verified: Boolean = false, onBack: () -> Unit) {
 
     val shooting = activeShot != null
     val isOnline = tab == PoolTab.ONLINE && activeOnlineGame != null
+    val isSpectating = isOnline && (who == null || who !in match.players)
     val inMatch = tab != PoolTab.LAB
-    val myTurn = !isOnline || (who != null && match.currentPlayer == who)
+    val myTurn = !isOnline || (!isSpectating && match.currentPlayer == who)
     val ballInHand = inMatch && !shooting && myTurn && match.ballInHand && match.winner == null
     val constraint = remember(balls, aimYaw) { Pool3D.cueConstraint(balls, aimYaw) }
     val effectiveElev = elevDeg.coerceIn(constraint.minElevationDeg, 75.0)
@@ -233,8 +234,8 @@ fun Pool3DScreen(who: String?, verified: Boolean = false, onBack: () -> Unit) {
     }
 
     fun startNewMatch(mode: Pool3DRules.GameMode, players: List<String> = defaultPlayersFor(mode, who)) {
-        val freshBalls = Pool3D.buildCutthroatRack()
         val m = Pool3DRules.startMatch(mode, players)
+        val freshBalls = Pool3DRules.startingBallsFor(m)
         activeOnlineId = null
         replayedShotNum = 0
         isReplaying = false
@@ -475,7 +476,7 @@ fun Pool3DScreen(who: String?, verified: Boolean = false, onBack: () -> Unit) {
         s.frames.take((playFrame + 1).coerceAtMost(s.frames.size)).mapNotNull { f -> f.firstOrNull { it.id == 0 } }
     } ?: lastTrail
 
-    Box(Modifier.fillMaxSize().background(bg)) {
+    Box(Modifier.fillMaxSize().background(bg).pointerInput(Unit) { detectTapGestures { } }) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -561,6 +562,33 @@ fun Pool3DScreen(who: String?, verified: Boolean = false, onBack: () -> Unit) {
                     muted = muted,
                     onTapPlayer = { cyclePlayer(it) },
                 )
+                if (!isOnline && match.mode == Pool3DRules.GameMode.CUTTHROAT && match.shotCount == 0) {
+                    Spacer(Modifier.height(5.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BasicText("PLAYERS", style = geo(700, 8.sp, muted, tracking = 1.0.sp))
+                        Spacer(Modifier.width(2.dp))
+                        (2..5).forEach { cnt ->
+                            val on = match.players.size == cnt
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(22.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .then(if (on) Modifier.background(accent) else Modifier.border(1.dp, hair, RoundedCornerShape(5.dp)))
+                                    .pointerInput(cnt) {
+                                        detectTapGestures {
+                                            haptic.performHapticFeedback(Hx.tick)
+                                            val poolNames = (listOfNotNull(who?.takeIf { it in ORDER }) + ORDER + "G5").distinct()
+                                            startNewMatch(Pool3DRules.GameMode.CUTTHROAT, poolNames.take(cnt))
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                BasicText("${cnt}P", style = geo(700, 8.5.sp, if (on) onAccent else ink, tracking = 0.6.sp))
+                            }
+                        }
+                    }
+                }
             } else {
                 Row(Modifier.fillMaxWidth().height(34.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Pool3D.Preset.entries.forEach { p ->
@@ -687,6 +715,7 @@ fun Pool3DScreen(who: String?, verified: Boolean = false, onBack: () -> Unit) {
                         (if (hopMm >= 8) "Z +${hopMm}MM" else "IN MOTION") to true
                     }
                     livePull >= 0.04 -> "PULL ${(livePull * 100).roundToInt()}%" to true
+                    isSpectating && match.winner == null -> "WATCHING · ${match.currentPlayer}\n${statusText}" to false
                     isOnline && !myTurn && match.winner == null -> "WAITING · ${match.currentPlayer}\n${statusText}" to false
                     ballInHand -> (if (match.kitchenOnly) "BALL IN HAND\nBEHIND LINE" else "BALL IN HAND\nDRAG CUE") to true
                     else -> statusText to statusHot
@@ -940,8 +969,12 @@ private fun FrostedOnlineLobbyCard(
                                 maxLines = 1,
                             )
                         }
+                        val isSpectate = who !in g.match.players && g.match.winner == null
                         if (myTurn) {
                             BasicText("YOUR TURN", style = geo(700, 8.sp, accent, tracking = 0.9.sp))
+                            Spacer(Modifier.width(8.dp))
+                        } else if (isSpectate) {
+                            BasicText("WATCH", style = geo(700, 8.sp, muted, tracking = 0.9.sp))
                             Spacer(Modifier.width(8.dp))
                         }
                         Box(
@@ -966,6 +999,7 @@ private fun FrostedOnlineLobbyCard(
         BasicText("NEW RACK · PICK OPPONENT(S)", style = geo(700, 9.sp, muted, tracking = 1.2.sp))
         Spacer(Modifier.height(8.dp))
 
+        // Opponent picker (allow 1–3 other group handles for 2–4P online)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             others.forEach { p ->
                 val on = p in picked
@@ -978,8 +1012,7 @@ private fun FrostedOnlineLobbyCard(
                             detectTapGestures {
                                 haptic.performHapticFeedback(Hx.tick)
                                 picked = if (on && picked.size > 1) picked - p
-                                else if (!on && picked.size < 2) picked + p
-                                else if (!on) setOf(picked.last(), p)
+                                else if (!on) picked + p
                                 else picked
                             }
                         }
@@ -994,7 +1027,7 @@ private fun FrostedOnlineLobbyCard(
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val can8 = picked.isNotEmpty()
-            val canCut = picked.size == 2
+            val canCut = picked.isNotEmpty()
             Box(
                 Modifier
                     .weight(1f)
@@ -1029,7 +1062,7 @@ private fun FrostedOnlineLobbyCard(
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                BasicText("NEW CUT (3P)", style = geo(700, 10.sp, if (canCut) cardBg.copy(alpha = 1f) else muted.copy(alpha = 0.55f), tracking = 1.0.sp))
+                BasicText("NEW CUT (${picked.size + 1}P)", style = geo(700, 10.sp, if (canCut) cardBg.copy(alpha = 1f) else muted.copy(alpha = 0.55f), tracking = 1.0.sp))
             }
         }
     }
@@ -1047,14 +1080,15 @@ private fun MatchScoreStrip(
 ) {
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (match.players.size >= 4) 4.dp else 6.dp),
     ) {
         match.players.forEachIndexed { idx, p ->
             val isTurn = idx == match.turnIdx && match.winner == null
             val group = match.groups[p] ?: Pool3DRules.Group.OPEN
-            val ids = Pool3DRules.ballIdsForGroup(group).sorted()
-            val rem = Pool3DRules.remainingBalls(balls, group)
+            val ids = Pool3DRules.ballIdsForPlayer(match, p).sorted()
+            val rem = Pool3DRules.remainingForPlayer(match, balls, p)
             val eliminated = match.mode == Pool3DRules.GameMode.CUTTHROAT && rem == 0
+            val compact = match.players.size >= 4
             Column(
                 Modifier
                     .weight(1f)
@@ -1063,20 +1097,20 @@ private fun MatchScoreStrip(
                     .background(if (isTurn) accent.copy(alpha = 0.14f) else Color.Transparent)
                     .border(if (isTurn) 1.5.dp else 1.dp, if (isTurn) accent else hair, RoundedCornerShape(8.dp))
                     .pointerInput(p, idx) { detectTapGestures { onTapPlayer(idx) } }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = if (compact) 5.dp else 8.dp, vertical = 6.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (isTurn) BasicText("→", style = geo(700, 10.sp, accent))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        if (isTurn) BasicText("→", style = geo(700, 9.sp, accent))
                         BasicText(
                             p,
-                            style = sans(800, 11.5.sp, if (eliminated) muted.copy(alpha = 0.45f) else ink, tracking = 0.2.sp),
+                            style = sans(800, if (compact) 10.sp else 11.5.sp, if (eliminated) muted.copy(alpha = 0.45f) else ink, tracking = 0.1.sp),
                             maxLines = 1,
                         )
                     }
                     BasicText(
-                        if (match.mode == Pool3DRules.GameMode.EIGHT_BALL && group != Pool3DRules.Group.OPEN && rem == 0) "ON 8" else group.label,
-                        style = geo(700, 7.5.sp, if (isTurn) accent else muted, tracking = 0.6.sp),
+                        if (match.mode == Pool3DRules.GameMode.EIGHT_BALL && group != Pool3DRules.Group.OPEN && rem == 0) "ON 8" else Pool3DRules.labelForPlayer(match, p),
+                        style = geo(700, if (compact) 6.5.sp else 7.5.sp, if (isTurn) accent else muted, tracking = 0.4.sp),
                         maxLines = 1,
                     )
                 }

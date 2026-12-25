@@ -9,9 +9,9 @@ import kotlin.math.hypot
  * break-kitchen placement, group assignment, and win/loss detection.
  */
 object Pool3DRules {
-    enum class GameMode(val label: String, val playerCount: Int) {
-        EIGHT_BALL("8-BALL", 2),
-        CUTTHROAT("CUTTHROAT", 3),
+    enum class GameMode(val label: String, val playerCount: Int, val minPlayers: Int = playerCount, val maxPlayers: Int = playerCount) {
+        EIGHT_BALL("8-BALL", 2, 2, 2),
+        CUTTHROAT("CUTTHROAT", 3, 2, 5),
     }
 
     enum class Group(val label: String) {
@@ -28,6 +28,8 @@ object Pool3DRules {
         val players: List<String>,
         val turnIdx: Int = 0,
         val groups: Map<String, Group> = emptyMap(),
+        val assignedBalls: Map<String, List<Int>> = emptyMap(),
+        val discardedBalls: List<Int> = emptyList(),
         val isBreak: Boolean = true,
         val ballInHand: Boolean = false,
         val kitchenOnly: Boolean = false,
@@ -41,29 +43,67 @@ object Pool3DRules {
     }
 
     fun startMatch(mode: GameMode, players: List<String>): MatchState {
-        val clean = players.take(mode.playerCount).ifEmpty {
-            if (mode == GameMode.CUTTHROAT) listOf("ARYR", "ARYK", "NIKK") else listOf("ARYR", "ARYK")
+        val clean = players.take(mode.maxPlayers).let {
+            if (it.size >= mode.minPlayers) it
+            else if (mode == GameMode.CUTTHROAT) listOf("ARYR", "ARYK", "NIKK")
+            else listOf("ARYR", "ARYK")
         }
+        val assigned = LinkedHashMap<String, List<Int>>()
+        val discarded = mutableListOf<Int>()
         val initGroups = when (mode) {
             GameMode.EIGHT_BALL -> clean.associateWith { Group.OPEN }
-            GameMode.CUTTHROAT -> clean.mapIndexed { idx, p ->
-                p to when (idx) {
-                    0 -> Group.LOW
-                    1 -> Group.MID
-                    else -> Group.HIGH
+            GameMode.CUTTHROAT -> {
+                val perPlayer = 15 / clean.size
+                val usedCount = perPlayer * clean.size
+                clean.forEachIndexed { idx, p ->
+                    val start = idx * perPlayer + 1
+                    assigned[p] = (start until start + perPlayer).toList()
                 }
-            }.toMap()
+                for (b in (usedCount + 1)..15) discarded.add(b)
+                clean.mapIndexed { idx, p ->
+                    p to when (idx) {
+                        0 -> Group.LOW
+                        1 -> Group.MID
+                        else -> Group.HIGH
+                    }
+                }.toMap()
+            }
         }
+        val discardNote = if (discarded.isNotEmpty()) " (DISC. #${discarded.joinToString(",")})" else ""
         return MatchState(
             mode = mode,
             players = clean,
             turnIdx = 0,
             groups = initGroups,
+            assignedBalls = assigned,
+            discardedBalls = discarded,
             isBreak = true,
             ballInHand = false,
             kitchenOnly = false,
-            lastCall = "${clean.first()} TO BREAK",
+            lastCall = "${clean.first()} TO BREAK$discardNote",
         )
+    }
+
+    /** Returns the starting rack for a match, omitting any discarded Cutthroat balls. */
+    fun startingBallsFor(match: MatchState, seed: Long = System.nanoTime()): List<Pool3D.Ball> {
+        val rack = Pool3D.buildEightBallRack(seed)
+        if (match.mode != GameMode.CUTTHROAT || match.discardedBalls.isEmpty()) return rack
+        val drop = match.discardedBalls.toSet()
+        return rack.filterNot { it.id in drop }
+    }
+
+    fun ballIdsForPlayer(state: MatchState, player: String): Set<Int> {
+        val explicit = state.assignedBalls[player]
+        if (!explicit.isNullOrEmpty()) return explicit.toSet()
+        return ballIdsForGroup(state.groups[player] ?: Group.OPEN)
+    }
+
+    fun labelForPlayer(state: MatchState, player: String): String {
+        val explicit = state.assignedBalls[player]
+        if (!explicit.isNullOrEmpty()) {
+            return if (explicit.size == 1) "#${explicit.first()}" else "${explicit.first()}–${explicit.last()}"
+        }
+        return (state.groups[player] ?: Group.OPEN).label
     }
 
     fun ballIdsForGroup(group: Group): Set<Int> = when (group) {
@@ -80,13 +120,12 @@ object Pool3DRules {
         return balls.count { it.id in ids && it.status == Pool3D.BallStatus.ON_TABLE }
     }
 
-    fun groupLabel(state: MatchState, player: String): String {
-        val g = state.groups[player] ?: Group.OPEN
-        return if (state.mode == GameMode.EIGHT_BALL && g != Group.OPEN && remainingBallsFor(g, state) == -1) g.label else g.label
+    fun remainingForPlayer(state: MatchState, balls: List<Pool3D.Ball>, player: String): Int {
+        val ids = ballIdsForPlayer(state, player)
+        return balls.count { it.id in ids && it.status == Pool3D.BallStatus.ON_TABLE }
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    private fun remainingBallsFor(g: Group, state: MatchState): Int = 0
+    fun groupLabel(state: MatchState, player: String): String = labelForPlayer(state, player)
 
     fun isValidCuePlacement(
         balls: List<Pool3D.Ball>,
@@ -262,8 +301,7 @@ object Pool3DRules {
 
         val objPotted = pocketed.filter { it in 1..15 }
         val alive = state.players.filter { p ->
-            val g = state.groups[p] ?: return@filter false
-            remainingBalls(finalBalls, g) > 0
+            remainingForPlayer(state, finalBalls, p) > 0
         }
 
         if (alive.size == 1) {

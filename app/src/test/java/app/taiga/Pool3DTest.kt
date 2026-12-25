@@ -254,4 +254,41 @@ class Pool3DTest {
             assertEquals(res.finalBalls[i].status, replayed.finalBalls[i].status)
         }
     }
+
+    @Test
+    fun eightBallRackFollowsCenterAndCornerRules() {
+        for (seed in 1L..12L) {
+            val rack = Pool3D.buildEightBallRack(seed)
+            assertEquals(16, rack.size) // cue + 15 object balls
+            val objIds = rack.drop(1).map { it.id }
+            assertEquals(15, objIds.toSet().size)
+            assertEquals("8-ball must sit in center slot (row 2 col 1)", 8, objIds[4])
+            val c1 = objIds[10]
+            val c2 = objIds[14]
+            val oneSolidOneStripe = (c1 in 1..7 && c2 in 9..15) || (c1 in 9..15 && c2 in 1..7)
+            assertTrue("Back corners must be 1 solid & 1 stripe, got $c1 and $c2", oneSolidOneStripe)
+        }
+    }
+
+    @Test
+    fun cutthroatDividesBallsEquallyFor2To5Players() {
+        val m2 = Pool3DRules.startMatch(Pool3DRules.GameMode.CUTTHROAT, listOf("A", "B"))
+        assertEquals(7, m2.assignedBalls["A"]?.size)
+        assertEquals(7, m2.assignedBalls["B"]?.size)
+        assertEquals(listOf(15), m2.discardedBalls)
+        assertEquals(15, Pool3DRules.startingBallsFor(m2, 1L).size) // cue + 14
+
+        val m3 = Pool3DRules.startMatch(Pool3DRules.GameMode.CUTTHROAT, listOf("A", "B", "C"))
+        assertEquals(5, m3.assignedBalls["A"]?.size)
+        assertTrue(m3.discardedBalls.isEmpty())
+
+        val m4 = Pool3DRules.startMatch(Pool3DRules.GameMode.CUTTHROAT, listOf("A", "B", "C", "D"))
+        assertEquals(3, m4.assignedBalls["A"]?.size)
+        assertEquals(listOf(13, 14, 15), m4.discardedBalls)
+        assertEquals(13, Pool3DRules.startingBallsFor(m4, 1L).size) // cue + 12
+
+        val m5 = Pool3DRules.startMatch(Pool3DRules.GameMode.CUTTHROAT, listOf("A", "B", "C", "D", "E"))
+        assertEquals(3, m5.assignedBalls["E"]?.size)
+        assertTrue(m5.discardedBalls.isEmpty())
+    }
 }

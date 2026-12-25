@@ -35,13 +35,16 @@ fun newOnlinePool3DGame(
     mode: Pool3DRules.GameMode,
     players: List<String>,
     nowMs: Long = System.currentTimeMillis(),
-): Pool3DOnlineGame = Pool3DOnlineGame(
-    id = "p3d_$nowMs",
-    match = Pool3DRules.startMatch(mode, players),
-    balls = Pool3D.buildCutthroatRack(),
-    lastShot = null,
-    updatedAt = nowMs,
-)
+): Pool3DOnlineGame {
+    val m = Pool3DRules.startMatch(mode, players)
+    return Pool3DOnlineGame(
+        id = "p3d_$nowMs",
+        match = m,
+        balls = Pool3DRules.startingBallsFor(m, nowMs),
+        lastShot = null,
+        updatedAt = nowMs,
+    )
+}
 
 fun applyOnlineShot(
     game: Pool3DOnlineGame,
@@ -101,6 +104,8 @@ fun pool3dOnlineToMap(g: Pool3DOnlineGame): Map<String, Any> {
         "players" to g.match.players,
         "turnIdx" to g.match.turnIdx,
         "groups" to g.match.groups.mapValues { it.value.name },
+        "assignedBalls" to g.match.assignedBalls,
+        "discardedBalls" to g.match.discardedBalls,
         "isBreak" to g.match.isBreak,
         "ballInHand" to g.match.ballInHand,
         "kitchenOnly" to g.match.kitchenOnly,
@@ -138,8 +143,16 @@ fun pool3dOnlineFrom(id: String, d: Map<String, Any?>): Pool3DOnlineGame? {
         runCatching { Pool3DRules.Group.valueOf(gName) }.getOrDefault(Pool3DRules.Group.OPEN)
     }
 
+    val rawAssigned = (d["assignedBalls"] as? Map<*, *>).orEmpty()
+    val assignedBalls = rawAssigned.entries.mapNotNull { (k, v) ->
+        val key = k?.toString() ?: return@mapNotNull null
+        val list = (v as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }.orEmpty()
+        if (list.isEmpty()) null else key to list
+    }.toMap()
+    val discardedBalls = (d["discardedBalls"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }.orEmpty()
+
     val balls = (d["balls"] as? List<*>)?.mapNotNull { ballFromMap(it) }.orEmpty()
-        .ifEmpty { Pool3D.buildCutthroatRack() }
+        .ifEmpty { Pool3D.buildEightBallRack() }
 
     val lastShot = (d["lastShot"] as? Map<*, *>)?.let { sm ->
         val pre = (sm["preBalls"] as? List<*>)?.mapNotNull { ballFromMap(it) }.orEmpty()
@@ -162,6 +175,8 @@ fun pool3dOnlineFrom(id: String, d: Map<String, Any?>): Pool3DOnlineGame? {
         players = players,
         turnIdx = ((d["turnIdx"] as? Number)?.toInt() ?: 0).coerceIn(0, players.lastIndex),
         groups = groups,
+        assignedBalls = assignedBalls,
+        discardedBalls = discardedBalls,
         isBreak = d["isBreak"] as? Boolean ?: false,
         ballInHand = d["ballInHand"] as? Boolean ?: false,
         kitchenOnly = d["kitchenOnly"] as? Boolean ?: false,

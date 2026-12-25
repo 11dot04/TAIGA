@@ -20,12 +20,13 @@ import kotlin.math.sqrt
  *   z >= BALL_R when resting on the slate; z > BALL_R when airborne.
  */
 object Pool3D {
-    const val HALF_W = 1.12
-    const val HALF_H = 0.56
-    const val BALL_R = 0.028575         // 57.15 mm regulation ball
-    const val RAIL_H = 0.0365           // K66 cushion nose height above slate
-    const val POCKET_R = 0.064          // corner/side capture radius
-    const val RAIL_TOP_Z = 0.056        // outer wood rail height for cue clearance
+    // Compact bar-box pool proportions (2:1 aspect, ~13.8 ball diameters wide — legible & punchy)
+    const val HALF_W = 0.88
+    const val HALF_H = 0.44
+    const val BALL_R = 0.032            // chunky pool ball relative to table width
+    const val RAIL_H = 0.041            // K66 cushion nose height above slate
+    const val POCKET_R = 0.068          // corner/side capture radius
+    const val RAIL_TOP_Z = 0.062        // outer wood rail height for cue clearance
     const val GRAVITY = 9.81
     const val DT = 1.0 / 300.0          // fixed 300 Hz substep for determinism & zero tunneling
     const val MAX_STEPS = 3600          // up to 12 s safety ceiling per shot
@@ -117,49 +118,75 @@ object Pool3D {
     // ───────── Setup presets ─────────
 
     enum class Preset(val id: String, val label: String, val hint: String) {
-        RACK("rack", "RACK", "Full 15-ball Cutthroat rack"),
+        RACK("rack", "RACK", "Full 15-ball randomized rack"),
         JUMP("jump", "JUMP", "Elevate 38–50° to clear the blocker"),
         RAIL("rail", "RAIL", "Frozen to cushion — forced upper hit"),
         FLY("fly", "FLY", "Steep jump near the rail to hop off table");
     }
 
     fun presetBalls(preset: Preset): List<Ball> = when (preset) {
-        Preset.RACK -> buildCutthroatRack()
+        Preset.RACK -> buildEightBallRack()
         Preset.JUMP -> listOf(
-            Ball(0, -0.58, 0.0),
-            Ball(7, -0.32, 0.0),   // blocking ball close ahead
-            Ball(12, 0.34, 0.0),   // target ball behind blocker
-            Ball(3, 0.72, -0.18),
+            Ball(0, -0.48, 0.0),
+            Ball(7, -0.22, 0.0),   // blocking ball close ahead
+            Ball(12, 0.30, 0.0),   // target ball behind blocker
+            Ball(3, 0.58, -0.15),
         )
         Preset.RAIL -> listOf(
             // Cue ball frozen against the left rail (x = -HALF_W + BALL_R)
             Ball(0, -HALF_W + BALL_R + 0.002, 0.04),
-            Ball(4, 0.32, 0.04),
-            Ball(9, 0.76, -0.18),
-            Ball(14, 0.76, 0.24),
+            Ball(4, 0.26, 0.04),
+            Ball(9, 0.58, -0.14),
+            Ball(14, 0.58, 0.18),
         )
         Preset.FLY -> listOf(
-            Ball(0, 0.42, 0.0),
-            Ball(8, 0.74, 0.0),
-            Ball(2, -0.38, 0.22),
+            Ball(0, 0.24, 0.0),
+            Ball(8, 0.56, 0.0),
+            Ball(2, -0.32, 0.18),
         )
     }
 
-    fun buildCutthroatRack(): List<Ball> {
+    /**
+     * Builds a regulation 15-ball triangle:
+     * - 8-ball is always in the exact center (row 2, col 1; slot 4)
+     * - One solid (1..7) on one back corner vertex and one stripe (9..15) on the other (slots 10 & 14)
+     * - Remaining 12 balls shuffled randomly with [seed]
+     */
+    fun buildEightBallRack(seed: Long = System.nanoTime()): List<Ball> {
+        val rng = kotlin.random.Random(seed)
+        val solids = (1..7).shuffled(rng).toMutableList()
+        val stripes = (9..15).shuffled(rng).toMutableList()
+
+        val cornerSolid = solids.removeAt(0)
+        val cornerStripe = stripes.removeAt(0)
+        val swapCorners = rng.nextBoolean()
+
+        val pool = (solids + stripes).shuffled(rng).toMutableList()
+        val order = IntArray(15)
+        order[4] = 8 // center of row 2
+        order[10] = if (swapCorners) cornerStripe else cornerSolid
+        order[14] = if (swapCorners) cornerSolid else cornerStripe
+        for (idx in 0 until 15) {
+            if (idx == 4 || idx == 10 || idx == 14) continue
+            order[idx] = pool.removeAt(0)
+        }
+
         val out = mutableListOf(Ball(0, -HALF_W * 0.50, 0.0))
-        val apexX = HALF_W * 0.45
+        val apexX = HALF_W * 0.36
         val sp = BALL_R * 2.02
         val rowStep = sp * sqrt(3.0) / 2.0
-        var id = 1
+        var slot = 0
         for (row in 0 until 5) {
             for (col in 0..row) {
                 val x = apexX + row * rowStep
                 val y = (col - row * 0.5) * sp
-                out.add(Ball(id++, x, y))
+                out.add(Ball(order[slot++], x, y))
             }
         }
         return out
     }
+
+    fun buildCutthroatRack(seed: Long = System.nanoTime()): List<Ball> = buildEightBallRack(seed)
 
     // ───────── Cue obstruction solver (rail & blocking balls) ─────────
 
