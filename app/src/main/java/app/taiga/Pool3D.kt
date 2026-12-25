@@ -275,9 +275,9 @@ object Pool3D {
         val fy = cos(theta) * sin(phi)
         val fz = -sin(theta)
 
-        // Cue local right & up vectors
-        val rx = -sin(phi)
-        val ry = cos(phi)
+        // Cue local right (f x up) & up vectors in right-handed Z-up coordinates
+        val rx = sin(phi)
+        val ry = -cos(phi)
         val rz = 0.0
         val ux = sin(theta) * cos(phi)
         val uy = sin(theta) * sin(phi)
@@ -438,7 +438,7 @@ object Pool3D {
                                 wy = wy * 0.45 + targetWy * 0.55
                                 // Side english shifts angle parallel to the rail; subtle rubber drag damps tangent speed
                                 val railSign = if (x > 0) 1.0 else -1.0
-                                vy = vy * RAIL_TANGENT_KEEP + wz * BALL_R * 0.28 * railSign
+                                vy = vy * RAIL_TANGENT_KEEP - wz * BALL_R * 0.28 * railSign
                                 wz *= 0.58
                                 events.add(ShotEvent.RailHit(b.id))
                             }
@@ -457,7 +457,7 @@ object Pool3D {
                                 val targetWx = -vy / BALL_R
                                 wx = wx * 0.45 + targetWx * 0.55
                                 val railSign = if (y > 0) 1.0 else -1.0
-                                vx = vx * RAIL_TANGENT_KEEP - wz * BALL_R * 0.28 * railSign
+                                vx = vx * RAIL_TANGENT_KEEP + wz * BALL_R * 0.28 * railSign
                                 wz *= 0.58
                                 events.add(ShotEvent.RailHit(b.id))
                             }
