@@ -56,6 +56,39 @@ object PhotoStyles {
 
     // ---------------------------------------------------------------- entry points
 
+    /**
+     * Adjusts ARGB pixels before halftone conversion so darker photos do not get crushed.
+     * [brightness] in -0.5..0.5, [contrast] in 0.5..2.0 (1.0 neutral),
+     * [threshold] in 0.2..0.8 (0.5 neutral; lower lifts shadows, higher deepens darks).
+     */
+    fun adjustPixels(
+        src: IntArray,
+        brightness: Float = 0f,
+        contrast: Float = 1f,
+        threshold: Float = 0.5f,
+    ): IntArray {
+        val b = brightness.coerceIn(-0.5f, 0.5f)
+        val c = contrast.coerceIn(0.5f, 2.0f)
+        val t = threshold.coerceIn(0.2f, 0.8f)
+        if (b == 0f && c == 1f && t == 0.5f) return src
+        val gamma = 2f.pow((t - 0.5f) * 2f)
+        // Build 256-entry LUT for fast interactive slider previews
+        val lut = IntArray(256) { i ->
+            val v0 = (i / 255f + b).coerceIn(0f, 1f)
+            val v1 = ((v0 - 0.5f) * c + 0.5f).coerceIn(0f, 1f)
+            val v2 = if (gamma == 1f) v1 else v1.pow(gamma)
+            (v2.coerceIn(0f, 1f) * 255f).roundToInt()
+        }
+        return IntArray(src.size) { idx ->
+            val p = src[idx]
+            val a = p and 0xFF000000.toInt()
+            val r = lut[(p shr 16) and 255]
+            val g = lut[(p shr 8) and 255]
+            val bl = lut[p and 255]
+            a or (r shl 16) or (g shl 8) or bl
+        }
+    }
+
     /** The finished picture, ARGB, same size as the input. Transparent around the subject when there is a mask. */
     fun render(
         style: PhotoStyle, px: IntArray, w: Int, h: Int,

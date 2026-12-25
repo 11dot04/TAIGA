@@ -62,6 +62,9 @@ val SEASONED = setOf("ludo", "pool")
 /** Opens a session's page. */
 val LocalOpenDay = compositionLocalOf<(Long) -> Unit> { {} }
 
+/** Shared snapshot of online hand cricket tournaments (`handtour`). */
+val LocalHandTours = compositionLocalOf<List<Pair<String, Map<String, Any?>>>> { emptyList() }
+
 class GameSeason(val n: Int, val days: List<LoggedMatch>, val closed: Boolean, val endId: String? = null)
 
 /** Every day of one game, oldest first. Built-in days get negative ids. */
@@ -114,6 +117,31 @@ fun championsOf(season: GameSeason): List<String> {
     }
     val best = totals.values.maxOrNull() ?: 0
     return if (best > 0) ORDER.filter { totals[it] == best } else emptyList()
+}
+
+/** Converts completed online hand-cricket tournaments (>= 3 players) into closed season entries. */
+fun handTourSeasons(handTours: List<Pair<String, Map<String, Any?>>>): List<GameSeason> {
+    val builtIn = GAMES.firstOrNull { it.key == "handc" }?.total ?: 0
+    return handTours
+        .mapNotNull { (id, doc) ->
+            val champ = Tourney.completedChampion(doc) ?: return@mapNotNull null
+            val at = (doc["at"] as? Number)?.toLong() ?: id.toLongOrNull() ?: 0L
+            val scores = ORDER.associateWith { if (it == champ) 1 else 0 }
+            val match = LoggedMatch(
+                id = at,
+                game = "handc",
+                title = "Tourney",
+                scores = scores,
+                winner = champ,
+                source = "tour",
+                at = at,
+            )
+            at to match
+        }
+        .sortedBy { it.first }
+        .mapIndexed { idx, (_, match) ->
+            GameSeason(n = builtIn + idx + 1, days = listOf(match), closed = true)
+        }
 }
 
 fun seasonNumber(n: Int) = n.toString().padStart(2, '0')

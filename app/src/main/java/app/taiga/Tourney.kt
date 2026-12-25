@@ -190,4 +190,19 @@ object Tourney {
 
     fun finished(games: List<TGame>, players: List<String>, cfg: TCfg): Boolean =
         champion(games, players, cfg) != null && (cfg.po != "final" || players.size < 4 || tieWinner(games, "T", cfg) != null)
+
+    /**
+     * Returns the champion of a finished tournament document that satisfies the majority rule (>= 3 members).
+     * Prefers the explicitly saved `champion` field and falls back to computing it from `games` and `cfg`.
+     */
+    fun completedChampion(doc: Map<String, Any?>): String? {
+        if (doc["status"] != "done") return null
+        val players = (doc["players"] as? List<*>)?.map { it.toString() }?.filter { it in ORDER }.orEmpty().ifEmpty { ORDER }
+        if (players.size < 3) return null
+        val saved = doc["champion"] as? String
+        if (saved != null && saved in ORDER) return saved
+        val games = parse(doc["games"] as? Map<String, Any?>)
+        val cfg = TCfg.parse(doc["cfg"] as? Map<String, Any?>)
+        return champion(games, players, cfg)?.takeIf { it in ORDER }
+    }
 }

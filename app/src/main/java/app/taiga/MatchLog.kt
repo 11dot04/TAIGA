@@ -358,15 +358,24 @@ fun isOrganisedContest(m: LoggedMatch): Boolean {
     return m.source == "tour" || m.source == "tourney"
 }
 
-fun liveGames(logged: List<LoggedMatch>): List<GameDef> {
-    if (logged.isEmpty()) return GAMES
+fun liveGames(
+    logged: List<LoggedMatch>,
+    handTours: List<Pair<String, Map<String, Any?>>> = emptyList(),
+): List<GameDef> {
+    if (logged.isEmpty() && handTours.isEmpty()) return GAMES
     val byGame = logged.groupBy { it.game }
     return GAMES.map { g ->
+        if (g.key == "handc") {
+            val champs = handTours.mapNotNull { (_, doc) -> Tourney.completedChampion(doc) }
+            if (champs.isEmpty()) return@map g
+            val merged = g.v.toMutableMap()
+            champs.forEach { c -> merged[c] = (merged[c] ?: 0) + 1 }
+            return@map GameDef(g.key, g.name, g.unit, g.total + champs.size, g.noun, g.cup, g.slot, merged, g.school, g.onTab)
+        }
         val extra = byGame[g.key].orEmpty().filter { isOrganisedContest(it) }
         if (extra.isEmpty()) return@map g
-        // pen fight, hand cricket and digit war are counted in titles and tourneys, which a single
-        // logged match is not: those stay in the match log only (handc tourneys are merged separately)
-        if (g.key in setOf("pfl", "handc", "digit")) return@map g
+        // pen fight and digit war are counted in titles and seasons, which a single logged match is not
+        if (g.key in setOf("pfl", "digit")) return@map g
         val merged = g.v.toMutableMap()
         var deltaTotal = 0
         when (g.key) {

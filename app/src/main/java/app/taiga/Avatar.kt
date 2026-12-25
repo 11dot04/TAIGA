@@ -14,7 +14,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,12 +33,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -54,9 +59,11 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
@@ -202,6 +209,9 @@ class AvatarArt(val name: String, val doc: AvatarDoc, private val full: Bitmap) 
     /** The photo at the small size the segmenter wants. */
     fun forCutting(): Bitmap = Bitmap.createScaledBitmap(full, CUT_W, CUT_H, true)
 
+    /** A copy of the saved portrait for in-app re-crop or tone adjustment. */
+    fun copyBitmap(): Bitmap = full.copy(Bitmap.Config.ARGB_8888, false)
+
     companion object {
         /** The one knob every look has. Fixed for now; this is what a config value would drive. */
         const val AMOUNT = 0.5f
@@ -241,17 +251,66 @@ object Avatars {
     /** Base64 JPEG, 4:5, about 60 to 90 KB, plus its mask; null if the picture could not be read. */
     fun prepare(ctx: Context, uri: Uri): Prepared? = runCatching {
         val src = decode(ctx, uri) ?: return null
-        // 4:5 crop. If it has to be cut vertically, keep more of the top: faces sit high.
+        cropAndPrepare(src, zoom = 1f, offsetX = 0f, offsetY = 0f, brightness = 0f, contrast = 1f, threshold = 0.5f, reuseMask = null)
+    }.getOrNull()
+
+    /** Decodes a user-picked image into a software bitmap (max 1600px) ready for in-app crop & tone editing. */
+    fun decodeForEdit(ctx: Context, uri: Uri): Bitmap? = runCatching {
+        decode(ctx, uri)
+    }.getOrNull()
+
+    /**
+     * Exact 4:5 crop window in source pixel coordinates for a given [zoom] (>= 1f) and center [offsetX]/[offsetY].
+     * Positive offsets move the window right/down (i.e. image dragged left/up).
+     */
+    data class CropRect(val x0: Int, val y0: Int, val w: Int, val h: Int, val maxOffX: Float, val maxOffY: Float)
+
+    fun cropRect(srcW: Int, srcH: Int, zoom: Float, offsetX: Float, offsetY: Float, defaultTopBias: Float = 0.25f): CropRect {
         val want = SAVE_W.toFloat() / SAVE_H
-        var cw = src.width; var ch = src.height
-        var x0 = 0; var y0 = 0
-        if (src.width.toFloat() / src.height > want) { cw = (src.height * want).roundToInt(); x0 = (src.width - cw) / 2 }
-        else { ch = (src.width / want).roundToInt(); y0 = ((src.height - ch) * 0.25f).roundToInt() }
-        val crop = Bitmap.createBitmap(src, x0, y0, cw.coerceAtMost(src.width - x0), ch.coerceAtMost(src.height - y0))
-        val small = Bitmap.createScaledBitmap(crop, SAVE_W, SAVE_H, true)
+        val z = zoom.coerceIn(1f, 4f)
+        val srcAspect = srcW.toFloat() / srcH.coerceAtLeast(1)
+        val baseW = if (srcAspect > want) srcH * want else srcW.toFloat()
+        val baseH = if (srcAspect > want) srcH.toFloat() else srcW / want
+        val cropW = (baseW / z).coerceIn(1f, srcW.toFloat())
+        val cropH = (baseH / z).coerceIn(1f, srcH.toFloat())
+        val maxOffX = ((srcW - cropW) / 2f).coerceAtLeast(0f)
+        val maxOffY = ((srcH - cropH) / 2f).coerceAtLeast(0f)
+        val ox = offsetX.coerceIn(-maxOffX, maxOffX)
+        val oy = offsetY.coerceIn(-maxOffY, maxOffY)
+        val baseTop = if (z == 1f && offsetY == 0f && srcAspect <= want) (srcH - cropH) * defaultTopBias else (srcH - cropH) / 2f
+        val cw = cropW.roundToInt().coerceIn(1, srcW)
+        val ch = cropH.roundToInt().coerceIn(1, srcH)
+        val x0 = ((srcW - cropW) / 2f + ox).roundToInt().coerceIn(0, (srcW - cw).coerceAtLeast(0))
+        val y0 = (baseTop + oy).roundToInt().coerceIn(0, (srcH - ch).coerceAtLeast(0))
+        return CropRect(x0, y0, cw, ch, maxOffX, maxOffY)
+    }
+
+    /** Applies the 4:5 pan/zoom crop and brightness/contrast/threshold tone adjustments, then encodes and cuts out. */
+    fun cropAndPrepare(
+        src: Bitmap,
+        zoom: Float,
+        offsetX: Float,
+        offsetY: Float,
+        brightness: Float,
+        contrast: Float,
+        threshold: Float,
+        reuseMask: String? = null,
+    ): Prepared? = runCatching {
+        val r = cropRect(src.width, src.height, zoom, offsetX, offsetY)
+        val crop = Bitmap.createBitmap(src, r.x0, r.y0, r.w, r.h)
+        val scaled = if (crop.width == SAVE_W && crop.height == SAVE_H) crop else Bitmap.createScaledBitmap(crop, SAVE_W, SAVE_H, true)
+        val finalBmp = if (brightness == 0f && contrast == 1f && threshold == 0.5f) {
+            scaled
+        } else {
+            val px = IntArray(SAVE_W * SAVE_H)
+            scaled.getPixels(px, 0, SAVE_W, 0, 0, SAVE_W, SAVE_H)
+            val adj = PhotoStyles.adjustPixels(px, brightness, contrast, threshold)
+            Bitmap.createBitmap(adj, SAVE_W, SAVE_H, Bitmap.Config.ARGB_8888)
+        }
         val out = ByteArrayOutputStream()
-        small.compress(Bitmap.CompressFormat.JPEG, 80, out)
-        Prepared(Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP), cutOut(small))
+        finalBmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
+        val mask = reuseMask ?: cutOut(finalBmp)
+        Prepared(Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP), mask)
     }.getOrNull()
 
     /**
@@ -381,20 +440,23 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
         }
     }
 
+    var editing by remember { mutableStateOf<Bitmap?>(null) }
+    var editingExistingMask by remember { mutableStateOf<String?>(null) }
+
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         busy = true; failed = false
         // decoding a big photo takes a moment, so not on the main thread
         scope.launch(Dispatchers.Default) {
-            val p = Avatars.prepare(ctx, uri)
+            val bmp = Avatars.decodeForEdit(ctx, uri)
             withContext(Dispatchers.Main) {
-                if (p != null && Cloud.available(ctx)) {
-                    Cloud.setAvatar(name, p.img, p.mask, chosen) { err ->
-                        busy = false
-                        note = if (err != null) "The photo would not save: $err" else null
-                    }
-                } else busy = false
-                failed = p == null
+                busy = false
+                if (bmp != null) {
+                    editingExistingMask = null
+                    editing = bmp
+                } else {
+                    failed = true
+                }
             }
         }
     }
@@ -409,7 +471,7 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
             }
             Spacer(Modifier.height(14.dp))
             BasicText(
-                if (mine == null) "Pick a photo. It is cut out and set in halftone." else "This is how you show up. Change the photo any time.",
+                if (mine == null) "Pick a photo. Crop it, tune the tone, and save it in halftone." else "This is how you show up. Change the photo or adjust its tone any time.",
                 style = sans(500, 15.sp, Paper.copy(alpha = 0.8f), line = 21.sp),
             )
             Spacer(Modifier.height(18.dp))
@@ -435,8 +497,16 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                Pill(if (busy) "SAVING…" else "CHANGE PHOTO", Orange, Black) {
-                    if (!busy) pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Pill(if (busy) "SAVING…" else "CHANGE PHOTO", Orange, Black) {
+                        if (!busy) pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                    Pill("ADJUST", Paper, Black) {
+                        if (!busy) {
+                            editingExistingMask = mine.doc.mask
+                            editing = mine.copyBitmap()
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -454,7 +524,227 @@ fun LookSheet(name: String, mine: AvatarArt?, onClose: () -> Unit) {
                 BasicText("That one would not open. Try another photo.", style = sans(600, 13.sp, Orange))
             }
         }
+        editing?.let { src ->
+            PhotoCropEditor(
+                source = src,
+                saving = busy,
+                onCancel = { if (!busy) { editing = null; editingExistingMask = null } },
+                onSave = { zoom, offX, offY, brightness, contrast, threshold ->
+                    if (busy) return@PhotoCropEditor
+                    busy = true; failed = false; note = null
+                    val canReuseMask = zoom == 1f && offX == 0f && offY == 0f && editingExistingMask != null
+                    val maskToReuse = if (canReuseMask) editingExistingMask else null
+                    scope.launch(Dispatchers.Default) {
+                        val p = Avatars.cropAndPrepare(src, zoom, offX, offY, brightness, contrast, threshold, maskToReuse)
+                        withContext(Dispatchers.Main) {
+                            if (p != null && Cloud.available(ctx)) {
+                                Cloud.setAvatar(name, p.img, p.mask, chosen) { err ->
+                                    busy = false
+                                    if (err != null) note = "The photo would not save: $err"
+                                    else { editing = null; editingExistingMask = null }
+                                }
+                            } else {
+                                busy = false
+                                failed = p == null
+                                editing = null
+                                editingExistingMask = null
+                            }
+                        }
+                    }
+                },
+            )
+        }
         if (signing) SignatureSheet(name, LocalSignatures.current[name]) { signing = false }
+    }
+}
+
+@Composable
+private fun PhotoCropEditor(
+    source: Bitmap,
+    saving: Boolean,
+    onCancel: () -> Unit,
+    onSave: (zoom: Float, offsetX: Float, offsetY: Float, brightness: Float, contrast: Float, threshold: Float) -> Unit,
+) {
+    BackHandler(onBack = onCancel)
+    var zoom by remember(source) { mutableFloatStateOf(1f) }
+    var offX by remember(source) { mutableFloatStateOf(0f) }
+    var offY by remember(source) { mutableFloatStateOf(0f) }
+    var brightness by remember(source) { mutableFloatStateOf(0f) }
+    var contrast by remember(source) { mutableFloatStateOf(1f) }
+    var threshold by remember(source) { mutableFloatStateOf(0.5f) }
+    var previewHalftone by remember(source) { mutableStateOf(true) }
+    var frameW by remember { mutableFloatStateOf(1f) }
+
+    val srcImg = remember(source) { source.asImageBitmap() }
+    val crop = Avatars.cropRect(source.width, source.height, zoom, offX, offY)
+
+    // Render a small live halftone preview whenever crop or tone changes
+    val halftonePreview by produceState<ImageBitmap?>(
+        null, source, crop.x0, crop.y0, crop.w, crop.h, brightness, contrast, threshold, previewHalftone,
+    ) {
+        if (!previewHalftone) { value = null; return@produceState }
+        value = withContext(Dispatchers.Default) {
+            val pw = 240; val ph = 300
+            val piece = Bitmap.createBitmap(source, crop.x0, crop.y0, crop.w, crop.h)
+            val small = Bitmap.createScaledBitmap(piece, pw, ph, true)
+            val px = IntArray(pw * ph)
+            small.getPixels(px, 0, pw, 0, 0, pw, ph)
+            val adj = PhotoStyles.adjustPixels(px, brightness, contrast, threshold)
+            val out = PhotoStyles.render(PhotoStyle.HALFTONE, adj, pw, ph, AvatarArt.AMOUNT, Inks(), mask = null)
+            Bitmap.createBitmap(out, pw, ph, Bitmap.Config.ARGB_8888).asImageBitmap()
+        }
+    }
+
+    // Also keep a fast adjusted raw bitmap when viewing the original photo
+    val photoPreview by produceState<ImageBitmap?>(
+        null, source, crop.x0, crop.y0, crop.w, crop.h, brightness, contrast, threshold, previewHalftone,
+    ) {
+        if (previewHalftone || (brightness == 0f && contrast == 1f && threshold == 0.5f)) {
+            value = null; return@produceState
+        }
+        value = withContext(Dispatchers.Default) {
+            val pw = 240; val ph = 300
+            val piece = Bitmap.createBitmap(source, crop.x0, crop.y0, crop.w, crop.h)
+            val small = Bitmap.createScaledBitmap(piece, pw, ph, true)
+            val px = IntArray(pw * ph)
+            small.getPixels(px, 0, pw, 0, 0, pw, ph)
+            val adj = PhotoStyles.adjustPixels(px, brightness, contrast, threshold)
+            Bitmap.createBitmap(adj, pw, ph, Bitmap.Config.ARGB_8888).asImageBitmap()
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                BasicText("CROP & TONE", style = sans(800, 13.sp, Orange, tracking = 1.sp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill("CANCEL", Paper, Black) { onCancel() }
+                    Pill(if (saving) "SAVING…" else "SAVE", Orange, Black) {
+                        onSave(zoom, offX, offY, brightness, contrast, threshold)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            BasicText(
+                "Drag to position. Pinch to zoom. Tune tone below if the photo looks dark.",
+                style = sans(500, 13.sp, Paper.copy(alpha = 0.72f), line = 18.sp),
+            )
+            Spacer(Modifier.height(14.dp))
+
+            // 4:5 interactive crop frame
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(0.76f)
+                        .aspectRatio(0.8f)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Orange)
+                        .onSizeChanged { frameW = it.width.toFloat().coerceAtLeast(1f) }
+                        .pointerInput(source) {
+                            detectTransformGestures { _, drag, z, _ ->
+                                val newZoom = (zoom * z).coerceIn(1f, 4f)
+                                val r = Avatars.cropRect(source.width, source.height, newZoom, offX, offY)
+                                val srcPerPx = r.w.toFloat() / frameW
+                                zoom = newZoom
+                                offX = (offX - drag.x * srcPerPx).coerceIn(-r.maxOffX, r.maxOffX)
+                                offY = (offY - drag.y * srcPerPx).coerceIn(-r.maxOffY, r.maxOffY)
+                            }
+                        },
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val dst = IntSize(size.width.roundToInt(), size.height.roundToInt())
+                        val ht = halftonePreview
+                        val rawAdj = photoPreview
+                        if (previewHalftone && ht != null) {
+                            drawImage(ht, dstSize = dst, filterQuality = FilterQuality.Low)
+                        } else if (!previewHalftone && rawAdj != null) {
+                            drawImage(rawAdj, dstSize = dst, filterQuality = FilterQuality.Low)
+                        } else {
+                            drawImage(
+                                srcImg,
+                                srcOffset = IntOffset(crop.x0, crop.y0),
+                                srcSize = IntSize(crop.w, crop.h),
+                                dstSize = dst,
+                                filterQuality = FilterQuality.Low,
+                            )
+                        }
+                        // Crisp subtle editorial crop border
+                        drawRect(Paper.copy(alpha = 0.25f), style = Stroke(width = 2f))
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                Pill("HALFTONE", if (previewHalftone) Orange else Paper, Black) { previewHalftone = true }
+                Pill("PHOTO", if (!previewHalftone) Orange else Paper, Black) { previewHalftone = false }
+                Pill("RESET", Paper, Black) {
+                    zoom = 1f; offX = 0f; offY = 0f
+                    brightness = 0f; contrast = 1f; threshold = 0.5f
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            ToneSlider("BRIGHTNESS", brightness, -0.4f..0.4f, format = { v -> "%+d".format((v * 100).roundToInt()) }) { brightness = it }
+            Spacer(Modifier.height(12.dp))
+            ToneSlider("CONTRAST", contrast, 0.6f..1.8f, format = { v -> "%.2f".format(v) }) { contrast = it }
+            Spacer(Modifier.height(12.dp))
+            ToneSlider("THRESHOLD", threshold, 0.2f..0.8f, format = { v -> "%d".format((v * 100).roundToInt()) }) { threshold = it }
+            Spacer(Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
+private fun ToneSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    format: (Float) -> String,
+    onChange: (Float) -> Unit,
+) {
+    val span = (range.endInclusive - range.start).coerceAtLeast(0.001f)
+    val frac = ((value - range.start) / span).coerceIn(0f, 1f)
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            BasicText(label, style = sans(800, 11.sp, Paper.copy(alpha = 0.72f), tracking = 1.sp))
+            BasicText(format(value), style = sans(700, 11.sp, Orange, tracking = 0.6.sp))
+        }
+        Spacer(Modifier.height(6.dp))
+        var widthPx by remember { mutableFloatStateOf(1f) }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+                .pointerInput(range) {
+                    detectTapGestures { pos ->
+                        val f = (pos.x / widthPx).coerceIn(0f, 1f)
+                        onChange(range.start + f * span)
+                    }
+                }
+                .pointerInput(range) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        val f = (change.position.x / widthPx).coerceIn(0f, 1f)
+                        onChange(range.start + f * span)
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.fillMaxWidth().height(16.dp)) {
+                val midY = size.height / 2f
+                drawLine(Paper.copy(alpha = 0.28f), Offset(0f, midY), Offset(size.width, midY), strokeWidth = 2.dp.toPx())
+                val tx = frac * size.width
+                drawLine(Orange, Offset(0f, midY), Offset(tx, midY), strokeWidth = 2.5.dp.toPx())
+                drawCircle(Orange, radius = 7.dp.toPx(), center = Offset(tx, midY))
+                drawCircle(Black, radius = 2.5.dp.toPx(), center = Offset(tx, midY))
+            }
+        }
     }
 }
 

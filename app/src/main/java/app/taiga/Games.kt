@@ -103,7 +103,8 @@ fun GamesScreen(
     onSignalRoom: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
-    val games = remember(matches) { liveGames(matches).filter { it.onTab } }
+    val handTours = LocalHandTours.current
+    val games = remember(matches, handTours) { liveGames(matches, handTours).filter { it.onTab } }
     Column(Modifier.fillMaxSize().background(SheetBg).statusBarsPadding().verticalScroll(rememberScrollState())) {
         // The poster
         Poster(listOf("WHO", "KEEPS—", "WINNING"), SheetInk)
@@ -258,6 +259,7 @@ fun GameBody(
             "handc" -> {
                 PlayTile(Modifier.fillMaxWidth().statusBarsPadding(), "handc") { HandLive.open = true }
                 HandView(); HandStats(matches)
+                PastSeasonsEntry(handTourSeasons(LocalHandTours.current), onOpenPast)
             }
             "digit" -> DigitView()
             "duel" -> DuelView(matches)
@@ -371,7 +373,10 @@ private fun SeasonScreen(key: String, n: Int, who: String?, matches: List<Logged
     BackHandler(onBack = onBack)
     val ctx = LocalContext.current
     val votes = LocalVotes.current
-    val season = seasonsOf(key, record(ctx, key, matches), votes.proposals).firstOrNull { it.n == n && it.closed } ?: return
+    val handTours = LocalHandTours.current
+    val season = if (key == "handc") handTourSeasons(handTours).firstOrNull { it.n == n && it.closed }
+        else seasonsOf(key, record(ctx, key, matches), votes.proposals).firstOrNull { it.n == n && it.closed }
+    season ?: return
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val posterHeight = remember { intArrayOf(0) }
@@ -383,14 +388,22 @@ private fun SeasonScreen(key: String, n: Int, who: String?, matches: List<Logged
                     winners = championsOf(season),
                     side = listOf(
                         GAMES.firstOrNull { it.key == key }?.name ?: key,
-                        "${season.days.size} " + (if (key == "ludo") "matchday" else "session") + if (season.days.size == 1) "" else "s",
+                        when (key) {
+                            "handc" -> "Completed tourney"
+                            "ludo" -> "${season.days.size} matchday" + if (season.days.size == 1) "" else "s"
+                            else -> "${season.days.size} session" + if (season.days.size == 1) "" else "s"
+                        },
                     ),
                     number = seasonNumber(n),
-                    unit = "SEASON",
+                    unit = if (key == "handc") "TOURNEY" else "SEASON",
                     game = key,
                 ) { scope.launch { scroll.animateScrollTo(posterHeight[0]) } }
             }
-            if (key == "ludo") LudoView(who, season) else PoolView(season)
+            when (key) {
+                "ludo" -> LudoView(who, season)
+                "handc" -> HandStats(matches)
+                else -> PoolView(season)
+            }
             Spacer(Modifier.height(96.dp))
         }
         BackPill(onBack, Modifier.align(Alignment.BottomStart))
