@@ -201,7 +201,6 @@ object LudoEngine {
             revision = state.revision + 1, lastCommandId = command.commandId)
         if (legalMovesUnchecked(rolled, rules).isNotEmpty()) return accepted(rolled, events)
         events += LudoEvent.NoLegalMove(command.playerId, command.value)
-        if (command.value == 6) return accepted(rolled.copy(phase = LudoPhase.AWAIT_ROLL, die = null), events)
         val next = nextPlayer(state.currentPlayerId, state.placements, rules)
         events += LudoEvent.TurnPassed(command.playerId, next, "no legal move")
         return accepted(rolled.copy(currentPlayerId = next, phase = LudoPhase.AWAIT_ROLL, die = null, consecutiveSixes = 0), events)
@@ -227,8 +226,9 @@ object LudoEngine {
                 val pos = t.position as? TokenPosition.Track
                 pos != null && (rules.startIndexByPlayer.getValue(p.id) + pos.progress) % rules.trackSize == trackIndex
             }.map { p.id to it } }.toList()
-            if (victim.size == 1) {
-                val (owner, target) = victim.single()
+            if (victim.isNotEmpty()) {
+                // Capture one opponent token even when enemies are stacked on an unsafe cell
+                val (owner, target) = victim.first()
                 players = players.map { p -> if (p.id == owner) p.copy(tokens = p.tokens.map { if (it.id == target.id) it.copy(position = TokenPosition.Yard) else it }) else p }
                 events += LudoEvent.TokenCaptured(player.id, target.id, owner)
                 captured = true
@@ -276,15 +276,10 @@ object LudoEngine {
         }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     private fun blockedByEnemyStack(state: LudoState, playerId: String, position: TokenPosition, die: Int, rules: LudoRules): Boolean {
-        val target = destination(playerId, position, die, rules) as? TokenPosition.Track ?: return false
-        val index = (rules.startIndexByPlayer.getValue(playerId) + target.progress) % rules.trackSize
-        if (index in rules.safeTrackIndices) return false
-        val enemies = state.players.filter { it.id != playerId }.sumOf { p -> p.tokens.count { t ->
-            val track = t.position as? TokenPosition.Track
-            track != null && (rules.startIndexByPlayer.getValue(p.id) + track.progress) % rules.trackSize == index
-        } }
-        return enemies > 1
+        // TAIGA house rule: landing on an unsafe enemy stack is legal and captures one token
+        return false
     }
 
     private fun nextPlayer(current: String, placements: List<String>, rules: LudoRules): String {

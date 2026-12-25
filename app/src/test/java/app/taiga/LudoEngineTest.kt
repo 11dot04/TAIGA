@@ -107,13 +107,32 @@ class LudoEngineTest {
         assertEquals(TokenPosition.Track(2), move(inPlay, "ARYR-1").state.player("ARYR")!!.tokens.first().position)
     }
 
-    @Test fun sixWithNoLegalMoveKeepsTurnAndAllowsAnotherRoll() {
+    @Test fun sixWithNoLegalMovePassesTurn() {
         val positions = (1..4).associate { "ARYR-$it" to TokenPosition.Home(1) }
         val result = roll(state(positions), 6)
-        assertEquals("ARYR", result.state.currentPlayerId)
+        assertEquals("NIKK", result.state.currentPlayerId)
         assertEquals(LudoPhase.AWAIT_ROLL, result.state.phase)
-        assertEquals(1, result.state.consecutiveSixes)
+        assertEquals(0, result.state.consecutiveSixes)
         assertTrue(result.events.any { it is LudoEvent.NoLegalMove })
+        assertTrue(result.events.any { it is LudoEvent.TurnPassed })
+    }
+
+    @Test fun capturesOneTokenFromUnsafeEnemyStack() {
+        val s = state(
+            mapOf(
+                "ARYR-1" to TokenPosition.Track(0),
+                "NIKK-1" to TokenPosition.Track(40),
+                "NIKK-2" to TokenPosition.Track(40),
+            ),
+            phase = LudoPhase.AWAIT_MOVE,
+            die = 1,
+        )
+        assertTrue("Landing on unsafe enemy stack should be legal", "ARYR-1" in LudoEngine.legalMoves(s))
+        val result = move(s, "ARYR-1")
+        val nikkPositions = result.state.player("NIKK")!!.tokens.take(2).map { it.position }
+        assertEquals("Exactly one enemy token should be sent back to Yard", 1, nikkPositions.count { it == TokenPosition.Yard })
+        assertEquals("ARYR", result.state.currentPlayerId)
+        assertTrue(result.events.any { it is LudoEvent.TokenCaptured })
     }
 
     @Test fun threeConsecutiveSixesForfeitWithoutMovingThirdRoll() {

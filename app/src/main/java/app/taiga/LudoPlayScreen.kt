@@ -247,7 +247,9 @@ fun LudoPlayScreen(who: String?, repo: MatchRepo?, online: LudoOnline? = null, o
     }
 
     Column(
-        Modifier.fillMaxSize().background(Black).statusBarsPadding().navigationBarsPadding()
+        Modifier.fillMaxSize().background(Black)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .statusBarsPadding().navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
