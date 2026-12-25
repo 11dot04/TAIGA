@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -1378,6 +1379,11 @@ private fun PortraitPoolTableCanvas(
     }
 
     var draggingCue by remember { mutableStateOf(false) }
+    val curBalls by rememberUpdatedState(balls)
+    val curShooting by rememberUpdatedState(shooting)
+    val curBallInHand by rememberUpdatedState(ballInHand)
+    val curOnAim by rememberUpdatedState(onAim)
+    val curOnMoveCue by rememberUpdatedState(onMoveCue)
 
     // Rotate physics table 90 deg: screenX = cx + physY * scale, screenY = cy - physX * scale
     Box(
@@ -1385,10 +1391,10 @@ private fun PortraitPoolTableCanvas(
             .clip(RoundedCornerShape(10.dp))
             .border(1.dp, ink.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
             .background(railFill)
-            .pointerInput(balls, shooting, ballInHand) {
-                if (shooting) return@pointerInput
+            .pointerInput(Unit) {
                 detectTapGestures { pos ->
-                    val cue = balls.firstOrNull { it.id == 0 && it.status == Pool3D.BallStatus.ON_TABLE } ?: return@detectTapGestures
+                    if (curShooting) return@detectTapGestures
+                    val cue = curBalls.firstOrNull { it.id == 0 && it.status == Pool3D.BallStatus.ON_TABLE } ?: return@detectTapGestures
                     val pad = size.width * 0.085f
                     val innerW = (size.width - pad * 2f).coerceAtLeast(1f)
                     val innerH = (size.height - pad * 2f).coerceAtLeast(1f)
@@ -1397,17 +1403,28 @@ private fun PortraitPoolTableCanvas(
                     val cy = size.height * 0.5f
                     val physX = -(pos.y - cy) / scale
                     val physY = (pos.x - cx) / scale
+                    if (curBallInHand) {
+                        val cuePx = Offset(cx + cue.y * scale, cy - cue.x * scale)
+                        val grabR = maxOf(Pool3D.BALL_R.toFloat() * scale * 4.5f, 44.dp.toPx())
+                        if (hypot(pos.x - cuePx.x, pos.y - cuePx.y) < grabR) {
+                            curOnMoveCue(physX.toDouble(), physY.toDouble())
+                            return@detectTapGestures
+                        }
+                    }
                     val dx = physX - cue.x
                     val dy = physY - cue.y
-                    if (hypot(dx, dy) > 0.03f) onAim(atan2(dy.toDouble(), dx.toDouble()))
+                    if (hypot(dx, dy) > 0.03f) curOnAim(atan2(dy.toDouble(), dx.toDouble()))
                 }
             }
-            .pointerInput(balls, shooting, ballInHand, kitchenOnly) {
-                if (shooting) return@pointerInput
+            .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { start ->
-                        val cue = balls.firstOrNull { it.id == 0 && it.status == Pool3D.BallStatus.ON_TABLE }
-                        if (ballInHand && cue != null) {
+                        if (curShooting) {
+                            draggingCue = false
+                            return@detectDragGestures
+                        }
+                        val cue = curBalls.firstOrNull { it.id == 0 && it.status == Pool3D.BallStatus.ON_TABLE }
+                        if (curBallInHand && cue != null) {
                             val pad = size.width * 0.085f
                             val innerW = (size.width - pad * 2f).coerceAtLeast(1f)
                             val innerH = (size.height - pad * 2f).coerceAtLeast(1f)
@@ -1415,7 +1432,8 @@ private fun PortraitPoolTableCanvas(
                             val cx = size.width * 0.5f
                             val cy = size.height * 0.5f
                             val cuePx = Offset(cx + cue.y * scale, cy - cue.x * scale)
-                            draggingCue = hypot(start.x - cuePx.x, start.y - cuePx.y) < (Pool3D.BALL_R.toFloat() * scale * 2.8f)
+                            val grabR = maxOf(Pool3D.BALL_R.toFloat() * scale * 5.0f, 52.dp.toPx())
+                            draggingCue = hypot(start.x - cuePx.x, start.y - cuePx.y) < grabR
                         } else {
                             draggingCue = false
                         }
@@ -1423,6 +1441,7 @@ private fun PortraitPoolTableCanvas(
                     onDragEnd = { draggingCue = false },
                     onDragCancel = { draggingCue = false },
                 ) { change, _ ->
+                    if (curShooting) return@detectDragGestures
                     change.consume()
                     val pad = size.width * 0.085f
                     val innerW = (size.width - pad * 2f).coerceAtLeast(1f)
@@ -1432,13 +1451,13 @@ private fun PortraitPoolTableCanvas(
                     val cy = size.height * 0.5f
                     val physX = (-(change.position.y - cy) / scale).toDouble()
                     val physY = ((change.position.x - cx) / scale).toDouble()
-                    if (draggingCue && ballInHand) {
-                        onMoveCue(physX, physY)
+                    if (draggingCue && curBallInHand) {
+                        curOnMoveCue(physX, physY)
                     } else {
-                        val cue = balls.firstOrNull { it.id == 0 && it.status == Pool3D.BallStatus.ON_TABLE } ?: return@detectDragGestures
+                        val cue = curBalls.firstOrNull { it.id == 0 && it.status == Pool3D.BallStatus.ON_TABLE } ?: return@detectDragGestures
                         val dx = physX - cue.x
                         val dy = physY - cue.y
-                        if (hypot(dx, dy) > 0.03) onAim(atan2(dy, dx))
+                        if (hypot(dx, dy) > 0.03) curOnAim(atan2(dy, dx))
                     }
                 }
             },

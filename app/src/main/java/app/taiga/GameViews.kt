@@ -78,14 +78,20 @@ private fun Entry(l1: String, l2: String, name: String, text: String, ink: Color
 
 @Composable
 fun PoolView(season: GameSeason) {
-    val pool = remember(season.days) { season.days.map { m -> Sess(m.date, ORDER.map { p -> m.scores[p] }) } }
-    val ids = season.days.map { it.id }
+    val official = remember(season.days) { season.days.filter { isOrganisedContest(it) } }
+    val friendlyCount = remember(season.days, official) { season.days.size - official.size }
+    val pool = remember(official) { official.map { m -> Sess(m.date, ORDER.map { p -> m.scores[p] }) } }
+    val ids = official.map { it.id }
     val openDay = LocalOpenDay.current
     if (pool.isEmpty()) {
         Sec(Black) {
             Head("Season", seasonNumber(season.n), Paper)
             Spacer(Modifier.height(12.dp))
-            Body("Nothing played yet. The table starts level.", Paper)
+            Body(
+                if (friendlyCount > 0) "No 3+ player sessions yet. $friendlyCount friendly ${if (friendlyCount == 1) "match" else "matches"} kept out of the race."
+                else "Nothing played yet. The table starts level.",
+                Paper,
+            )
         }
         return
     }
@@ -109,7 +115,8 @@ fun PoolView(season: GameSeason) {
         Spacer(Modifier.height(8.dp))
         Head("Cutthroat", "the race", Paper)
         Spacer(Modifier.height(12.dp))
-        Body("Cutthroat is the game for three, and the only one on this list where being ahead makes you the target. ${series.sumOf { it.last().toInt() }} frames across ${pool.size} ${if (pool.size == 1) "session" else "sessions"}.", Paper)
+        val friendlyNote = if (friendlyCount > 0) " $friendlyCount friendly ${if (friendlyCount == 1) "match" else "matches"} (< 3 players) excluded." else ""
+        Body("Cutthroat is the game for three, and the only one on this list where being ahead makes you the target. ${series.sumOf { it.last().toInt() }} frames across ${pool.size} ${if (pool.size == 1) "session" else "sessions"}.$friendlyNote", Paper)
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth()) {
             ORDER.forEachIndexed { i, n ->
@@ -239,7 +246,7 @@ fun LudoView(who: String?, season: GameSeason, onPlay: (() -> Unit)? = null) {
     // Season 01 is the built-in record; later ones start from nothing
     val ludo = remember(season.days) {
         if (first) loadLudo(ctx)
-        else liveLudo(Ludo(emptyList(), STAND.associateWith { emptyList<Int>() }, STAND.associateWith { emptyList<Int>() }), season.days)
+        else liveLudo(Ludo(emptyList(), STAND.associateWith { emptyList<Int>() }, STAND.associateWith { emptyList<Int>() }), season.days.filter { isOrganisedContest(it) })
     }
     val ids = if (first) season.days.map { it.id } else season.days.filter { it.order.size >= 2 }.map { it.id }
     val openDay = LocalOpenDay.current

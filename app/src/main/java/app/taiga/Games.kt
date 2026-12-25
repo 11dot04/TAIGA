@@ -330,7 +330,8 @@ fun GameDetail(
             MatchLogScreen(key, matches, { onLog(key) }, { dayId = it }) { logOpen = false }
         }
         if (pastOpen) {
-            val past = seasonsOf(key, record(ctx, key, matches), votes.proposals).filter { it.closed }
+            val past = if (key == "handc") handTourSeasons(LocalHandTours.current)
+                else seasonsOf(key, record(ctx, key, matches), votes.proposals).filter { it.closed }
             PastSeasonsScreen(key, past, { seasonOpen = it }) { pastOpen = false }
             NameWall(listOf("SEASONS"))
         }
