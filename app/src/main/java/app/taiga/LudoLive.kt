@@ -246,7 +246,9 @@ fun LudoHub(who: String?, repo: MatchRepo?, verified: Boolean, onBack: () -> Uni
                 onDispose { off() }
             }
             val clock = rememberRoomClock()
-            val mine = rooms.filter { (_, m) -> RoomPresence.alive(m, clock) && who in LudoLive.names(m["seats"]) }.sortedByDescending { it.first }
+            val mine = rooms.filter { (_, m) ->
+                RoomPresence.alive(m, clock) && (who in LudoLive.names(m["seats"]) || m["status"] == "play")
+            }.sortedByDescending { it.first }
             Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(top = 28.dp, bottom = 140.dp, start = 18.dp, end = 18.dp)) {
                     BasicText("LUDO", style = sans(800, 11.sp, Orange, tracking = 1.4.sp))

@@ -586,8 +586,10 @@ private fun Chooser(who: String?, canOnline: Boolean, onLocal: () -> Unit, onNew
         onDispose { off() }
     }
     val clock = rememberRoomClock()
-    val openTours = tours.filter { (_, m) -> RoomPresence.alive(m, clock) && (who in m.rNames("joined") || m.rStr("status") == "lobby") }.sortedByDescending { it.first }
+    val openTours = tours.filter { (_, m) -> m.rStr("status") != "done" && RoomPresence.alive(m, clock) && (who in m.rNames("joined") || m.rStr("status") == "lobby") }.sortedByDescending { it.first }
+    val pastTours = tours.filter { (_, m) -> m.rStr("status") == "done" }.sortedByDescending { (it.second["at"] as? Number)?.toLong() ?: 0L }
     val mine = rooms.filter { (_, m) -> RoomPresence.alive(m, clock) && who in (m.rNames("t0") + m.rNames("t1")) }.sortedByDescending { it.first }
+    val watchRooms = rooms.filter { (_, m) -> RoomPresence.alive(m, clock) && m.rStr("status") != "lobby" && who !in (m.rNames("t0") + m.rNames("t1")) }.sortedByDescending { it.first }
     Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(top = 28.dp, bottom = 140.dp, start = 18.dp, end = 18.dp)) {
             BasicText("HAND CRICKET", style = sans(800, 11.sp, Orange, tracking = 1.4.sp))
@@ -612,7 +614,7 @@ private fun Chooser(who: String?, canOnline: Boolean, onLocal: () -> Unit, onNew
                 BasicText("TOURNAMENT", style = sans(900, 30.sp, if (canOnline) Orange else Paper.copy(alpha = 0.5f), tracking = (-1.2).sp))
                 Spacer(Modifier.height(6.dp))
                 BasicText(
-                    "All four, each on their own phone. A round robin of 1 v 1 games, two at a time, then playoffs. The host picks the rules: how often you meet, the points, and the playoff system.",
+                    "3 or 4 players, each on their own phone. Round robin, then playoffs. Host picks overs, wickets, points, and playoff format.",
                     style = sans(500, 13.sp, Paper.copy(alpha = 0.75f), line = 18.sp),
                 )
             }
@@ -656,6 +658,45 @@ private fun Chooser(who: String?, canOnline: Boolean, onLocal: () -> Unit, onNew
                     ) {
                         BasicText(label(t, 0) + "  v  " + label(t, 1), Modifier.weight(1f), style = sans(800, 15.sp, Paper, tracking = (-0.3).sp))
                         BasicText(st, style = sans(800, 10.sp, Orange, tracking = 1.sp))
+                    }
+                }
+            }
+            if (watchRooms.isNotEmpty()) {
+                Spacer(Modifier.height(28.dp))
+                BasicText("LIVE TO WATCH", style = sans(800, 10.sp, Paper.copy(alpha = 0.55f), tracking = 1.4.sp))
+                Spacer(Modifier.height(8.dp))
+                watchRooms.forEach { (id, m) ->
+                    val t = m.rTeams()
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp).press("w-$id") { onOpen(id) }.border(1.dp, Paper.copy(alpha = 0.35f)).padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BasicText(label(t, 0) + "  v  " + label(t, 1), Modifier.weight(1f), style = sans(700, 15.sp, Paper, tracking = (-0.3).sp))
+                        BasicText("WATCH", style = sans(800, 10.sp, Orange, tracking = 1.sp))
+                    }
+                }
+            }
+            if (pastTours.isNotEmpty()) {
+                Spacer(Modifier.height(28.dp))
+                BasicText("PAST TOURNAMENTS", style = sans(800, 10.sp, Paper.copy(alpha = 0.55f), tracking = 1.4.sp))
+                Spacer(Modifier.height(8.dp))
+                pastTours.forEach { (id, m) ->
+                    @Suppress("UNCHECKED_CAST")
+                    val gs = Tourney.parse(m["games"] as? Map<String, Any?>)
+                    val pl = m.rNames("players").filter { it in ORDER }.ifEmpty { ORDER }
+                    val cfg = TCfg.parse(m["cfg"] as? Map<String, Any?>)
+                    val champ = m.rStr("champion").ifBlank { Tourney.champion(gs, pl, cfg) ?: "—" }
+                    val at = (m["at"] as? Number)?.toLong() ?: 0L
+                    val dLabel = if (at > 0L) java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.US).format(java.util.Date(at)) else ""
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp).press("pt-$id") { onOpenTour(id) }.border(1.dp, Paper.copy(alpha = 0.25f)).padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            BasicText("$champ won", style = sans(800, 15.sp, Paper, tracking = (-0.3).sp))
+                            BasicText("${pl.size} players · $dLabel", style = sans(500, 11.sp, Paper.copy(alpha = 0.55f)))
+                        }
+                        BasicText("TABLE", style = sans(800, 10.sp, Paper.copy(alpha = 0.65f), tracking = 1.sp))
                     }
                 }
             }

@@ -15,17 +15,40 @@ data class TRow(val name: String, val played: Int, val won: Int, val lost: Int, 
  * [meet] is how many times each pair plays in the league (1 or 2), [win] and [tie] the points for those results,
  * [po] the playoff system (final, semis, ipl, none) and [bo] the length of each playoff series (1 or 3).
  */
-data class TCfg(val meet: Int = 1, val win: Int = 2, val tie: Int = 1, val po: String = "final", val bo: Int = 3) {
+data class TCfg(
+    val meet: Int = 1,
+    val win: Int = 2,
+    val tie: Int = 1,
+    val po: String = "final",
+    val bo: Int = 3,
+    val overs: Int = 0,     // 0 = until out, else 1..10 overs
+    val wickets: Int = 1,   // 1..5 wickets per innings
+) {
     val need get() = bo / 2 + 1
 
-    fun toMap(): Map<String, Any> = mapOf("meet" to meet.toLong(), "win" to win.toLong(), "tie" to tie.toLong(), "po" to po, "bo" to bo.toLong())
+    fun toMap(): Map<String, Any> = mapOf(
+        "meet" to meet.toLong(),
+        "win" to win.toLong(),
+        "tie" to tie.toLong(),
+        "po" to po,
+        "bo" to bo.toLong(),
+        "overs" to overs.toLong(),
+        "wickets" to wickets.toLong(),
+    )
 
     companion object {
         fun parse(m: Map<String, Any?>?): TCfg {
             val d = TCfg()
             fun n(k: String, def: Int) = (m?.get(k) as? Number)?.toInt() ?: def
-            return TCfg(n("meet", d.meet).coerceIn(1, 2), n("win", d.win).coerceIn(1, 5), n("tie", d.tie).coerceIn(0, 3),
-                (m?.get("po") as? String)?.takeIf { it in listOf("final", "semis", "ipl", "none") } ?: d.po, if (n("bo", d.bo) >= 3) 3 else 1)
+            return TCfg(
+                meet = n("meet", d.meet).coerceIn(1, 2),
+                win = n("win", d.win).coerceIn(1, 5),
+                tie = n("tie", d.tie).coerceIn(0, 3),
+                po = (m?.get("po") as? String)?.takeIf { it in listOf("final", "semis", "ipl", "none") } ?: d.po,
+                bo = if (n("bo", d.bo) >= 3) 3 else 1,
+                overs = n("overs", d.overs).coerceIn(0, 10),
+                wickets = n("wickets", d.wickets).coerceIn(1, 5),
+            )
         }
     }
 }
@@ -34,7 +57,7 @@ data class TCfg(val meet: Int = 1, val win: Int = 2, val tie: Int = 1, val po: S
 data class TieDef(val id: String, val title: String, val a: String, val b: String)
 
 /**
- * The shape of a hand cricket tournament, with no screens in it: a round robin of 1 v 1 games across the four,
+ * The shape of a hand cricket tournament, with no screens in it: a round robin of 1 v 1 games across 3 or 4 players,
  * then the playoff system the host chose. A tied game does not count in a series and is played again.
  */
 object Tourney {
@@ -45,30 +68,46 @@ object Tourney {
         "stage" to stage, "round" to round.toLong(), "a" to a, "b" to b, "room" to "", "w" to "", "ra" to 0L, "rb" to 0L,
     )
 
-    /** Three rounds, two games each, so each player meets the other three once and is never idle in a round. A second meeting repeats them with the sides swapped. */
+    /** Round-robin schedule supporting 3 or 4 players. A second meeting repeats them with sides swapped. */
     fun league(p: List<String>, meet: Int = 1): Map<String, Map<String, Any>> {
-        val rounds = listOf(
-            listOf(p[0] to p[3], p[1] to p[2]),
-            listOf(p[0] to p[2], p[3] to p[1]),
-            listOf(p[0] to p[1], p[2] to p[3]),
-        )
+        val rounds = if (p.size == 3) {
+            listOf(
+                listOf(p[0] to p[1]),
+                listOf(p[1] to p[2]),
+                listOf(p[0] to p[2]),
+            )
+        } else {
+            listOf(
+                listOf(p[0] to p[3], p[1] to p[2]),
+                listOf(p[0] to p[2], p[3] to p[1]),
+                listOf(p[0] to p[1], p[2] to p[3]),
+            )
+        }
         val all = if (meet >= 2) rounds + rounds.map { r -> r.map { (a, b) -> b to a } } else rounds
         return all.flatMapIndexed { r, ms -> ms.mapIndexed { i, (a, b) -> "L${r + 1}${i + 1}" to game(STAGE_LEAGUE, r + 1, a, b) } }.toMap()
     }
 
-    fun ties(po: String): List<TieDef> = when (po) {
-        "final" -> listOf(TieDef("F", "FINAL", "#1", "#2"), TieDef("T", "THIRD PLACE", "#3", "#4"))
-        "semis" -> listOf(TieDef("S1", "SEMI-FINAL 1", "#1", "#4"), TieDef("S2", "SEMI-FINAL 2", "#2", "#3"), TieDef("F", "FINAL", "W:S1", "W:S2"))
-        "ipl" -> listOf(
-            TieDef("Q1", "QUALIFIER 1", "#1", "#2"), TieDef("E", "ELIMINATOR", "#3", "#4"),
-            TieDef("Q2", "QUALIFIER 2", "L:Q1", "W:E"), TieDef("F", "FINAL", "W:Q1", "W:Q2"),
-        )
-        else -> emptyList()
+    fun ties(po: String, playerCount: Int = 4): List<TieDef> = if (playerCount == 3) {
+        when (po) {
+            "final" -> listOf(TieDef("F", "FINAL", "#1", "#2"))
+            "semis", "ipl" -> listOf(TieDef("E", "ELIMINATOR", "#2", "#3"), TieDef("F", "FINAL", "#1", "W:E"))
+            else -> emptyList()
+        }
+    } else {
+        when (po) {
+            "final" -> listOf(TieDef("F", "FINAL", "#1", "#2"), TieDef("T", "THIRD PLACE", "#3", "#4"))
+            "semis" -> listOf(TieDef("S1", "SEMI-FINAL 1", "#1", "#4"), TieDef("S2", "SEMI-FINAL 2", "#2", "#3"), TieDef("F", "FINAL", "W:S1", "W:S2"))
+            "ipl" -> listOf(
+                TieDef("Q1", "QUALIFIER 1", "#1", "#2"), TieDef("E", "ELIMINATOR", "#3", "#4"),
+                TieDef("Q2", "QUALIFIER 2", "L:Q1", "W:E"), TieDef("F", "FINAL", "W:Q1", "W:Q2"),
+            )
+            else -> emptyList()
+        }
     }
 
     fun title(stage: String, round: Int, cfg: TCfg): String {
         if (stage == STAGE_LEAGUE) return "LEAGUE · ROUND $round"
-        val t = ties("final").plus(ties("semis")).plus(ties("ipl")).firstOrNull { it.id == stage }?.title ?: stage
+        val t = (ties("final") + ties("semis") + ties("ipl")).firstOrNull { it.id == stage }?.title ?: stage
         return if (cfg.bo > 1) "$t · BEST OF ${cfg.bo}" else t
     }
 
@@ -134,7 +173,7 @@ object Tourney {
         if (!leagueOver(games)) return emptyMap()
         val t = table(games, players, cfg)
         val out = linkedMapOf<String, Map<String, Any>>()
-        for (d in ties(cfg.po)) {
+        for (d in ties(cfg.po, players.size)) {
             val x = resolve(d.a, games, t, cfg) ?: continue
             val y = resolve(d.b, games, t, cfg) ?: continue
             val s = games.filter { it.stage == d.id }.sortedBy { it.round }
@@ -147,8 +186,8 @@ object Tourney {
     }
 
     fun champion(games: List<TGame>, players: List<String>, cfg: TCfg): String? =
-        if (cfg.po == "none") (if (leagueOver(games)) table(games, players, cfg).first().name else null) else tieWinner(games, "F", cfg)
+        if (cfg.po == "none") (if (leagueOver(games)) table(games, players, cfg).firstOrNull()?.name else null) else tieWinner(games, "F", cfg)
 
     fun finished(games: List<TGame>, players: List<String>, cfg: TCfg): Boolean =
-        champion(games, players, cfg) != null && (cfg.po != "final" || tieWinner(games, "T", cfg) != null)
+        champion(games, players, cfg) != null && (cfg.po != "final" || players.size < 4 || tieWinner(games, "T", cfg) != null)
 }

@@ -62,8 +62,14 @@ object HandTourLive {
     fun create(id: String, data: Map<String, Any>) { ref(id).set(data) }
 
     fun listAll(onChange: (List<Pair<String, Map<String, Any?>>>) -> Unit): () -> Unit {
-        val r = db.collection("handtour").whereGreaterThan("at", System.currentTimeMillis() - 24L * 3600_000L)
-            .addSnapshotListener { s, _ -> if (s != null) onChange(s.documents.mapNotNull { d -> d.data?.let { d.id to it } }) }
+        val r = db.collection("handtour")
+            .addSnapshotListener { s, _ ->
+                if (s != null) {
+                    val list = s.documents.mapNotNull { d -> d.data?.let { d.id to it } }
+                        .sortedByDescending { (it.second["at"] as? Number)?.toLong() ?: 0L }
+                    onChange(list)
+                }
+            }
         return { r.remove() }
     }
 
@@ -72,7 +78,7 @@ object HandTourLive {
         return { r.remove() }
     }
 
-    /** Takes a seat; the fourth one in starts the league. */
+    /** Takes a seat; the fourth one in starts the league automatically. */
     fun join(id: String, me: String) {
         val r = ref(id)
         db.runTransaction<Boolean> { tx ->
@@ -81,8 +87,26 @@ object HandTourLive {
             if (cur["status"] != "lobby" || me !in ORDER || me in joined) return@runTransaction false
             val now = joined + me
             val up = mutableMapOf<String, Any>("joined" to now)
-            if (now.size == ORDER.size) { up["status"] = "league"; up["games"] = Tourney.league(ORDER, TCfg.parse(cur["cfg"] as? Map<String, Any?>).meet) }
+            if (now.size == ORDER.size) {
+                up["status"] = "league"
+                up["players"] = ORDER
+                up["games"] = Tourney.league(ORDER, TCfg.parse(cur["cfg"] as? Map<String, Any?>).meet)
+            }
             tx.update(r, up)
+            true
+        }
+    }
+
+    /** Starts the tournament early with 3 players. */
+    fun startNow(id: String, me: String) {
+        val r = ref(id)
+        db.runTransaction<Boolean> { tx ->
+            val cur = tx.get(r).data ?: return@runTransaction false
+            val joined = (cur["joined"] as? List<*>)?.map { it.toString() }.orEmpty()
+            if (cur["status"] != "lobby" || me !in joined || joined.size < 3) return@runTransaction false
+            val ordered = ORDER.filter { it in joined }
+            val cfg = TCfg.parse(cur["cfg"] as? Map<String, Any?>)
+            tx.update(r, mapOf("status" to "league", "players" to ordered, "games" to Tourney.league(ordered, cfg.meet)))
             true
         }
     }
@@ -99,12 +123,13 @@ object HandTourLive {
         }
     }
 
-    /** Files a finished room as the result of its game, and adds whatever game comes next. Safe to call from all four phones. */
+    /** Files a finished room as the result of its game, and adds whatever game comes next. Safe to call from all phones. */
     fun settle(id: String, key: String, room: Map<String, Any?>) {
         if (room["status"] != "done") return
         val r = ref(id)
         db.runTransaction<Boolean> { tx ->
             val cur = tx.get(r).data ?: return@runTransaction false
+            val players = (cur["players"] as? List<*>)?.map { it.toString() }?.filter { it in ORDER }.orEmpty().ifEmpty { ORDER }
             val games = Tourney.parse(cur["games"] as? Map<String, Any?>)
             val g = games.firstOrNull { it.key == key } ?: return@runTransaction false
             if (g.done) return@runTransaction false
@@ -115,10 +140,12 @@ object HandTourLive {
             val cfg = TCfg.parse(cur["cfg"] as? Map<String, Any?>)
             val now = games.map { if (it.key == key) it.copy(w = w, ra = ra, rb = rb) else it }
             val up = mutableMapOf<String, Any>("games.$key.w" to w, "games.$key.ra" to ra.toLong(), "games.$key.rb" to rb.toLong())
-            val add = Tourney.advance(now, ORDER, cfg).filterKeys { k -> now.none { it.key == k } }
+            val add = Tourney.advance(now, players, cfg).filterKeys { k -> now.none { it.key == k } }
             add.forEach { (k, v) -> up["games.$k"] = v }
+            val champ = Tourney.champion(now, players, cfg)
+            if (champ != null) up["champion"] = champ
             up["status"] = when {
-                Tourney.finished(now, ORDER, cfg) -> "done"
+                Tourney.finished(now, players, cfg) -> "done"
                 add.isNotEmpty() || now.any { it.stage != Tourney.STAGE_LEAGUE } -> "playoff"
                 else -> "league"
             }
@@ -210,8 +237,10 @@ fun HandTourScreen(id: String, who: String, repo: MatchRepo?, onBack: () -> Unit
     }
     val t = tour
     val status = t?.rStr("status") ?: ""
+    val players = t?.rNames("players")?.filter { it in ORDER }.orEmpty().ifEmpty { ORDER }
     val games = Tourney.parse(t?.get("games") as? Map<String, Any?>)
     val joined = t?.rNames("joined").orEmpty()
+    val cfg = TCfg.parse(t?.get("cfg") as? Map<String, Any?>)
     BackHandler(onBack = { if (open != null) open = null else onBack() })
     if (status != "done") RoomHeartbeat("handtour", id, who)
 
@@ -228,7 +257,10 @@ fun HandTourScreen(id: String, who: String, repo: MatchRepo?, onBack: () -> Unit
     LaunchedEffect(toOpen?.key) {
         if (toOpen != null) {
             val rid = System.currentTimeMillis()
-            Cloud.createRoom(rid.toString(), Rooms.fresh(who, listOf(toOpen.a), listOf(toOpen.b), 0, Random.nextInt(2), rid) + ("tour" to true))
+            val roomDoc = Rooms.fresh(who, listOf(toOpen.a), listOf(toOpen.b), cfg.overs, Random.nextInt(2), rid) +
+                ("tour" to true) +
+                ("wickets" to cfg.wickets.toLong())
+            Cloud.createRoom(rid.toString(), roomDoc)
             HandTourLive.claim(id, toOpen.key, rid.toString())
         }
     }
@@ -239,8 +271,7 @@ fun HandTourScreen(id: String, who: String, repo: MatchRepo?, onBack: () -> Unit
         return
     }
     val mine = games.firstOrNull { (it.a == who || it.b == who) && Tourney.playable(it, games) }
-    val cfg = TCfg.parse(t?.get("cfg") as? Map<String, Any?>)
-    val champ = Tourney.champion(games, ORDER, cfg)
+    val champ = Tourney.champion(games, players, cfg)
     Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(top = 28.dp, bottom = 140.dp, start = 18.dp, end = 18.dp)) {
             BasicText("HAND CRICKET · TOURNAMENT", style = sans(800, 11.sp, Orange, tracking = 1.4.sp))
@@ -266,6 +297,14 @@ fun HandTourScreen(id: String, who: String, repo: MatchRepo?, onBack: () -> Unit
                 val host = t?.rStr("host") == who
                 val mayEdit = host && t != null
                 fun save(c: TCfg) { HandTourLive.setCfg(id, c) }
+                TourSetting("OVERS") {
+                    listOf(0 to "OPEN", 1 to "1", 2 to "2", 3 to "3", 5 to "5").forEach { (v, lbl) ->
+                        TourChip(lbl, cfg.overs == v, mayEdit) { save(cfg.copy(overs = v)) }
+                    }
+                }
+                TourSetting("WICKETS") {
+                    listOf(1, 2, 3).forEach { v -> TourChip("$v", cfg.wickets == v, mayEdit) { save(cfg.copy(wickets = v)) } }
+                }
                 TourSetting("EACH PAIR PLAYS") {
                     TourChip("ONCE", cfg.meet == 1, mayEdit) { save(cfg.copy(meet = 1)) }
                     TourChip("TWICE", cfg.meet == 2, mayEdit) { save(cfg.copy(meet = 2)) }
@@ -292,8 +331,10 @@ fun HandTourScreen(id: String, who: String, repo: MatchRepo?, onBack: () -> Unit
                     }
                 }
                 Spacer(Modifier.height(14.dp))
+                val ovText = if (cfg.overs == 0) "played until out" else "${cfg.overs} over${if (cfg.overs == 1) "" else "s"}"
+                val wkText = "${cfg.wickets} wicket${if (cfg.wickets == 1) "" else "s"}"
                 BasicText(
-                    playoffText(cfg) + " Every game is played until out, two at a time." + if (host) "" else " The host picks these.",
+                    playoffText(cfg) + " Every game is $ovText, $wkText." + if (host) " Can start with 3 or 4 players." else " The host picks these.",
                     style = sans(400, 12.sp, Paper.copy(alpha = 0.55f), line = 17.sp),
                 )
                 Spacer(Modifier.height(20.dp))
@@ -302,12 +343,18 @@ fun HandTourScreen(id: String, who: String, repo: MatchRepo?, onBack: () -> Unit
                         BasicText("JOIN", style = sans(800, 13.sp, Black, tracking = 1.2.sp))
                     }
                 }
+                if (t != null && host && joined.size == 3) {
+                    Spacer(Modifier.height(12.dp))
+                    Box(Modifier.background(Paper).press("start-tour-3") { HandTourLive.startNow(id, who) }.padding(horizontal = 22.dp, vertical = 15.dp)) {
+                        BasicText("START WITH 3 PLAYERS", style = sans(800, 13.sp, Black, tracking = 1.2.sp))
+                    }
+                }
             } else if (t != null) {
                 // your match
                 Column(Modifier.fillMaxWidth().background(if (mine?.room?.isNotBlank() == true) Orange else Paper.copy(alpha = 0.1f)).padding(16.dp)) {
                     val ink = if (mine?.room?.isNotBlank() == true) Black else Paper
                     when {
-                        Tourney.finished(games, ORDER, cfg) -> BasicText("That is the tournament. The games are in the match history.", style = sans(700, 14.sp, ink, line = 19.sp))
+                        Tourney.finished(games, players, cfg) -> BasicText("That is the tournament. The games are in the match history.", style = sans(700, 14.sp, ink, line = 19.sp))
                         mine == null -> BasicText("Waiting for the others to finish before your next game.", style = sans(700, 14.sp, ink, line = 19.sp))
                         mine.room.isBlank() -> BasicText(
                             if (mine.a == who) "Opening your room against ${mine.b}." else "${mine.a} is opening the room. It shows here in a moment.",
@@ -331,7 +378,7 @@ fun HandTourScreen(id: String, who: String, repo: MatchRepo?, onBack: () -> Unit
                     BasicText("", Modifier.weight(1f), style = sans(700, 9.sp, Paper))
                     listOf("P", "W", "L", "T", "PTS", "RD").forEach { BasicText(it, Modifier.width(34.dp), style = sans(800, 9.sp, Paper.copy(alpha = 0.5f), tracking = 0.6.sp)) }
                 }
-                Tourney.table(games, ORDER, cfg).forEachIndexed { i, r ->
+                Tourney.table(games, players, cfg).forEachIndexed { i, r ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         BasicText("${i + 1}  ${r.name}", Modifier.weight(1f), style = sans(800, 16.sp, inkOf(r.name)))
                         listOf(r.played, r.won, r.lost, r.tied, r.pts, r.diff).forEach { BasicText("$it", Modifier.width(34.dp), style = sans(700, 13.sp, Paper)) }
@@ -343,24 +390,25 @@ fun HandTourScreen(id: String, who: String, repo: MatchRepo?, onBack: () -> Unit
                     Spacer(Modifier.height(6.dp))
                     gs.forEach { g ->
                         val involved = g.a == who || g.b == who
+                        val canOpen = g.room.isNotBlank() && !g.done
                         val tail = when {
                             g.w == "tie" -> "TIE ${g.ra}-${g.rb}"
                             g.done -> "${g.w} won ${maxOf(g.ra, g.rb)}-${minOf(g.ra, g.rb)}".uppercase()
-                            g.room.isNotBlank() -> "LIVE"
+                            canOpen -> if (involved) "LIVE" else "WATCH"
                             Tourney.playable(g, games) -> "NEXT"
                             else -> "LATER"
                         }
                         Row(
-                            Modifier.fillMaxWidth().then(if (involved && g.room.isNotBlank() && !g.done) Modifier.press(g.key) { open = g.room } else Modifier)
+                            Modifier.fillMaxWidth().then(if (canOpen) Modifier.press(g.key) { open = g.room } else Modifier)
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             BasicText("${g.a} v ${g.b}", Modifier.weight(1f), style = sans(if (involved) 800 else 600, 15.sp, if (g.done) Paper.copy(alpha = 0.6f) else Paper))
-                            BasicText(tail, style = sans(800, 10.sp, if (tail == "LIVE") Orange else Paper.copy(alpha = 0.6f), tracking = 0.8.sp))
+                            BasicText(tail, style = sans(800, 10.sp, if (tail == "LIVE" || tail == "WATCH") Orange else Paper.copy(alpha = 0.6f), tracking = 0.8.sp))
                         }
                     }
                 }
-                val tw = if (cfg.po == "final") Tourney.tieWinner(games, "T", cfg) else null
+                val tw = if (cfg.po == "final" && players.size >= 4) Tourney.tieWinner(games, "T", cfg) else null
                 if (tw != null) {
                     Spacer(Modifier.height(18.dp))
                     BasicText("$tw takes third.", style = sans(700, 13.sp, Paper.copy(alpha = 0.7f)))

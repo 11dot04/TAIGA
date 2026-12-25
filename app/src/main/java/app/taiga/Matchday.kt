@@ -142,18 +142,18 @@ private fun RisoDuo(a: String, b: String, width: Dp, startPad: Dp, maxHeight: Dp
     // sits higher is pushed down until the tops of the two heads line up. Their feet bleed off the poster, so
     // nothing floats. Never so big that the hair would run into the name above.
     val ph0 = width * (Art.PH / Art.PW)
-    val hA = avatars[a]?.headFrac ?: 0.4f
-    val hB = avatars[b]?.headFrac ?: 0.4f
-    val target = kotlin.math.sqrt(hA * hB)
+    val hA = (avatars[a]?.headFrac ?: 0.4f).coerceIn(0.16f, 0.92f)
+    val hB = (avatars[b]?.headFrac ?: 0.4f).coerceIn(0.16f, 0.92f)
     val tA = avatars[a]?.headTop ?: 0.05f
     val tB = avatars[b]?.headTop ?: 0.05f
     val room = maxHeight / ph0
-    val sA0 = (target / hA).coerceIn(0.55f, 1.7f)
-    val sB0 = (target / hB).coerceIn(0.55f, 1.7f)
-    // then both together as large as the room above allows (the heads, not the empty frames, must clear the
-    // name), but no more than the ink's grain can stand being enlarged
-    val figure = minOf(sA0 * (1f - tA), sB0 * (1f - tB))
-    val grow = minOf(1.5f, room / figure, 1.8f / maxOf(sA0, sB0)).coerceAtLeast(0.6f)
+    // Pick a single target head fraction (scaled equally) so both co-winners have identical head sizes
+    val baseRatio = kotlin.math.sqrt(hA * hB).coerceIn(0.28f, 0.56f)
+    val sA0 = baseRatio / hA
+    val sB0 = baseRatio / hB
+    // Scale both together by the exact same factor so neither dwarfs the other
+    val maxHeadClear = maxOf(sA0 * (1f - tA), sB0 * (1f - tB)).coerceAtLeast(0.01f)
+    val grow = minOf(1.35f, room / maxHeadClear, 2.0f / maxOf(sA0, sB0)).coerceAtLeast(0.45f)
     val sA = sA0 * grow
     val sB = sB0 * grow
     Canvas(modifier.fillMaxWidth().height(maxHeight).clipToBounds()) {
