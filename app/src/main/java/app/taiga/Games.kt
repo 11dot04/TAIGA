@@ -77,6 +77,7 @@ val GAMES = listOf(
     GameDef("among", "Among Us", "impostor wins", 4, "impostor wins", 6, 0, mapOf("ARYR" to 1, "ARYK" to 1, "NIKK" to 1, "AYUR" to 1), onTab = false),
     GameDef("pfl", "Pen fight", "seasons", 6, "titles", 7, 2, mapOf("ARYR" to 3, "ARYK" to 0, "NIKK" to 3, "AYUR" to 0), school = true),
     GameDef("handc", "Hand cricket", "tourneys", 2, "titles", 8, 4, mapOf("ARYR" to 0, "ARYK" to 2, "NIKK" to 0, "AYUR" to 1), school = true),
+    GameDef("dots", "Dots & Boxes", "matches", 0, "wins", 4, 2, mapOf("ARYR" to 0, "ARYK" to 0, "NIKK" to 0, "AYUR" to 0)),
     GameDef("duel", "Duel series", "fixtures", 11, "fixtures won", 6, 3, mapOf("ARYR" to 7, "ARYK" to 4), onTab = false),
     GameDef("digit", "Digit war", "season", 1, "titles", 9, 1, mapOf("ARYR" to 1, "ARYK" to 0, "NIKK" to 0, "AYUR" to 0), school = true),
 )

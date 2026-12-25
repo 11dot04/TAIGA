@@ -62,6 +62,7 @@ val GAME_META = listOf(
     GameMeta("among", "Among Us", "Impostor wins", ScoreMode.PLAYER_TALLY, listOf("Impostor Win", "Crew Win", "Wrong Eject", "Clutch")),
     GameMeta("pfl", "Pen fight", "Match / Title", ScoreMode.HEAD_TO_HEAD, listOf("Knockout", "Ring Out", "Leg Win", "Draw")),
     GameMeta("handc", "Hand cricket", "Tourney / Win", ScoreMode.WINNER_ONLY, emptyList()),
+    GameMeta("dots", "Dots & Boxes", "Matches", ScoreMode.PLAYER_TALLY, listOf("Box", "Chain")),
     GameMeta("duel", "Duel series", "Fixture", ScoreMode.HEAD_TO_HEAD, emptyList(), listOf("ARYR", "ARYK")),
     GameMeta("digit", "Digit war", "Title / Bout", ScoreMode.WINNER_ONLY, listOf("Pin")),
 ).associateBy { it.key }
@@ -345,14 +346,26 @@ object QuickMatchLogger {
 
 // ───────── Live aggregation into GAMES, POOL, Ludo ─────────
 
+/** Majority rule: organised contests require at least 3 TAIGA members; smaller matches are friendlies. */
+fun isOrganisedContest(m: LoggedMatch): Boolean {
+    if (m.game == "duel") return true
+    val participants = buildSet {
+        m.order.filterTo(this) { it in ORDER }
+        m.scores.keys.filterTo(this) { it in ORDER }
+    }
+    if (participants.isNotEmpty()) return participants.size >= 3
+    // Winner-only logs (like tourney champions) count when explicitly tagged
+    return m.source == "tour" || m.source == "tourney"
+}
+
 fun liveGames(logged: List<LoggedMatch>): List<GameDef> {
     if (logged.isEmpty()) return GAMES
     val byGame = logged.groupBy { it.game }
     return GAMES.map { g ->
-        val extra = byGame[g.key].orEmpty()
+        val extra = byGame[g.key].orEmpty().filter { isOrganisedContest(it) }
         if (extra.isEmpty()) return@map g
         // pen fight, hand cricket and digit war are counted in titles and tourneys, which a single
-        // logged match is not: those stay in the match log only
+        // logged match is not: those stay in the match log only (handc tourneys are merged separately)
         if (g.key in setOf("pfl", "handc", "digit")) return@map g
         val merged = g.v.toMutableMap()
         var deltaTotal = 0
@@ -374,15 +387,15 @@ fun liveGames(logged: List<LoggedMatch>): List<GameDef> {
             }
             else -> {
                 extra.forEach { m ->
-                    if (m.scores.isNotEmpty()) {
+                    if (m.winner.isNotBlank()) {
+                        val winners = m.winner.split("&", ",").map { it.trim() }.filter { it in ORDER }
+                        winners.forEach { w -> merged[w] = (merged[w] ?: 0) + 1 }
+                        deltaTotal += 1
+                    } else if (m.scores.isNotEmpty()) {
                         m.scores.forEach { (p, s) ->
                             merged[p] = (merged[p] ?: 0) + s
                             deltaTotal += s
                         }
-                    } else if (m.winner.isNotBlank()) {
-                        val winners = m.winner.split("&", ",").map { it.trim() }.filter { it in ORDER }
-                        winners.forEach { w -> merged[w] = (merged[w] ?: 0) + 1 }
-                        deltaTotal += 1
                     }
                 }
             }
@@ -392,7 +405,7 @@ fun liveGames(logged: List<LoggedMatch>): List<GameDef> {
 }
 
 fun livePool(logged: List<LoggedMatch>): List<Sess> {
-    val extra = logged.filter { it.game == "pool" }.sortedBy { it.at }
+    val extra = logged.filter { it.game == "pool" && isOrganisedContest(it) }.sortedBy { it.at }
     if (extra.isEmpty()) return POOL
     return POOL + extra.map { m ->
         Sess(m.date, ORDER.map { p -> m.scores[p] })
@@ -400,7 +413,7 @@ fun livePool(logged: List<LoggedMatch>): List<Sess> {
 }
 
 fun liveLudo(base: Ludo, logged: List<LoggedMatch>): Ludo {
-    val extra = logged.filter { it.game == "ludo" && it.order.size >= 2 }.sortedBy { it.at }
+    val extra = logged.filter { it.game == "ludo" && it.order.size >= 2 && isOrganisedContest(it) }.sortedBy { it.at }
     if (extra.isEmpty()) return base
     val md = base.md.toMutableList()
     val res = base.res.mapValues { it.value.toMutableList() }.toMutableMap()

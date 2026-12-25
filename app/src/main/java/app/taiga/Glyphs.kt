@@ -78,6 +78,14 @@ val GLYPHS: Map<String, List<Shape>> = mapOf(
         Shape.Bar(92f, 30f, 92f, 50f),
         Shape.Arc(50f, 50f, 42f, 0f, 180f),
     ),
+    "dots" to listOf(
+        Shape.Dot(18f, 18f, 10f),
+        Shape.Dot(82f, 18f, 10f),
+        Shape.Dot(18f, 82f, 10f),
+        Shape.Dot(82f, 82f, 10f),
+        Shape.Bar(18f, 18f, 82f, 18f),
+        Shape.Bar(18f, 18f, 18f, 82f),
+    ),
     "digit" to listOf(
         Shape.Arc(50f, 50f, 42f, 270f, 270f),
         Shape.Arc(50f, 0f, 42f, 90f, 90f),
