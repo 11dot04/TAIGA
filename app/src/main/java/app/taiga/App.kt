@@ -204,7 +204,10 @@ fun App(sil: Sil, art: Art) {
         Opened.target = null
     }
 
-    LaunchedEffect(Unit) { Updater.check(ctx, quiet = true) }
+    LaunchedEffect(Unit) {
+        Updater.check(ctx, quiet = true)
+        GamesInstaller.check(ctx)
+    }
 
     val matchRepo: MatchRepo? = remember(cloud, verified, who) {
         if (cloud && !verified) null else if (cloud) CloudMatchRepo(ctx, who ?: "") else LocalMatchRepo(ctx, who ?: "_")
@@ -349,10 +352,11 @@ fun App(sil: Sil, art: Art) {
                     else -> Soon(TABS[tab])
                 } }
                 }
-                // with the update band up, Home is shorter and the blur would sit on its last line
-                if (tab != 0 || !updateBandShowing()) TabBottomBlur(tabHaze)
+                // with a bottom band up, Home is shorter and the blur would sit on its last line
+                if (tab != 0 || (!updateBandShowing() && !gamesPromoBandShowing())) TabBottomBlur(tabHaze)
             }
             UpdateBand()
+            GamesPromoBand()
         }
 
         if (room == "covers") Grow(tapAt[0]) { CoversRoom(onBack = { room = null }, onGame = { game = it }) }

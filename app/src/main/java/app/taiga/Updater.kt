@@ -68,8 +68,10 @@ object Updater {
                 if (release != null && release.build > versionCode(ctx)) {
                     UpdateState.Available(release)
                 } else {
-                    // nothing newer, so any downloaded APK has been installed or is stale
-                    withContext(Dispatchers.IO) { dir(ctx).deleteRecursively() }
+                    // nothing newer, so any downloaded TAIGA APK has been installed or is stale
+                    withContext(Dispatchers.IO) {
+                        dir(ctx).listFiles()?.filter { APK_NAME.matches(it.name) || it.name.startsWith("taiga-") && it.name.endsWith(".apk.part") && !it.name.startsWith("taiga-games-") }?.forEach { it.delete() }
+                    }
                     UpdateState.Current
                 }
             } catch (e: Exception) {
@@ -151,7 +153,7 @@ object Updater {
         val dir = dir(ctx).apply { mkdirs() }
         val apk = File(dir, "taiga-${release.build}.apk")
         if (apk.length() == release.size) return apk
-        dir.listFiles()?.forEach { it.delete() }
+        dir.listFiles()?.filterNot { it.name.startsWith("taiga-games-") }?.forEach { it.delete() }
         val part = File(dir, "${apk.name}.part")
         val c = open(release.url)
         try {
